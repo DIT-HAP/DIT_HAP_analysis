@@ -1,5 +1,5 @@
 # =============================================================================
-# utr.smk — UTR insertion classification (deterministic part of Batch C)
+# 4b_utr.smk — UTR insertion classification (deterministic part of Batch C)
 # =============================================================================
 #
 # Per-dataset: classifies intergenic insertions near gene boundaries as 5UTR or
@@ -18,9 +18,47 @@
 #   classify_utr_insertions -> utr_insertion_stats.tsv
 # The human-review notebook is notebooks/domain_analysis/review_utr_insertions.ipynb
 # (Task 9), which reads the classify_utr_insertions rule's utr_insertion_stats.tsv.
+#
+# Stage 0 is the dataset-independent reference layer: extract_tss_reference
+# parses the pinned PomBase GFF3 once into the gene- and transcript-level TSS
+# tables that the 5'UTR interval construction consumes. Like 1c_annotate.smk's
+# reference, it depends only on config/datasets.yaml's reference.pombase_version
+# (DATASETS["reference"]["pombase_version"]), not on any DIT-HAP project.
 
 # Parquet intermediates shared by the classification rule.
-_UWORK = "results/utr/{dataset}/_work"
+_UWORK = "results/4b_utr/{dataset}/_work"
+
+# Reference TSS tables (dataset-independent; version pinned by config/datasets.yaml).
+_POMBASE_VERSION = DATASETS["reference"]["pombase_version"]
+_POMBASE_GENOME_DIR = (
+    f"resources/external/pombase/{_POMBASE_VERSION}/genome_sequence_and_features"
+)
+_TSS_REF = f"results/4b_utr/reference/{_POMBASE_VERSION}"
+
+
+rule extract_tss_reference:
+    input:
+        gff3=f"{_POMBASE_GENOME_DIR}/Schizosaccharomyces_pombe_all_chromosomes.gff3",
+        # Track the code too: shell rules hash only the command string, so
+        # without these inputs an edited parser would not trigger a re-run.
+        script="workflow/scripts/utr/extract_tss_from_gff3.py",
+        library="workflow/src/utr/tss.py",
+    output:
+        gene=f"{_TSS_REF}/tss_gene.tsv",
+        transcript=f"{_TSS_REF}/tss_transcript.tsv",
+    log:
+        "logs/4b_utr/extract_tss_reference.log",
+    conda:
+        "../envs/statistics_and_figure_plotting.yml",
+    message:
+        f"*** [utr] Extracting TSS coordinates from PomBase {_POMBASE_VERSION}..."
+    shell:
+        """
+        python workflow/scripts/utr/extract_tss_from_gff3.py \
+            --gff3 {input.gff3} \
+            --output-gene {output.gene} \
+            --output-transcript {output.transcript} &> {log}
+        """
 
 
 rule prepare_utr_data:
@@ -42,7 +80,7 @@ rule prepare_utr_data:
         annotations=f"{_UWORK}/annotations.parquet",
         gene_result=f"{_UWORK}/gene_result.parquet",
     log:
-        "logs/utr/prepare_utr_data_{dataset}.log",
+        "logs/4b_utr/prepare_utr_data_{dataset}.log",
     conda:
         "../envs/statistics_and_figure_plotting.yml"
     message:
@@ -65,11 +103,11 @@ rule classify_utr_insertions:
         annotations=f"{_UWORK}/annotations.parquet",
         gene_result=f"{_UWORK}/gene_result.parquet",
     output:
-        stats="results/utr/{dataset}/utr_insertion_stats.tsv",
+        stats="results/4b_utr/{dataset}/utr_insertion_stats.tsv",
     params:
         distance_threshold=400,
     log:
-        "logs/utr/classify_utr_insertions_{dataset}.log",
+        "logs/4b_utr/classify_utr_insertions_{dataset}.log",
     conda:
         "../envs/statistics_and_figure_plotting.yml"
     message:
