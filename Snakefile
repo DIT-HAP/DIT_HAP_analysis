@@ -44,7 +44,7 @@ wildcard_constraints:
 # reads in the same analysis order as `ls workflow/rules/`: results/1a_pcr_qc/,
 # results/1b_features/, results/1c_annotation/ (the stage noun — the rule file is
 # the verb), results/2a_coverage/, results/2b_verification/, results/3a_coherence/,
-# results/4a_domain_differences/.
+# results/4a_domain_differences/, results/4b_utr/.
 # The prefix stops at the rule file and the results/logs directories: the script
 # and library directories keep the unprefixed stage name (workflow/scripts/
 # coherence/, workflow/src/coherence/).
@@ -166,7 +166,10 @@ rule all:
         expand(f"results/3a_coherence/{_DATASET}/{{source}}/fraction_distributions.pdf",
                source=_COHERENCE_SOURCES),
         # Batch C (requires insertion-level results):
-        # f"results/utr/{_DATASET}/utr_insertion_stats.tsv",
+        # Reference TSS table (dataset-independent; the 5'UTR interval
+        # construction consumes it):
+        # f"results/4b_utr/reference/{_REF}/tss_gene.tsv",
+        # f"results/4b_utr/{_DATASET}/utr_insertion_stats.tsv",
         # 4a intra-gene segmentation (two tables + the gallery). The permutation
         # table is NOT part of a full run: config.domain_differences.permutation_p.
         # enabled is false by default and gates the rule itself, so ask for
