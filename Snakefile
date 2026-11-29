@@ -36,7 +36,8 @@ wildcard_constraints:
 #   2  characterisation that does not need clusters (2a coverage, 2b verification)
 #   3  group-level analysis in fitness space        (3a coherence, 3b clustering,
 #                                                    3c enrichment)
-#   4  structure inside the gene                    (4a domain_differences, 4b utr, 4c noncoding_rna)
+#   4  structure inside the gene                    (4a domain_differences, 4b utr,
+#                                                    4c noncoding_rna, 4d paralog_expression)
 #   5  prediction                                   (5a ml)
 #   6  comparison against external studies          (6a comparison)
 #   7  publication figures                          (7a figures)
@@ -47,6 +48,7 @@ wildcard_constraints:
 # the verb), results/2a_coverage/, results/2b_verification/, results/3a_coherence/,
 # results/3b_clustering/, results/3c_enrichment/,
 # results/4a_domain_differences/, results/4b_utr/, results/4c_noncoding_rna/,
+# results/4d_paralog_expression/,
 # results/5a_ml/, results/6a_comparison/, results/7a_figures/.
 # The prefix stops at the rule file and the results/logs directories: the script
 # and library directories keep the unprefixed stage name (workflow/scripts/
@@ -66,6 +68,7 @@ include: "workflow/rules/3c_enrichment.smk"
 include: "workflow/rules/4a_domain_differences.smk"
 include: "workflow/rules/4b_utr.smk"
 include: "workflow/rules/4c_noncoding_rna.smk"
+include: "workflow/rules/4d_paralog_expression.smk"
 include: "workflow/rules/5a_ml.smk"
 include: "workflow/rules/6a_comparison.smk"
 include: "workflow/rules/7a_figures.smk"
@@ -182,6 +185,10 @@ rule all:
         # f"results/4a_domain_differences/{_DATASET}/domain_segments.tsv",
         # f"results/4a_domain_differences/{_DATASET}/domain_summary.tsv",
         # f"results/4a_domain_differences/{_DATASET}/domain_segments.pdf",
+        # 4d paralog expression: the three-class per-gene table + DR violin.
+        # f"results/4d_paralog_expression/{_DATASET}/paralog_expression_dr.tsv",
+        # f"results/4d_paralog_expression/{_DATASET}/paralog_expression_dr_by_term.tsv",
+        # f"results/4d_paralog_expression/{_DATASET}/paralog_expression_dr_by_term.pdf",
         # Publication figures (7a_figures.smk). Deliberately out of `rule all`:
         # Figure 1 depends on the LFC coverage chain, so a full run would build
         # that chain's own three figures just to draw one panel.

@@ -302,3 +302,17 @@ domain_differences:
   permutation_p:
     enabled: false
     n_permutations: 1000     # per p-value; the p floor is 1/(n_permutations + 1)
+
+# --- Paralog expression vs DR (4d_paralog_expression.smk) ---
+# Per dataset: rank each Kim_Paralog group's members by mRNA abundance and compare
+# the DR of the highest- and lowest-expressed members with the no-paralog genes of
+# the paralog-bearing GO terms. The abundance column is a choice, not a measured
+# constant: the proliferating-cell mean matches the DIT-HAP growth condition,
+# while mean_EMM_Nitrogen_Starved_Cell_RNA_Abundance is the quiescent alternative.
+paralog_expression:
+  expression_column: mean_EMM_Proliferating_Cell_RNA_Abundance
+  # A GO term gets a page only when it contains every member of at least one
+  # paralog group and has this many genes in each paralog class (after the DR
+  # join). 3 keeps every page's two paralog violins non-degenerate; raise it for
+  # a smaller, more stable atlas (5 -> 384 terms with the current HD_DIT_HAP data).
+  min_paralog_per_class: 3
