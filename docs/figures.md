@@ -208,7 +208,7 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 
 **画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由三行面板推出（实测 446.8 pt = A/C 行 7.2 + 100 + B/D 行（行距 10 + 7.2 + 258）+ F 行（行距 10 + 7.2 + 47.2））；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），页面其余部分留白。
 
-**当前是 A、B、C、D、E、F 六个面板**（2026-11-13 起逐步搭建）。第一行左侧 A 是"模型定义"面板：数据 → 公式 → 参数的分析流程，右侧用 mtf1 的真实拟合把三个参数画成几何元素；A 右侧的 C 是 DR 与 DL 的分布（全体基因），每个直方图的空白角里嵌一组 viable / inviable 小图；第二行 B 在 A 正下方、等宽，用 2×2 的四个基因展示同一模型在真实数据上的拟合；D 在 B 右侧、C 正下方，是外部绘制的生长表型分类示意图，取 C 的列宽等比缩放后矢量叠加；E 挂在 D 下方、同一列，是五类生长表型的 DR 小提琴图；第三行 F 是横贯整行宽度的五个基因的菌落平板图（外部绘制的 PDF，与 D 同一套叠加机制）。
+**当前是 A、B、C、D、E、F、G 七个面板**（2026-11-13 起逐步搭建，G 于 2026-11-30 加入）。第一行左侧 A 是"模型定义"面板：数据 → 公式 → 参数的分析流程，右侧用 mtf1 的真实拟合把三个参数画成几何元素；A 右侧的 C 是 DR 与 DL 的分布（全体基因），每个直方图的空白角里嵌一组 viable / inviable 小图；第二行 B 在 A 正下方、等宽，用 2×2 的四个基因展示同一模型在真实数据上的拟合；D 在 B 右侧、C 正下方，是外部绘制的生长表型分类示意图，取 C 的列宽等比缩放后矢量叠加；E 挂在 D 下方、同一列，是五类生长表型的 DR 小提琴图；第三行 F 是横贯整行宽度的五个基因的菌落平板图（外部绘制的 PDF，与 D 同一套叠加机制）；最后一行 G 是 WT2nonWT 组的验证结果 donut。
 
 **产物**：
 
@@ -216,7 +216,7 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 |---|---|
 | `results/7a_figures/figure2.pdf` | 最终矢量图：单页 A4，内容距左、上、右各 40 pt |
 | `results/7a_figures/figure2.review.png` | 360 dpi 评审位图，由最终 PDF 栅格化 |
-| `results/7a_figures/_work/figure2_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（515.28 × 446.8 pt，D、F 区空白）；排查版式时看这个 |
+| `results/7a_figures/_work/figure2_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（515.28 × 623.2 pt，D、F 区空白）；排查版式时看这个 |
 
 ---
 
@@ -337,6 +337,20 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ---
 
+### Panel G — WT2nonWT 组的验证结果 donut
+
+| 要素 | 内容 |
+|---|---|
+| 输入 | `results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_WT2nonWT.tsv`（2b 为每个 critical group 发布的每基因 review 表；这里只读 `Verification result bucket` 一列） |
+| 口径 | 组由 2b 定义：`Category == 'WT-like' and DR < -0.35`，即表型记为 WT-like 但确有耗竭的基因；当前 234 个 |
+| 画法 | `cns.donutplot(data=..., x="Verification result bucket", order=已出现的桶, legend="right")`；画完后按 family 重涂扇区，洞内文字由列名改为 `{总数} genes`，图例去掉列名标题 |
+| 桶顺序 | `E → very small colonies → small colonies → WT → Not verified`（沿用 2b 的严重度顺序；本组未出现的桶没有扇区） |
+| 配色 | 沿用 2b 的 phenotype-family 色：`E` 用 essential 红（Cell 槽 0）、两种 colony 大小桶同为 small-colonies 青（槽 1）、`WT` 同 wt-like 绿（槽 4）、`Not verified` 用家具灰；同一表型跨图同色 |
+| 版式 | 在 F 之后 `mp.newline()` 起新行，`150 × 150` pt 的方形面板（字母 G 在框上方），`margin_top=10`；图例由 multipanel 实测在右侧展开，整行约 240 pt，不触及画布宽 |
+| 产物 | 并入 `figure2.pdf` |
+
+---
+
 ### 可调旋钮（全部在 `workflow/scripts/figures/figure2.py` 顶部）
 
 | 常量 | 当前值 | 作用 |
@@ -373,6 +387,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `--schematic` | `resources/figures/figure2d.pdf` | D 面板示意图 PDF；面板框取其页面框，换图后尺寸自动跟随 |
 | `PANEL_LETTER_WIDTH_PT` / `PANEL_F_WIDTH_PT` | 6 / 509.28 | F 的框宽（= 画布宽 − multipanel 字母列）；高由 `--schematic-f` 页面长宽比推出 |
 | `--schematic-f` | `resources/figures/figure2f.pdf` | F 面板菌落平板图 PDF；换图后框高自动跟随 |
+| `--critical-genes` | `results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_WT2nonWT.tsv` | G 面板输入的 2b WT2nonWT critical-group 每基因表 |
 | `PANEL_E_WIDTH_PT` / `PANEL_E_HEIGHT_PT` | 265 / 125 | E 容器尺寸（与 D 同列，`below="D"`） |
 | `E_PLOT_X_PT` / `E_PLOT_Y_PT` / `E_PLOT_WIDTH_PT` | 99 / 20 / 125 | E 的 inset 绘图区（高 = 容器高 − 20 − 2）；右缘固定 224 pt，左缘比原先右移 14 pt 给左侧分组让位 |
 | `E_ESSENTIALITY_SPLIT` / `E_ESSENTIALITY_LABELS` | 3 / Essential, Non-essential | 左侧分组的切分位置（`CATEGORY_ORDER` 前 3 类）与两个组名 |
@@ -381,6 +396,8 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `E_BRACKET_OFFSET_PT` / `E_BRACKET_ROW_GAP_PT` / `E_BRACKET_TICK_PT` | 3 / 2 / 3 | p 值竖线距绘图区右缘的距离、每对括号端点从行心的垂直内缩、横齿长度（pt） |
 | `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_X_PADDING` | 0.65 / 0.5 / 0.05 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、x 两侧留白 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / family 配色（同时决定检验的相邻链） |
+| `PANEL_G_SIZE_PT` / `PANEL_G_TITLE` | 150 / WT2nonWT verification results | G 的方形面板边长与标题 |
+| `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G 的验证桶顺序与 family 配色（`E` 红、colony 大小青、WT 绿、Not verified 灰） |
 | `CHIP_ALPHA` | 0.25 | 公式参数底色透明度 |
 | `Y_PADDING_BOTTOM` / `Y_PADDING_TOP` | 0.28 / 0.31 | A 面板 y 轴上下留白占数据跨度的比例；下限包含 A |
 | `Y_TICK_STEP` | 2 | y 刻度间隔（只在数据范围内取刻度） |

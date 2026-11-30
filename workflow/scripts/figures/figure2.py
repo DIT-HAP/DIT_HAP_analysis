@@ -59,6 +59,12 @@ wider than the canvas — so it takes a row of its own and the overlay scales it
 to the canvas width; its plate images and gene names are part of the artwork,
 so the panel itself draws nothing.
 
+Panel G hangs below F: the verification stage's WT2nonWT critical group —
+WT-like genes that deplete (DR < -0.35) — as a donut of the wet-lab
+verification results, one wedge per bucket in the verification stage's
+phenotype-family colours, so the figure shows what the suspicious WT-like
+genes turned out to be when tested.
+
 The genes are fixed (``PANEL_A_GENE`` and ``PANEL_B_GENES``): they are the
 instances the figure tells its story with, not per-run choices. Each curve is
 evaluated from its released amplitude, rate and lag (A, DR, DL); the five
@@ -73,9 +79,10 @@ neutral colours so the three parameter colours never compete with the data.
 Panel C's inset and panel E leave that palette on purpose: the inset carries
 the class colours figure 1 already uses — viable teal, inviable red — and E's
 violins carry the verification stage's phenotype-family colours, so a growth
-category keeps one colour across figures. Panel E's bracket ladder is the only
-place the figure writes in the accent red; it marks significance rather than a
-class. DR and DL themselves avoid red and teal and take purple and green.
+category keeps one colour across figures. The accent red appears twice: E's
+bracket ladder uses it for significance rather than a class, and G's E wedge
+uses it because the verification stage paints the essential phenotype with it.
+DR and DL themselves avoid red and teal and take purple and green.
 
 The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
@@ -95,6 +102,8 @@ Input
   is its content box (566.93 x 52.55 pt).
 - results/2b_verification/<dataset>/_work/merged.parquet  panel E reads only
   Category (the curated growth label) and DR, one row per fitted gene.
+- results/2b_verification/<dataset>/critical_genes/critical_genes_WT2nonWT.tsv
+  panel G reads only Verification result bucket, one row per WT2nonWT gene.
 
 Output
 ------
@@ -336,6 +345,12 @@ E_GROUP_FONT_PT = 6.0
 PANEL_LETTER_WIDTH_PT = 6.0
 PANEL_F_WIDTH_PT = CANVAS_WIDTH_PT - PANEL_LETTER_WIDTH_PT
 
+# Panel G closes the page below F: the WT2nonWT critical group's wet-lab
+# verification composition as a donut. A lone square panel, so it takes a row
+# of its own after F.
+PANEL_G_SIZE_PT = 150.0
+PANEL_G_TITLE = "WT2nonWT verification results"
+
 # --- Panel vocabulary -------------------------------------------------------
 PANEL_A_GENE = "mtf1"
 PANEL_B_GENES = ("tna1", "pst2", "rpl3801", "nrs1")
@@ -389,6 +404,25 @@ CATEGORY_COLORS = dict(
         strict=True,
     )
 )
+
+# --- Panel G vocabulary -----------------------------------------------------
+# The 2b stage's WT2nonWT critical-group table (WT-like category, DR < -0.35):
+# one row per gene plus its wet-lab verification bucket. Buckets follow the
+# stage's severity order; a bucket absent from the group produces no wedge.
+VERIFICATION_BUCKET_COLUMN = "Verification result bucket"
+NOT_VERIFIED_BUCKET = "Not verified"
+BUCKET_ORDER = ("E", "very small colonies", "small colonies", "WT", NOT_VERIFIED_BUCKET)
+# The verification stage's phenotype-family colours: E is the essential red
+# (Cell slot 0), both colony-size buckets share the small-colonies teal, WT the
+# wt-like green, and an unverified call the furniture grey — one phenotype
+# keeps one colour across figures.
+BUCKET_COLORS = {
+    "E": cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0],
+    "very small colonies": CATEGORY_COLORS["small colonies"],
+    "small colonies": CATEGORY_COLORS["small colonies"],
+    "WT": CATEGORY_COLORS["WT-like"],
+    NOT_VERIFIED_BUCKET: FURNITURE_COLOR,
+}
 
 # --- Parameter colours ------------------------------------------------------
 # One colour per parameter, used by the equation chip, the guide and the label.
@@ -488,6 +522,7 @@ class Figure2Config:
     schematic: Path
     schematic_f: Path
     verification_merged: Path
+    critical_genes: Path
     output_pdf: Path
     output_review: Path
     canvas_pdf: Path
@@ -499,6 +534,7 @@ class Figure2Config:
             self.schematic,
             self.schematic_f,
             self.verification_merged,
+            self.critical_genes,
         )
         for required in required_inputs:
             if not required.exists():
@@ -618,6 +654,12 @@ def build_category_dr(table: pd.DataFrame) -> tuple[CategoryDr, ...]:
             raise ValueError(f"{category!r} has no genes in the verification table")
         categories.append(CategoryDr(category=category, dr=values))
     return tuple(categories)
+
+
+def build_bucket_order(table: pd.DataFrame) -> tuple[str, ...]:
+    """Return the verification buckets present in the WT2nonWT table, severity first."""
+    present = set(table[VERIFICATION_BUCKET_COLUMN])
+    return tuple(bucket for bucket in BUCKET_ORDER if bucket in present)
 
 
 def adjacent_p_values(categories: tuple[CategoryDr, ...]) -> tuple[float, ...]:
@@ -747,10 +789,12 @@ def draw_figure(
     panel_b_fits: tuple[GeneFit, ...],
     distributions: dict[tuple[str, str], np.ndarray],
     panel_e_categories: tuple[CategoryDr, ...],
+    bucket_table: pd.DataFrame,
+    bucket_order: tuple[str, ...],
     schematic_size_pt: tuple[float, float],
     schematic_f_size_pt: tuple[float, float],
 ) -> tuple[cns.multipanel, Axes, Axes]:
-    """Draw panels A, C, B, D, E and F and return the multipanel plus D's and F's axes.
+    """Draw panels A, C, B, D, E, F and G and return the multipanel plus D's and F's axes.
 
     Returns the multipanel itself, not just its figure: cnsplots keeps the
     measured-layout draw callback as a weak reference, so the caller must hold
@@ -831,6 +875,18 @@ def draw_figure(
         margin_right=0,
     )
     blank_container(container_f)
+
+    # G hangs below F on a row of its own: the donut is square and its legend
+    # is measured to the right, so it needs no fixed container.
+    mp.newline()
+    container_g = mp.panel(
+        "G",
+        width=PANEL_G_SIZE_PT,
+        height=PANEL_G_SIZE_PT,
+        margin_top=ROW_GAP_PT,
+        margin_bottom=0,
+    )
+    render_panel_g(container_g, bucket_table, bucket_order)
     return mp, container_d, container_f
 
 
@@ -1245,6 +1301,30 @@ def draw_p_value_ladder(ax: Axes, categories: tuple[CategoryDr, ...]) -> None:
             color=SIGNIFICANCE_COLOR,
             clip_on=False,
         )
+
+
+def render_panel_g(ax: Axes, table: pd.DataFrame, order: tuple[str, ...]) -> None:
+    """Draw the WT2nonWT critical group's wet-lab verification donut."""
+    cns.donutplot(
+        data=table, x=VERIFICATION_BUCKET_COLUMN, order=list(order), legend="right", ax=ax
+    )
+    for wedge, bucket in zip(ax.patches, order, strict=True):
+        wedge.set_facecolor(BUCKET_COLORS[bucket])
+
+    ax.set_title(PANEL_G_TITLE, fontsize=PLOT_LABEL_FONT_PT)
+    # cnsplots writes the column name in the hole and as the legend title; the
+    # hole carries the group size here and the legend needs no title.
+    for text in ax.texts:
+        if text.get_text() == VERIFICATION_BUCKET_COLUMN:
+            text.set_text(f"{len(table):,}\ngenes")
+    legend = ax.get_legend()
+    if legend is not None:
+        legend.set_title("")
+        # cnsplots' legend entries are proxy patches coloured by position, not
+        # the wedges, so they need the same repaint as the ring.
+        for text, handle in zip(legend.get_texts(), legend.get_patches(), strict=True):
+            handle.set_facecolor(BUCKET_COLORS[text.get_text()])
+            handle.set_color(BUCKET_COLORS[text.get_text()])
 
 
 def draw_flow(container: Axes) -> None:
@@ -1688,6 +1768,11 @@ def run(config: Figure2Config) -> tuple[float, float]:
     categories = build_category_dr(
         read_parquet_columns(config.verification_merged, CATEGORY_DR_COLUMNS)
     )
+    bucket_table = read_tsv_columns(config.critical_genes, (VERIFICATION_BUCKET_COLUMN,))
+    uncoloured = set(bucket_table[VERIFICATION_BUCKET_COLUMN]) - set(BUCKET_COLORS)
+    if uncoloured:
+        raise ValueError(f"WT2nonWT table has uncoloured verification buckets: {uncoloured}")
+    bucket_order = build_bucket_order(bucket_table)
 
     # Each schematic's box is fixed by its column; the page's aspect ratio sets
     # its panel's height.
@@ -1699,6 +1784,8 @@ def run(config: Figure2Config) -> tuple[float, float]:
         tuple(fits[gene] for gene in PANEL_B_GENES),
         distributions,
         categories,
+        bucket_table,
+        bucket_order,
         schematic_size,
         schematic_f_size,
     )
@@ -1739,6 +1826,12 @@ def parse_args() -> argparse.Namespace:
         required=True,
         help="Verification stage merged parquet (Category + DR per gene)",
     )
+    parser.add_argument(
+        "--critical-genes",
+        type=Path,
+        required=True,
+        help="WT2nonWT critical-group TSV (Verification result bucket per gene)",
+    )
     parser.add_argument("--output-pdf", type=Path, required=True, help="Final figure PDF")
     parser.add_argument("--output-review", type=Path, required=True, help="Review PNG")
     parser.add_argument("--canvas", type=Path, required=True, help="Canvas PDF before the A4 mount")
@@ -1763,6 +1856,7 @@ def main() -> int:
         schematic=args.schematic,
         schematic_f=args.schematic_f,
         verification_merged=args.verification_merged,
+        critical_genes=args.critical_genes,
         output_pdf=args.output_pdf,
         output_review=args.output_review,
         canvas_pdf=args.canvas,
