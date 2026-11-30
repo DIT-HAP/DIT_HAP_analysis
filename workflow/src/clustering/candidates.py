@@ -63,15 +63,18 @@ from release_schema import LEGACY_METRIC_RENAME
 # GLOBAL CONSTANTS
 # =============================================================================
 # Curve-fit features considered for correlation (viz only); clustering uses DR+DL.
+# Order is the reading order of the feature-similarity clustermaps.
 ALL_FEATURES = [
     "A",
     "DR",
     "DL",
+    "DPD",
     "t10",
     "t50",
     "t90",
     "t_window",
     "t_inflection",
+    "t_plateau",
     "y_inflection",
     "auc",
 ]
