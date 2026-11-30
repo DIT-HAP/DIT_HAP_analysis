@@ -565,6 +565,66 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ---
 
+## Figure 4 — 三个功能模块在 DR-DL 适应度空间中的位置
+
+**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由一行面板推出（实测 203.56 pt）；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），页面其余部分留白。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 一行排出 A–C。
+
+**当前是 A–C 三个面板**：A 为 Kinetochore（5 个亚复合物）、B 为 Vesicle trafficking（3 个）、C 为 Mitochondrion（4 个）。每个面板都把该模块的基因画在全基因组拟合云之上，一个亚复合物一种 Cell 调色板颜色；三块 axes 共用同一对 DR/DL 范围与刻度，所以“紧凑的模块”和“散开的模块”可以在同一尺度上直接比较。
+
+**基因集来源**：三个模块的基因名单是论文期 `DIT_HAP_pipeline/workflow/notebooks/complex_analysis.ipynb` 里三张 `plot_complexes` 图（cell 19 / 22 / 25）的策展名单，逐字搬进 `figure4.py` 的 `MODULES`。匹配时大小写不敏感，先按 `Name`（基因名）再按 `Systematic ID`；名单里写系统 ID 的条目（如 `SPAC29E6.06c`）同样能命中。
+
+**版式机制**：每个面板 axes `120 × 120` pt（house 80–150 pt 契约），左侧 26 pt（multipanel 的字母列 + y 轴刻度 + `DL`）；三列总宽约 438 pt，内容宽 515.28 pt 下右侧留约 77 pt。图例挂在 axes 上方（`bbox_to_anchor=(-0.12, 1.05)`、无边框、无边距），条目单行 `名称, n = 实际画出数`；左移 0.12 个 axes 宽（≈14 pt）让长标签伸进左装饰区，上移 0.05（≈6 pt）避开顶端 `10` 刻度。内容文字 6.5 pt（比 house 的 7 pt 小 0.5 pt），标题保持 8 pt。multipanel 按“顶部装饰高度”对齐面板，因此图例必须等高，否则三块 axes 的顶边会错开。最长模块有 5 个亚复合物，脚本给每个图例补空条目到 5 条，使三块 axes 的顶边、底边与共享刻度严格对齐；图例圆点用 `Line2D` 显式构造，`markersize = √(s) = √7`，与散点的 `s=7` pt² 直径一致。
+
+**产物**：
+
+| 文件 | 说明 |
+|---|---|
+| `results/7a_figures/figure4.pdf` | 最终矢量图：单页 A4，内容距左、上、右各 40 pt |
+| `results/7a_figures/figure4.review.png` | 360 dpi 评审位图，由最终 PDF 栅格化 |
+| `results/7a_figures/_work/figure4_canvas.pdf` | 贴 A4 前的内容画布（515.28 × 203.56 pt）；排查版式时看这个 |
+
+---
+
+### Panel A — Kinetochore
+
+| 要素 | 内容 |
+|---|---|
+| 输入 | `<HD_DIT_HAP release>/gene_level/fitting_results.tsv`（只读 `Name`、`Systematic ID`、`DR`、`DL`） |
+| 亚复合物 | CENP-A（`cnp1`，1）、mis6-sim4 (inner)（12）、CENP-T-W-S-X (inner)（3；`mhf2` 未拟合）、KMN (outer)（10）、DASH (outer)（6；`ask1` / `dad1` / `dad5` / `spc34` 未拟合） |
+| 画法 | 全基因组云与亚复合物都用 cnsplots 默认面积 `s=7` pt²（原生 `ax.scatter` 需显式传入）：云 `color=#A3A3A3, alpha=0.45`，亚复合物按 palette 槽 0–4 依次取色、`alpha=0.90`，两者均无描边；点按字典顺序绘制，后面的亚复合物压在前面的上面 |
+| 图例 | 上方偏左（`bbox_to_anchor=(-0.12, 1.05)`）、左对齐、无边框，标题 `Kinetochore`（8 pt）；条目单行 `名称, n = 实际画出数`（6.5 pt）；图例圆点 `markersize=√7`，与散点 `s=7` pt² 一致 |
+| 轴 | x `DR`（−2.16…0.24，0.5 刻度）、y `DL`（0…10，2 刻度）；隐藏上、右 spine |
+| 版式 | axes `120 × 120` pt，`margin_bottom=26`（x 刻度 + xlabel），行首；字母 A 在列外框左缘 |
+| 产物 | 并入 `figure4.pdf` |
+
+---
+
+### Panel B — Vesicle trafficking
+
+| 要素 | 内容 |
+|---|---|
+| 亚复合物 | SNARE（18；`use1` 未拟合）、exocyst（8）、TRAPP（11） |
+| 画法 | 同 A；palette 槽 0–2 |
+| 图例 | 上方偏左、左对齐、无边框，标题 `Vesicle trafficking`；3 条 + 2 条空条目补齐到 5 条，与 A/C 等高 |
+| 轴 / 版式 | 同 A；与 A 共用 DR/DL 范围与刻度 |
+| 产物 | 并入 `figure4.pdf` |
+
+---
+
+### Panel C — Mitochondrion
+
+| 要素 | 内容 |
+|---|---|
+| 亚复合物 | Fe-S assembly (cytosolic/nuclear)（6）、PAM-TIM23-TOM import（16；`mom14` / `pam18` / `tom22` / `tom6` 未拟合）、mitochondrial translation（100；23 个名单基因未拟合）、oxidative phosphorylation（30；14 个名单基因未拟合） |
+| 画法 | 同 A；palette 槽 0–3 |
+| 图例 | 上方偏左、左对齐、无边框，标题 `Mitochondrion`；4 条 + 1 条空条目补齐到 5 条 |
+| 轴 / 版式 | 同 A；与 A/B 共用 DR/DL 范围与刻度 |
+| 产物 | 并入 `figure4.pdf` |
+
+**数据口径**：DR/DL 直接用 release 的 `fitting_results.tsv`（4,521 个成功拟合基因），不做居中、缩放或符号翻转；全基因组云在三个面板中完全相同，高亮基因只是同一批点的子集。名单中未被 release 拟合的基因不会出现在图里，脚本在日志里按亚复合物逐条列出（当前共 47 个）；图例的 n 与上表括号都是实际画出的点数——这样名单与数据版本不一致时，图上读到的始终是真实点数。
+
+---
+
 ## Figure S1 — 文库制备重复性 + 每基因插入条数分布
 
 **画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由两行面板推出（实测 304.4 pt）；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），其余留白。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 流式排版：

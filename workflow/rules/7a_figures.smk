@@ -38,6 +38,11 @@
 # raw DR-DL space under the grid9 partition, each of the nine cells labelled with
 # its cluster id and gene count; e the same clusters' GO BP slim enrichment as a
 # term x cluster dot matrix (colour = -log10 FDR, area = gene ratio).
+# Figure 4: a-c three curated modules in raw DR-DL space (kinetochore, vesicle
+# trafficking, mitochondrion), each drawing its genes over the genome-wide fitted
+# cloud, one colour per subcomplex (inner/outer kinetochore; SNARE/exocyst/TRAPP;
+# Fe-S assembly/protein import/mitochondrial translation/oxidative
+# phosphorylation), all panels on one shared scale.
 # Figure S1: a PBL vs PBR + b technical replicate + c biological replicate, the
 # first three panels of the 1a_pcr_qc QC figure re-rendered for print, plus
 # d the per-gene insertion count distribution of HD_DIT_HAP.
@@ -203,6 +208,37 @@ rule plot_figure3:
             --grid-clusters {input.grid_clusters} \
             --go-slim {input.go_slim} \
             --schematic {input.schematic} \
+            --output-pdf {output.pdf} \
+            --output-review {output.review} \
+            --canvas {output.canvas} &> {log}
+        """
+
+
+rule plot_figure4:
+    input:
+        # The release's per-gene table, the same one Figure 3 panel C reads:
+        # panels A-C draw raw DR/DL and resolve each module's curated gene lists
+        # by Name or Systematic ID.
+        fitting_results=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/gene_level/"
+            "fitting_results.tsv"
+        ),
+    output:
+        pdf=f"{_FIGURES}/figure4.pdf",
+        review=f"{_FIGURES}/figure4.review.png",
+        # The canvas before the A4 mount, kept for layout debugging.
+        canvas=f"{_FIGURES}/_work/figure4_canvas.pdf",
+    log:
+        "logs/7a_figures/plot_figure4.log",
+    conda:
+        "../envs/final_figures.yml"
+    message:
+        "*** [figures] Assembling Figure 4..."
+    shell:
+        """
+        python workflow/scripts/figures/figure4.py \
+            --fitting-results {input.fitting_results} \
             --output-pdf {output.pdf} \
             --output-review {output.review} \
             --canvas {output.canvas} &> {log}

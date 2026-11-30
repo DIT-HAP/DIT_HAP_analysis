@@ -14,7 +14,7 @@ import cnsplots as cns
 from matplotlib import pyplot as plt
 from matplotlib.transforms import Bbox
 from pypdf import PdfReader
-from workflow.scripts.figures import figure_s1
+from workflow.scripts.figures import figure4, figure_s1
 from workflow.scripts.figures.figure1 import (
     A4_HEIGHT_PT,
     A4_WIDTH_PT,
@@ -666,3 +666,137 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
     assert "Insertions per gene" in text
     assert figure_s1_inputs.canvas_pdf.exists()
     assert figure_s1_inputs.output_review.exists()
+
+
+# =============================================================================
+# Figure 4
+# =============================================================================
+def _figure4_fitting() -> pd.DataFrame:
+    """One fitted row per curated gene, with a spread-out cloud for the panels."""
+    records = []
+    for index, gene in enumerate(
+        gene
+        for module in figure4.MODULES
+        for subgroup in module.subgroups
+        for gene in subgroup.genes
+    ):
+        records.append(
+            {
+                "Name": gene.lower(),
+                "Systematic ID": f"SYS{index:04d}",
+                "DR": -2.0 + (index % 20) * 0.1,
+                "DL": float(index % 8),
+            }
+        )
+    return pd.DataFrame(records)
+
+
+def _figure4_modules() -> tuple[figure4.ModulePoints, ...]:
+    """Three equal-weight panels, one subgroup each, for the layout test."""
+    return tuple(
+        figure4.ModulePoints(
+            title=title,
+            subgroups=(
+                figure4.SubgroupPoints(
+                    label="members",
+                    dr=np.array([-1.0, -0.5]),
+                    dl=np.array([1.0, 2.0]),
+                    missing=(),
+                ),
+            ),
+        )
+        for title in ("One", "Two", "Three")
+    )
+
+
+def test_resolve_subgroup_matches_symbol_and_systematic_id():
+    """A curated token hits either the Name or the Systematic ID column."""
+    fitting = pd.DataFrame(
+        {
+            "Name": ["cnp1", "grs1"],
+            "Systematic ID": ["SPAC001", "SPAC29E6.06c"],
+            "DR": [-1.0, -0.5],
+            "DL": [1.0, 2.0],
+        }
+    )
+    spec = figure4.SubgroupSpec(label="g", genes=("CNP1", "SPAC29E6.06c", "absent"))
+    lookup = figure4.build_gene_lookup(fitting)
+
+    points = figure4.resolve_subgroup(fitting, lookup, spec)
+
+    assert points.dr.tolist() == [-1.0, -0.5]
+    assert points.dl.tolist() == [1.0, 2.0]
+    assert points.missing == ("absent",)
+
+
+def test_resolve_subgroup_rejects_a_list_with_no_fitted_genes():
+    """A list that matches nothing means the curated set and the release diverged."""
+    fitting = pd.DataFrame(
+        {"Name": ["cnp1"], "Systematic ID": ["SPAC001"], "DR": [-1.0], "DL": [1.0]}
+    )
+    lookup = figure4.build_gene_lookup(fitting)
+    spec = figure4.SubgroupSpec(label="g", genes=("not_a_gene",))
+
+    with pytest.raises(ValueError, match="resolved no genes"):
+        figure4.resolve_subgroup(fitting, lookup, spec)
+
+
+def test_axes_limits_share_one_scale_across_panels():
+    """DR is padded symmetrically; the DL ceiling rounds up to the tick grid."""
+    cloud = figure4.GeneCloud(dr=np.array([-2.0, 0.1]), dl=np.array([0.0, 9.5]))
+
+    x_limits, y_limits = figure4.axes_limits(cloud)
+
+    assert x_limits[0] < -2.0
+    assert x_limits[1] > 0.1
+    assert y_limits == (0.0, 10.0)
+
+
+def test_draw_figure_puts_the_three_modules_on_one_aligned_row():
+    """A-C share one row, one axes size and one y position above their legends."""
+    cloud = figure4.GeneCloud(dr=np.array([-2.0, 0.2]), dl=np.array([0.0, 9.0]))
+
+    mp = figure4.draw_figure(cloud, _figure4_modules())
+    boxes = _panel_boxes(mp, ("A", "B", "C"))
+
+    assert mp.fig.get_size_inches()[0] * 72 == pytest.approx(figure4.CANVAS_WIDTH_PT)
+    for label in ("A", "B", "C"):
+        width, height = boxes[label][2], boxes[label][3]
+        assert (width, height) == pytest.approx((figure4.PANEL_SIZE_PT, figure4.PANEL_SIZE_PT))
+    assert boxes["B"][1] == pytest.approx(boxes["A"][1], abs=0.5)
+    assert boxes["C"][1] == pytest.approx(boxes["A"][1], abs=0.5)
+    assert boxes["A"][0] < boxes["B"][0] < boxes["C"][0]
+    for label in ("A", "B", "C"):
+        # Each letter sits in its own panel's left reserve, not at a shared edge.
+        assert _panel_label_left_pt(mp, label) < boxes[label][0]
+    assert _panel_label_left_pt(mp, "A") < _panel_label_left_pt(mp, "B")
+
+
+def test_figure4_run_assembles_one_page(tmp_path: Path):
+    """Figure 4 is one A4 page carrying all three module titles."""
+    if shutil.which("pdftocairo") is None:
+        pytest.skip("pdftocairo (poppler) is not installed")
+    fitting_results = tmp_path / "fitting_results.tsv"
+    _figure4_fitting().to_csv(fitting_results, sep="\t", index=False)
+    config = figure4.Figure4Config(
+        fitting_results=fitting_results,
+        output_pdf=tmp_path / "out" / "figure4.pdf",
+        output_review=tmp_path / "out" / "figure4.review.png",
+        canvas_pdf=tmp_path / "out" / "_work" / "figure4_canvas.pdf",
+    )
+
+    width_pt, height_pt = figure4.run(config)
+
+    reader = PdfReader(str(config.output_pdf))
+    assert len(reader.pages) == 1
+    page = reader.pages[0]
+    assert width_pt == pytest.approx(figure4.A4_WIDTH_PT, abs=0.01)
+    assert height_pt == pytest.approx(figure4.A4_HEIGHT_PT, abs=0.01)
+    assert float(page.mediabox.width) == pytest.approx(width_pt, abs=0.01)
+    assert float(page.mediabox.height) == pytest.approx(height_pt, abs=0.01)
+    text = page.extract_text() or ""
+    assert "Kinetochore" in text
+    assert "SNARE" in text
+    assert "Mitochondrion" in text
+    assert config.canvas_pdf.exists()
+    assert config.output_review.exists()
