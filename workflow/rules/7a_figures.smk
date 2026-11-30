@@ -43,6 +43,9 @@
 # cloud, one colour per subcomplex (inner/outer kinetochore; SNARE/exocyst/TRAPP;
 # Fe-S assembly/protein import/mitochondrial translation/oxidative
 # phosphorylation), all panels on one shared scale.
+# Figure 5: one gene's insertion-level DR profile along the amino-acid axis
+# (eso1), split by insertion direction, with the gene's Pfam domains drawn as a
+# gene-model-style track underneath.
 # Figure S1: a PBL vs PBR + b technical replicate + c biological replicate, the
 # first three panels of the 1a_pcr_qc QC figure re-rendered for print, plus
 # d the per-gene insertion count distribution of HD_DIT_HAP.
@@ -245,6 +248,45 @@ rule plot_figure4:
         """
         python workflow/scripts/figures/figure4.py \
             --fitting-results {input.fitting_results} \
+            --output-pdf {output.pdf} \
+            --output-review {output.review} \
+            --canvas {output.canvas} &> {log}
+        """
+
+
+rule plot_figure5:
+    input:
+        # Panel A: the 4a stage's prepared per-insertion frame (in-gene CDS
+        # positions + the release's DR, one row per insertion direction).
+        insertions="results/4a_domain_differences/HD_DIT_HAP/_work/insertions.parquet",
+        # Panel A's domain track: PomBase's protein-family annotation (the
+        # script keeps the Pfam rows) and the peptide stats that fix the full
+        # protein length the x axis spans.
+        protein_domains=(
+            f"resources/external/pombase/{DATASETS['reference']['pombase_version']}/"
+            "Protein_features/protein_families_and_domains.tsv"
+        ),
+        peptide_stats=(
+            f"resources/external/pombase/{DATASETS['reference']['pombase_version']}/"
+            "Protein_features/peptide_stats.tsv"
+        ),
+    output:
+        pdf=f"{_FIGURES}/figure5.pdf",
+        review=f"{_FIGURES}/figure5.review.png",
+        # The canvas before the A4 mount, kept for layout debugging.
+        canvas=f"{_FIGURES}/_work/figure5_canvas.pdf",
+    log:
+        "logs/7a_figures/plot_figure5.log",
+    conda:
+        "../envs/final_figures.yml"
+    message:
+        "*** [figures] Assembling Figure 5..."
+    shell:
+        """
+        python workflow/scripts/figures/figure5.py \
+            --insertions {input.insertions} \
+            --protein-domains {input.protein_domains} \
+            --peptide-stats {input.peptide_stats} \
             --output-pdf {output.pdf} \
             --output-review {output.review} \
             --canvas {output.canvas} &> {log}
