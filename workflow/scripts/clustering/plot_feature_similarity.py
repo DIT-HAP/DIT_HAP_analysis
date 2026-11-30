@@ -91,9 +91,11 @@ HEATMAP_CMAP = "RdBu_r"
 # The page is set directly rather than derived from a PanelShape: cns.heatmapplot
 # lays its composite (dendrograms, row names, body) out against the page and
 # ignores the axes box it is handed, so a fitted grid cell would not hold a
-# house-sized panel. Both dimensions are measured from the 12-feature render.
+# house-sized panel. Both dimensions are measured from the 12-feature render:
+# at 520 pt the matrix body lands 148.2 pt wide, and each extra pt of page height
+# adds 0.987 pt of body height, so 199 pt makes the 12 x 12 body square.
 PAGE_WIDTH_PT = 520
-PAGE_HEIGHT_PT = 230
+PAGE_HEIGHT_PT = 199
 # The panels take the page minus a strip on the right for the shared colourbar.
 PANELS_RECT = (0.0, 0.0, 0.90, 1.0)
 COLORBAR_BOUNDS = (0.935, 0.35, 0.012, 0.38)
