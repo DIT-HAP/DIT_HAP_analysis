@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.cluster.hierarchy import is_valid_linkage
 from workflow.scripts.clustering.cluster_one_method import MethodConfig
 from workflow.scripts.clustering.finalize_auto_merge_clusters import (
     FinalizeAutoMergeConfig,
@@ -23,6 +24,7 @@ from workflow.scripts.clustering.finalize_grid_clusters import (
 )
 from workflow.scripts.clustering.prepare_clustering_data import PrepareConfig
 from workflow.src.clustering.candidates import (
+    ALL_FEATURES,
     BEST_METHOD,
     DR_CLAMP,
     METHODS,
@@ -34,7 +36,66 @@ from workflow.src.clustering.candidates import (
     scale_features,
     score_labels,
 )
+from workflow.src.clustering.similarity import (
+    correlation_matrix,
+    feature_linkage,
+    load_feature_frame,
+)
 from workflow.src.io_table import write_parquet
+
+
+def test_all_features_lists_the_twelve_curve_fit_features():
+    """The feature-similarity figure correlates exactly these columns, in reading order."""
+    assert ALL_FEATURES == [
+        "A",
+        "DR",
+        "DL",
+        "DPD",
+        "t10",
+        "t50",
+        "t90",
+        "t_window",
+        "t_inflection",
+        "t_plateau",
+        "y_inflection",
+        "auc",
+    ]
+
+
+def test_feature_similarity_matrix_is_symmetric_with_unit_diagonal():
+    """Both coefficients give a symmetric 12 x 12 matrix with 1 on the diagonal."""
+    rng = np.random.default_rng(0)
+    frame = pd.DataFrame(rng.normal(size=(30, len(ALL_FEATURES))), columns=ALL_FEATURES)
+    for method in ("pearson", "spearman"):
+        matrix = correlation_matrix(frame, method)
+        assert np.allclose(matrix, matrix.T)
+        assert np.allclose(np.diag(matrix), 1.0)
+
+
+def test_feature_linkage_clips_perfect_correlations_to_zero_distance():
+    """Identical columns (r = 1) merge at distance 0 instead of a negative squareform entry."""
+    rng = np.random.default_rng(1)
+    frame = pd.DataFrame(rng.normal(size=(30, len(ALL_FEATURES))), columns=ALL_FEATURES)
+    frame["DPD"] = frame["DR"]
+    tree = feature_linkage(correlation_matrix(frame, "pearson"))
+    assert is_valid_linkage(tree)
+    assert tree.shape == (len(ALL_FEATURES) - 1, 4)
+    np.testing.assert_allclose(tree[:, 2].min(), 0.0, atol=1e-9)
+
+
+def test_load_feature_frame_renames_legacy_headers_and_guards_missing(tmp_path):
+    """um/lam are read as DR/DL; a table missing a requested feature fails at the boundary."""
+    rng = np.random.default_rng(2)
+    frame = pd.DataFrame(rng.normal(size=(5, len(ALL_FEATURES))), columns=ALL_FEATURES)
+    path = tmp_path / "fitting_results.tsv"
+    frame.rename(columns={"DR": "um", "DL": "lam"}).to_csv(
+        path, sep="\t", index_label="Systematic ID"
+    )
+    assert list(load_feature_frame(path).columns) == ALL_FEATURES
+
+    frame.drop(columns=["t_plateau"]).to_csv(path, sep="\t", index_label="Systematic ID")
+    with pytest.raises(ValueError, match="t_plateau"):
+        load_feature_frame(path)
 
 
 def test_best_method_is_pinned_to_kmeans():

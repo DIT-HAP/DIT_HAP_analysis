@@ -100,13 +100,48 @@ def all_variant_final_clusters(dataset: str) -> list[str]:
     return [f"results/3b_clustering/{dataset}/{v}/final_clusters.tsv" for v in buildable_variants()]
 
 
+def fitting_results_path(dataset: str) -> str:
+    """The upstream gene-level curve-fit table (feature diagnostic + clustering spine)."""
+    return (
+        f"{DATASETS['snakemake_repo']}/"
+        f"{DATASETS['datasets'][dataset]['release_dir']}/gene_level/fitting_results.tsv"
+    )
+
+
+# --- Feature-similarity diagnostic (input side, ahead of the spine) ---
+# Correlates every curve-fit feature under Pearson and Spearman and draws the two
+# clustermaps that inform which features the clustering should use. It reads the
+# fitting table directly, so it is deliberately NOT a prerequisite of
+# prepare_clustering_data: a plotting failure must not block the core chain.
+# Request it explicitly:
+#   snakemake --use-conda results/3b_clustering/{dataset}/feature_similarity.pdf
+rule plot_feature_similarity:
+    input:
+        fitting_results=lambda wc: fitting_results_path(wc.dataset),
+    output:
+        figure="results/3b_clustering/{dataset}/feature_similarity.pdf",
+        pearson="results/3b_clustering/{dataset}/feature_similarity_pearson.tsv",
+        spearman="results/3b_clustering/{dataset}/feature_similarity_spearman.tsv",
+    log:
+        "logs/3b_clustering/plot_feature_similarity_{dataset}.log",
+    conda:
+        "../envs/cnsplots.yml"
+    message:
+        "*** [clustering] Feature-similarity clustermaps for {wildcards.dataset}..."
+    shell:
+        """
+        python workflow/scripts/clustering/plot_feature_similarity.py \
+            --fitting-results {input.fitting_results} \
+            --output-figure {output.figure} \
+            --output-pearson {output.pearson} \
+            --output-spearman {output.spearman} &> {log}
+        """
+
+
 # --- Preprocessing spine (load/annotate/scale/k-sweep) ---
 rule prepare_clustering_data:
     input:
-        fitting_results=lambda wc: (
-            f"{DATASETS['snakemake_repo']}/"
-            f"{DATASETS['datasets'][wc.dataset]['release_dir']}/gene_level/fitting_results.tsv"
-        ),
+        fitting_results=lambda wc: fitting_results_path(wc.dataset),
         essentiality_verification_csv="resources/curated/essentiality_verification.csv",
     output:
         annotated=f"{_CWORK}/annotated_data.parquet",
