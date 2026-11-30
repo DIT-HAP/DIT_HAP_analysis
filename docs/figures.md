@@ -306,7 +306,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ### Panel E — 生长表型的 DR 小提琴图（相邻类两两检验）
 
-**版式**：一个 `265 × 125` pt 的容器，用 multipanel 的 `below="D"` 挂在 D 下方（同一列），与 D 相距 10 pt；D + E 的子树约 260 pt 仍在 B 行 275 pt 之内，第二行高度仍由 B 决定。容器内一个 `139 × 103` pt 的 inset axes：左侧 85 pt 给行标签（如 `small colonies (n = 236)`）与刻度，下方 20 pt 给 x 刻度与标题，右侧 41 pt 给 p 值列。
+**版式**：一个 `265 × 125` pt 的容器，用 multipanel 的 `below="D"` 挂在 D 下方（同一列），与 D 相距 10 pt；D + E 的子树约 260 pt 仍在 B 行 275 pt 之内，第二行高度仍由 B 决定。容器内一个 `125 × 103` pt 的 inset axes：左侧 99 pt 给 essentiality 括号、行标签（如 `small colonies (n = 271)`）与刻度，下方 20 pt 给 x 刻度与标题，右侧 41 pt 给 p 值列。
 
 | 要素 | 内容 |
 |---|---|
@@ -316,11 +316,12 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 画法 | `cns.violinplot(x="dr", y="category", order=..., width=0.65, add_box=True, density_norm="width")`——seaborn 默认按面积归一，密集行（WT-like）会画得更细；按宽度归一后每行的最大体厚一致（实测均约 13.6 pt），五行可横向比较。violin 体是 collections、按 `order` 一一对应，画完后按 family 上色，嵌入的白色箱线保持原样 |
 | 配色 | 沿用 verification stage 的 phenotype-family 色（Cell 槽 2/6/7/1/4）：spores 赭黄、germinated 紫、microcolonies 蓝灰、small colonies 青、WT-like 绿，使同一生长类别跨图同色 |
 | 检验 | 相邻两类（spores–germinated、germinated–microcolonies、microcolonies–small colonies、small colonies–WT-like）做双侧 Mann–Whitney U，报告未校正 p——这四对是预设的相邻严重度比较，不是探索性全排列 |
+| 左侧分组 | 行标签左侧一条竖线括号把五类按 essentiality 分成两组：`spores` / `germinated` / `microcolonies` 为 `Essential`，`small colonies` / `WT-like` 为 `Non-essential`。括号沿用 p 值梯的样式（竖线 + 3 pt 横齿、端点从行心内缩 2 pt），但用家具灰 `#A3A3A3`——它表示类别分组而非显著性；分组名旋转 90°、写在竖线左侧、垂直居中于各组 |
 | p 值标注 | 四条相邻对的括号共用绘图区右缘外 3 pt 的同一条竖线；每对括号的上下横齿（各 3 pt）从行心向对内侧缩 2 pt，因此相邻括号在共享行处的端点上下分开 4 pt、不再重叠，悬空在行心之间。四个标签 `$p$=9.2E-6`（6 pt，p 为 mathtext 斜体、其余保持原样）全部从同一 x 起排、垂直居中在各对中点，数值列对齐。用 accent 红（槽 0）——只在这里用红，表示显著性而非类别 |
 | 轴 | x `Depletion rate (DR)`，范围 = 数据极值 ± 5% 跨度，1 单位刻度（−2 / −1 / 0）；y 无标题，类别已在行标签里 |
 | 产物 | 并入 `figure2.pdf` |
 
-数据口径：当前 release 的计数为 143 / 352 / 464 / 271 / 2,927；`small colonies` 是原始 curated `Category` 一档（含 65 个 E 与 206 个 V），不按 essentiality 拆分。相邻对比的 p 值：9.2e-6 / 4.1e-30 / 7.5e-46 / 5.3e-90。
+数据口径：当前 release 的计数为 143 / 352 / 464 / 271 / 2,927；`small colonies` 是原始 curated `Category` 一档（含 65 个 E 与 206 个 V），不按 essentiality 拆分。左侧分组是表型类别层面的归类（`small colonies` 整档记为 Non-essential），不是逐基因的 essentiality 判定。相邻对比的 p 值：9.2e-6 / 4.1e-30 / 7.5e-46 / 5.3e-90。
 
 ---
 
@@ -373,7 +374,10 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `PANEL_LETTER_WIDTH_PT` / `PANEL_F_WIDTH_PT` | 6 / 509.28 | F 的框宽（= 画布宽 − multipanel 字母列）；高由 `--schematic-f` 页面长宽比推出 |
 | `--schematic-f` | `resources/figures/figure2f.pdf` | F 面板菌落平板图 PDF；换图后框高自动跟随 |
 | `PANEL_E_WIDTH_PT` / `PANEL_E_HEIGHT_PT` | 265 / 125 | E 容器尺寸（与 D 同列，`below="D"`） |
-| `E_PLOT_X_PT` / `E_PLOT_Y_PT` / `E_PLOT_WIDTH_PT` | 85 / 20 / 139 | E 的 inset 绘图区（高 = 容器高 − 20 − 2） |
+| `E_PLOT_X_PT` / `E_PLOT_Y_PT` / `E_PLOT_WIDTH_PT` | 99 / 20 / 125 | E 的 inset 绘图区（高 = 容器高 − 20 − 2）；右缘固定 224 pt，左缘比原先右移 14 pt 给左侧分组让位 |
+| `E_ESSENTIALITY_SPLIT` / `E_ESSENTIALITY_LABELS` | 3 / Essential, Non-essential | 左侧分组的切分位置（`CATEGORY_ORDER` 前 3 类）与两个组名 |
+| `E_GROUP_LINE_X_PT` / `E_GROUP_LABEL_X_PT` | 17 / 9 | 左侧分组竖线与旋转组名的容器 x 坐标 |
+| `E_GROUP_TICK_PT` / `E_GROUP_ROW_GAP_PT` / `E_GROUP_LINE_WIDTH_PT` / `E_GROUP_FONT_PT` | 3 / 2 / 0.6 / 6 | 分组括号的横齿长度、端点从行心的内缩、线宽、组名字号 |
 | `E_BRACKET_OFFSET_PT` / `E_BRACKET_ROW_GAP_PT` / `E_BRACKET_TICK_PT` | 3 / 2 / 3 | p 值竖线距绘图区右缘的距离、每对括号端点从行心的垂直内缩、横齿长度（pt） |
 | `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_X_PADDING` | 0.65 / 0.5 / 0.05 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、x 两侧留白 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / family 配色（同时决定检验的相邻链） |

@@ -44,10 +44,13 @@ rather than the canvas.
 
 Panel E drops the schematic's five growth categories onto the DR axis: one
 horizontal violin per category, most-arrested at the top, each row labelled
-with its gene count. Adjacent categories are compared pairwise (two-sided
-Mann-Whitney U) and the four p values are written against a bracket ladder to
-the right of the plot, so the severity gradient reads top to bottom. E hangs
-below D in D's column, keeping the right half of the page to itself.
+with its gene count. Left of the row labels a bracket groups the categories by
+essentiality — spores, germinated and microcolonies as essential; small
+colonies and WT-like as non-essential. Adjacent categories are compared
+pairwise (two-sided Mann-Whitney U) and the four p values are written against a
+bracket ladder to the right of the plot, so the severity gradient reads top to
+bottom. E hangs below D in D's column, keeping the right half of the page to
+itself.
 
 Panel F closes the page on a full-width row: five colony-plate crops (tyw3,
 pmt1, gos1, ifa38, alr2) drawn outside the pipeline and supplied as one PDF
@@ -281,13 +284,16 @@ ROW_GAP_PT = 10.0  # between panel A and panel B
 PANEL_D_WIDTH_PT = PANEL_C_WIDTH_PT
 
 # Panel E hangs below D in D's column: one violin row per growth category, with
-# the category labels on the left and the p-value ladder on the right. The
-# height keeps D's subtree inside B's row, so the canvas height does not grow.
+# the essentiality brackets and the category labels on the left and the p-value
+# ladder on the right. The height keeps D's subtree inside B's row, so the
+# canvas height does not grow.
 PANEL_E_WIDTH_PT = PANEL_D_WIDTH_PT
 PANEL_E_HEIGHT_PT = 125.0
-E_PLOT_X_PT = 85.0  # left decoration: row labels ("small colonies (n = 236)")
+# Left decoration: one grouping bracket, then the row labels ("small colonies
+# (n = 271)") and their ticks, read left to right.
+E_PLOT_X_PT = 99.0
 E_PLOT_Y_PT = 20.0  # bottom decoration: x tick labels + xlabel
-E_PLOT_WIDTH_PT = 139.0
+E_PLOT_WIDTH_PT = 125.0
 E_PLOT_HEIGHT_PT = PANEL_E_HEIGHT_PT - E_PLOT_Y_PT - 2.0
 E_VIOLIN_WIDTH = 0.65  # body thickness as a share of the row pitch
 E_ROW_PAD = 0.5  # half a row above the first row and below the last, so no body is clipped
@@ -307,6 +313,20 @@ E_PVALUE_FONT_PT = 6.0
 # The bracket ladder is the one place the figure writes in the accent red: it
 # marks significance, not a phenotype class, and stays outside the plot area.
 SIGNIFICANCE_COLOR = cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0]
+# Left of the row labels, one bracket per essentiality group: the three
+# pre-colony categories (spores, germinated, microcolonies) are essential, the
+# two that still form colonies (small colonies, WT-like) are not. Same bracket
+# vocabulary as the p ladder, in furniture grey because it groups categories
+# rather than marking significance. X positions are container pt, like
+# E_PLOT_X_PT; the labels are rotated so both groups fit the 99 pt left margin.
+E_ESSENTIALITY_SPLIT = 3  # first group's size, in CATEGORY_ORDER
+E_ESSENTIALITY_LABELS = ("Essential", "Non-essential")
+E_GROUP_LINE_X_PT = 17.0
+E_GROUP_LABEL_X_PT = 9.0
+E_GROUP_TICK_PT = 3.0
+E_GROUP_ROW_GAP_PT = 2.0
+E_GROUP_LINE_WIDTH_PT = 0.6
+E_GROUP_FONT_PT = 6.0
 
 # Panel F is the colony-plate strip, a second externally drawn schematic. Its
 # page is 566.93 pt wide — wider than the canvas — so it takes a row of its
@@ -1150,6 +1170,7 @@ def render_panel_e(container: Axes, categories: tuple[CategoryDr, ...]) -> None:
     ax.set_xlabel(DR_X_LABEL, fontsize=PLOT_LABEL_FONT_PT)
     ax.set_ylabel("")
     ax.tick_params(axis="both", labelsize=PLOT_TICK_FONT_PT)
+    draw_essentiality_brackets(ax, categories)
     draw_p_value_ladder(ax, categories)
 
 
@@ -1157,6 +1178,40 @@ def row_axes_fraction(ax: Axes, position: float) -> float:
     """Return the axes fraction of one categorical row centre."""
     display = ax.transData.transform((0.0, position))
     return float(ax.transAxes.inverted().transform(display)[1])
+
+
+def draw_essentiality_brackets(ax: Axes, categories: tuple[CategoryDr, ...]) -> None:
+    """Bracket the two essentiality groups left of the row labels."""
+    tick = E_GROUP_TICK_PT / E_PLOT_WIDTH_PT
+    gap = E_GROUP_ROW_GAP_PT / E_PLOT_HEIGHT_PT
+    bracket_x = (E_GROUP_LINE_X_PT - E_PLOT_X_PT) / E_PLOT_WIDTH_PT
+    label_x = (E_GROUP_LABEL_X_PT - E_PLOT_X_PT) / E_PLOT_WIDTH_PT
+    bounds = ((0, E_ESSENTIALITY_SPLIT - 1), (E_ESSENTIALITY_SPLIT, len(categories) - 1))
+    for label, (first, last) in zip(E_ESSENTIALITY_LABELS, bounds, strict=True):
+        upper = row_axes_fraction(ax, first)
+        lower = row_axes_fraction(ax, last)
+        top = max(upper, lower) - gap
+        bottom = min(upper, lower) + gap
+        ax.plot(
+            [bracket_x + tick, bracket_x, bracket_x, bracket_x + tick],
+            [top, top, bottom, bottom],
+            color=FURNITURE_COLOR,
+            linewidth=E_GROUP_LINE_WIDTH_PT,
+            clip_on=False,
+            transform=ax.transAxes,
+            solid_capstyle="butt",
+        )
+        ax.text(
+            label_x,
+            (top + bottom) / 2,
+            label,
+            transform=ax.transAxes,
+            ha="center",
+            va="center",
+            rotation=90,
+            fontsize=E_GROUP_FONT_PT,
+            clip_on=False,
+        )
 
 
 def draw_p_value_ladder(ax: Axes, categories: tuple[CategoryDr, ...]) -> None:
