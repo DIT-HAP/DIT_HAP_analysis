@@ -11,7 +11,7 @@ read from. It has two halves joined by an arrow:
          the three parameter names colour-coded, and the extracted parameters;
   right  one example fit drawn from the release: the measured points and the
          fitted curve, with the three parameters written onto the geometry that
-         defines them — A as the plateau line, DR as the slope of the tangent
+         defines them — A as the horizontal asymptote, DR as the slope of the tangent
          at the inflection, DL as that tangent's x-intercept — and the fit's R2
          in the empty lower-right corner.
 
@@ -59,11 +59,12 @@ wider than the canvas — so it takes a row of its own and the overlay scales it
 to the canvas width; its plate images and gene names are part of the artwork,
 so the panel itself draws nothing.
 
-Panel G hangs below F: the verification stage's WT2nonWT critical group —
-WT-like genes that deplete (DR < -0.35) — as a donut of the wet-lab
-verification results, one wedge per bucket in the verification stage's
-phenotype-family colours, so the figure shows what the suspicious WT-like
-genes turned out to be when tested.
+Panel G hangs below F: the verification stage's two paradoxical critical
+groups as side-by-side donuts of their wet-lab verification results — WT-like
+genes that deplete (WT2nonWT, DR < -0.35) and essential-category genes that do
+not (E2V, DR > -0.35) — one wedge per verification bucket, both sharing one
+legend, so the figure shows what each suspicious set turned out to be when
+tested.
 
 The genes are fixed (``PANEL_A_GENE`` and ``PANEL_B_GENES``): they are the
 instances the figure tells its story with, not per-run choices. Each curve is
@@ -76,13 +77,14 @@ The parameter colours are one system across the figure: each parameter has a
 palette colour, its name in the equation sits on a tint of that colour, and the
 matching guide in the plot (line, dots, label) uses it. Data and fit use
 neutral colours so the three parameter colours never compete with the data.
-Panel C's inset and panel E leave that palette on purpose: the inset carries
+Panel C's inset and panel E reuse house colours on purpose: the inset carries
 the class colours figure 1 already uses — viable teal, inviable red — and E's
-violins carry the verification stage's phenotype-family colours, so a growth
-category keeps one colour across figures. The accent red appears twice: E's
-bracket ladder uses it for significance rather than a class, and G's E wedge
-uses it because the verification stage paints the essential phenotype with it.
-DR and DL themselves avoid red and teal and take purple and green.
+violins repeat panel D's category colours, so the five categories read as the
+same red-to-green severity ramp in both panels. The accent red marks three
+things: the spores violin (the most severe class), E's bracket ladder
+(significance rather than a class), and G's E wedge (the verification stage's
+essential phenotype). DR and DL themselves avoid red and teal and take purple
+and green.
 
 The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
@@ -104,6 +106,8 @@ Input
   Category (the curated growth label) and DR, one row per fitted gene.
 - results/2b_verification/<dataset>/critical_genes/critical_genes_WT2nonWT.tsv
   panel G reads only Verification result bucket, one row per WT2nonWT gene.
+- results/2b_verification/<dataset>/critical_genes/critical_genes_E2V.tsv
+  the same column for the E2V group.
 
 Output
 ------
@@ -118,6 +122,10 @@ Usage
         --schematic resources/figures/figure2d.pdf \\
         --schematic-f resources/figures/figure2f.pdf \\
         --verification-merged results/2b_verification/HD_DIT_HAP/_work/merged.parquet \\
+        --critical-genes \\
+            results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_WT2nonWT.tsv \\
+        --critical-genes-e2v \\
+            results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_E2V.tsv \\
         --output-pdf results/7a_figures/figure2.pdf \\
         --output-review results/7a_figures/figure2.review.png \\
         --canvas results/7a_figures/_work/figure2_canvas.pdf
@@ -345,11 +353,14 @@ E_GROUP_FONT_PT = 6.0
 PANEL_LETTER_WIDTH_PT = 6.0
 PANEL_F_WIDTH_PT = CANVAS_WIDTH_PT - PANEL_LETTER_WIDTH_PT
 
-# Panel G closes the page below F: the WT2nonWT critical group's wet-lab
-# verification composition as a donut. A lone square panel, so it takes a row
-# of its own after F.
-PANEL_G_SIZE_PT = 150.0
-PANEL_G_TITLE = "WT2nonWT verification results"
+# Panel G closes the page below F: the two critical groups' wet-lab
+# verification compositions as side-by-side donuts sharing one legend. A lone
+# row of its own after F; two square donuts plus the legend still fit the
+# canvas width.
+G_DONUT_SIZE_PT = 150.0
+G_DONUT_GAP_PT = 10.0
+PANEL_G_WIDTH_PT = 2 * G_DONUT_SIZE_PT + G_DONUT_GAP_PT
+PANEL_G_TITLE_TEMPLATE = "{group} verification results"
 
 # --- Panel vocabulary -------------------------------------------------------
 PANEL_A_GENE = "mtf1"
@@ -394,31 +405,31 @@ CATEGORY_COLUMN = "Category"
 CATEGORY_DR_COLUMNS = (CATEGORY_COLUMN, RATE_COLUMN)
 CATEGORY_LABEL_TEMPLATE = "{category} (n = {count:,})"
 P_VALUE_TEMPLATE = "$p$={mantissa}E{exponent}"
-# The verification stage's phenotype-family colours (Cell slots 2 / 6 / 7 / 1 /
-# 4), so a growth category keeps one colour across this figure and the stage's
-# own category figure.
+# Panel D's category colours, most-arrested first (Cell slots 0 / 5 / 2 / 1 /
+# 4): red, salmon, amber, teal, green. E repeats them so a category keeps its
+# colour from D's schematic to E's rows.
 CATEGORY_COLORS = dict(
     zip(
         CATEGORY_ORDER,
-        cns.get_hexcolors_from_apalette([2, 6, 7, 1, 4], HOUSE_PALETTE),
+        cns.get_hexcolors_from_apalette([0, 5, 2, 1, 4], HOUSE_PALETTE),
         strict=True,
     )
 )
 
 # --- Panel G vocabulary -----------------------------------------------------
-# The 2b stage's WT2nonWT critical-group table (WT-like category, DR < -0.35):
-# one row per gene plus its wet-lab verification bucket. Buckets follow the
-# stage's severity order; a bucket absent from the group produces no wedge.
+# The 2b stage's two critical-group tables (WT2nonWT: WT-like and DR < -0.35;
+# E2V: spores/germinated/microcolonies and DR > -0.35), one row per gene plus
+# its wet-lab verification bucket. Buckets follow the stage's severity order;
+# both donuts take the same union order so the shared legend stays complete.
 VERIFICATION_BUCKET_COLUMN = "Verification result bucket"
 NOT_VERIFIED_BUCKET = "Not verified"
 BUCKET_ORDER = ("E", "very small colonies", "small colonies", "WT", NOT_VERIFIED_BUCKET)
-# The verification stage's phenotype-family colours: E is the essential red
-# (Cell slot 0), both colony-size buckets share the small-colonies teal, WT the
-# wt-like green, and an unverified call the furniture grey — one phenotype
-# keeps one colour across figures.
+# One colour per bucket in both donuts: rose for E, purple for very small
+# colonies, teal for small colonies, green for WT, furniture grey for an
+# unverified call.
 BUCKET_COLORS = {
-    "E": cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0],
-    "very small colonies": CATEGORY_COLORS["small colonies"],
+    "E": cns.get_hexcolors_from_apalette([8], HOUSE_PALETTE)[0],
+    "very small colonies": cns.get_hexcolors_from_apalette([6], HOUSE_PALETTE)[0],
     "small colonies": CATEGORY_COLORS["small colonies"],
     "WT": CATEGORY_COLORS["WT-like"],
     NOT_VERIFIED_BUCKET: FURNITURE_COLOR,
@@ -477,7 +488,7 @@ PARAMETER_NAME_GAP_PT = 9.0
 PARAMETER_TITLE_NAMES_SPACING_PT = 8.5
 X_LABEL = "Generations"
 Y_LABEL = r"LFC ($\log_2$)"
-PLATEAU_LABEL = r"$A$ (plateau)"
+ASYMPTOTE_LABEL = r"$A$ (asymptote)"
 RATE_LABEL = r"$DR$ (slope)"
 LAG_LABEL = r"$DL$ (intercept)"
 # One decimal is the display precision the release's generation grid needs
@@ -485,7 +496,7 @@ LAG_LABEL = r"$DL$ (intercept)"
 TICK_DECIMALS = 1
 Y_TICK_STEP = 2.0
 # The data fill the middle band; the top is left for the tangent/labels and the
-# bottom for the plateau label and the delay line's lower dot.
+# bottom for the asymptote label and the delay line's lower dot.
 Y_PADDING_BOTTOM = 0.28
 Y_PADDING_TOP = 0.31
 X_PADDING = 0.03
@@ -523,6 +534,7 @@ class Figure2Config:
     schematic_f: Path
     verification_merged: Path
     critical_genes: Path
+    critical_genes_e2v: Path
     output_pdf: Path
     output_review: Path
     canvas_pdf: Path
@@ -535,6 +547,7 @@ class Figure2Config:
             self.schematic_f,
             self.verification_merged,
             self.critical_genes,
+            self.critical_genes_e2v,
         )
         for required in required_inputs:
             if not required.exists():
@@ -656,12 +669,6 @@ def build_category_dr(table: pd.DataFrame) -> tuple[CategoryDr, ...]:
     return tuple(categories)
 
 
-def build_bucket_order(table: pd.DataFrame) -> tuple[str, ...]:
-    """Return the verification buckets present in the WT2nonWT table, severity first."""
-    present = set(table[VERIFICATION_BUCKET_COLUMN])
-    return tuple(bucket for bucket in BUCKET_ORDER if bucket in present)
-
-
 def adjacent_p_values(categories: tuple[CategoryDr, ...]) -> tuple[float, ...]:
     """Return the two-sided Mann-Whitney U p value of every neighbouring pair."""
     return tuple(
@@ -727,8 +734,8 @@ def display_ticks(generations: np.ndarray) -> list[str]:
 
 
 def y_data_bounds(fit: GeneFit, curve: np.ndarray) -> tuple[float, float]:
-    """Return the lowest and highest y among the points, the curve and the plateau."""
-    # The plateau guide is drawn at A even when the sampled curve has not
+    """Return the lowest and highest y among the points, the curve and the asymptote."""
+    # The asymptote guide is drawn at A even when the sampled curve has not
     # reached it by the last generation, so A must be inside the axes.
     low = min(float(fit.observed.min()), float(curve.min()), fit.amplitude)
     high = max(float(fit.observed.max()), float(curve.max()))
@@ -789,7 +796,7 @@ def draw_figure(
     panel_b_fits: tuple[GeneFit, ...],
     distributions: dict[tuple[str, str], np.ndarray],
     panel_e_categories: tuple[CategoryDr, ...],
-    bucket_table: pd.DataFrame,
+    bucket_groups: tuple[tuple[str, pd.DataFrame], ...],
     bucket_order: tuple[str, ...],
     schematic_size_pt: tuple[float, float],
     schematic_f_size_pt: tuple[float, float],
@@ -876,17 +883,17 @@ def draw_figure(
     )
     blank_container(container_f)
 
-    # G hangs below F on a row of its own: the donut is square and its legend
-    # is measured to the right, so it needs no fixed container.
+    # G hangs below F on a row of its own: the two donuts plus the shared
+    # legend still fit the canvas width.
     mp.newline()
     container_g = mp.panel(
         "G",
-        width=PANEL_G_SIZE_PT,
-        height=PANEL_G_SIZE_PT,
+        width=PANEL_G_WIDTH_PT,
+        height=G_DONUT_SIZE_PT,
         margin_top=ROW_GAP_PT,
         margin_bottom=0,
     )
-    render_panel_g(container_g, bucket_table, bucket_order)
+    render_panel_g(container_g, bucket_groups, bucket_order)
     return mp, container_d, container_f
 
 
@@ -1081,7 +1088,7 @@ def render_example_axes(
     draw_fit_series(ax, fit, curve_x, curve_y)
     ax.set_xlim(*x_limits)
     ax.set_ylim(*y_limits)
-    draw_plateau_guide(ax, fit, x_limits[0], x_limits[1], with_label=False)
+    draw_asymptote_guide(ax, fit, x_limits[0], x_limits[1], with_label=False)
     draw_rate_guide(ax, fit, x_limits[0], x_limits[1], y_limits[1], y_limits[0], with_label=False)
     draw_delay_guide(ax, fit, y_limits[0], with_label=False)
     ax.set_xticks(fit.generations, display_ticks(fit.generations))
@@ -1303,28 +1310,47 @@ def draw_p_value_ladder(ax: Axes, categories: tuple[CategoryDr, ...]) -> None:
         )
 
 
-def render_panel_g(ax: Axes, table: pd.DataFrame, order: tuple[str, ...]) -> None:
-    """Draw the WT2nonWT critical group's wet-lab verification donut."""
-    cns.donutplot(
-        data=table, x=VERIFICATION_BUCKET_COLUMN, order=list(order), legend="right", ax=ax
-    )
-    for wedge, bucket in zip(ax.patches, order, strict=True):
-        wedge.set_facecolor(BUCKET_COLORS[bucket])
+def render_panel_g(
+    container: Axes,
+    groups: tuple[tuple[str, pd.DataFrame], ...],
+    order: tuple[str, ...],
+) -> None:
+    """Draw the critical groups' wet-lab verification donuts side by side."""
+    blank_container(container)
+    donut_axes = []
+    for index, (group, table) in enumerate(groups):
+        left = index * (G_DONUT_SIZE_PT + G_DONUT_GAP_PT)
+        donut = container.inset_axes(
+            (left / PANEL_G_WIDTH_PT, 0, G_DONUT_SIZE_PT / PANEL_G_WIDTH_PT, 1)
+        )
+        cns.donutplot(
+            data=table, x=VERIFICATION_BUCKET_COLUMN, order=list(order), legend="right", ax=donut
+        )
+        for wedge, bucket in zip(donut.patches, order, strict=True):
+            wedge.set_facecolor(BUCKET_COLORS[bucket])
 
-    ax.set_title(PANEL_G_TITLE, fontsize=PLOT_LABEL_FONT_PT)
-    # cnsplots writes the column name in the hole and as the legend title; the
-    # hole carries the group size here and the legend needs no title.
-    for text in ax.texts:
-        if text.get_text() == VERIFICATION_BUCKET_COLUMN:
-            text.set_text(f"{len(table):,}\ngenes")
-    legend = ax.get_legend()
-    if legend is not None:
-        legend.set_title("")
-        # cnsplots' legend entries are proxy patches coloured by position, not
-        # the wedges, so they need the same repaint as the ring.
-        for text, handle in zip(legend.get_texts(), legend.get_patches(), strict=True):
-            handle.set_facecolor(BUCKET_COLORS[text.get_text()])
-            handle.set_color(BUCKET_COLORS[text.get_text()])
+        donut.set_title(PANEL_G_TITLE_TEMPLATE.format(group=group), fontsize=PLOT_LABEL_FONT_PT)
+        # cnsplots writes the column name in the hole; the hole carries the
+        # group size here.
+        for text in donut.texts:
+            if text.get_text() == VERIFICATION_BUCKET_COLUMN:
+                text.set_text(f"{len(table):,}\ngenes")
+        donut_axes.append(donut)
+
+    # Both donuts share the last one's legend; an earlier legend would sit
+    # between the two donuts.
+    for donut in donut_axes[:-1]:
+        legend = donut.get_legend()
+        assert legend is not None
+        legend.remove()
+    legend = donut_axes[-1].get_legend()
+    assert legend is not None
+    legend.set_title("")
+    # cnsplots' legend entries are proxy patches coloured by position, not
+    # the wedges, so they need the same repaint as the ring.
+    for text, handle in zip(legend.get_texts(), legend.get_patches(), strict=True):
+        handle.set_facecolor(BUCKET_COLORS[text.get_text()])
+        handle.set_color(BUCKET_COLORS[text.get_text()])
 
 
 def draw_flow(container: Axes) -> None:
@@ -1533,7 +1559,7 @@ def render_anatomy_plot(ax: Axes, fit: GeneFit) -> None:
 
     ax.set_xlim(x_left, x_right)
     ax.set_ylim(y_bottom, y_top)
-    draw_plateau_guide(ax, fit, x_left, x_right)
+    draw_asymptote_guide(ax, fit, x_left, x_right)
     draw_rate_guide(ax, fit, x_left, x_right, y_top, y_bottom)
     draw_delay_guide(ax, fit, y_bottom)
     ax.set_xticks(fit.generations, display_ticks(fit.generations))
@@ -1542,7 +1568,7 @@ def render_anatomy_plot(ax: Axes, fit: GeneFit) -> None:
     ax.set_xlabel(X_LABEL, fontsize=PLOT_LABEL_FONT_PT)
     ax.set_ylabel(Y_LABEL, fontsize=PLOT_LABEL_FONT_PT)
     # The fit's quality belongs to the example curve, not to the abstract flow.
-    # Bottom right stays clear: the curve ends well above the plateau line, and
+    # Bottom right stays clear: the curve ends well above the asymptote line, and
     # the delay guide's label sits at the top.
     ax.text(
         0.97,
@@ -1556,7 +1582,7 @@ def render_anatomy_plot(ax: Axes, fit: GeneFit) -> None:
     )
 
 
-def draw_plateau_guide(
+def draw_asymptote_guide(
     ax: Axes,
     fit: GeneFit,
     x_left: float,
@@ -1566,7 +1592,7 @@ def draw_plateau_guide(
     dot_size: float = GUIDE_DOT_SIZE,
     line_width: float = GUIDE_LINE_WIDTH_PT,
 ) -> None:
-    """Draw the plateau line, its end dot and its label."""
+    """Draw the asymptote line, its end dot and its label."""
     ax.axhline(fit.amplitude, color=AMPLITUDE_COLOR, linestyle=(0, (4, 2)), linewidth=line_width)
     ax.scatter([x_right - 0.3], [fit.amplitude], s=dot_size, color=AMPLITUDE_COLOR, zorder=5)
     if not with_label:
@@ -1576,7 +1602,7 @@ def draw_plateau_guide(
     ax.text(
         x_left + 0.3,
         fit.amplitude + 0.12,
-        PLATEAU_LABEL,
+        ASYMPTOTE_LABEL,
         color=AMPLITUDE_COLOR,
         ha="left",
         va="bottom",
@@ -1768,11 +1794,17 @@ def run(config: Figure2Config) -> tuple[float, float]:
     categories = build_category_dr(
         read_parquet_columns(config.verification_merged, CATEGORY_DR_COLUMNS)
     )
-    bucket_table = read_tsv_columns(config.critical_genes, (VERIFICATION_BUCKET_COLUMN,))
-    uncoloured = set(bucket_table[VERIFICATION_BUCKET_COLUMN]) - set(BUCKET_COLORS)
+    bucket_groups = (
+        ("WT2nonWT", read_tsv_columns(config.critical_genes, (VERIFICATION_BUCKET_COLUMN,))),
+        ("E2V", read_tsv_columns(config.critical_genes_e2v, (VERIFICATION_BUCKET_COLUMN,))),
+    )
+    present_buckets = {
+        bucket for _, table in bucket_groups for bucket in table[VERIFICATION_BUCKET_COLUMN]
+    }
+    uncoloured = present_buckets - set(BUCKET_COLORS)
     if uncoloured:
-        raise ValueError(f"WT2nonWT table has uncoloured verification buckets: {uncoloured}")
-    bucket_order = build_bucket_order(bucket_table)
+        raise ValueError(f"Uncoloured verification buckets: {uncoloured}")
+    bucket_order = tuple(bucket for bucket in BUCKET_ORDER if bucket in present_buckets)
 
     # Each schematic's box is fixed by its column; the page's aspect ratio sets
     # its panel's height.
@@ -1784,7 +1816,7 @@ def run(config: Figure2Config) -> tuple[float, float]:
         tuple(fits[gene] for gene in PANEL_B_GENES),
         distributions,
         categories,
-        bucket_table,
+        bucket_groups,
         bucket_order,
         schematic_size,
         schematic_f_size,
@@ -1832,6 +1864,12 @@ def parse_args() -> argparse.Namespace:
         required=True,
         help="WT2nonWT critical-group TSV (Verification result bucket per gene)",
     )
+    parser.add_argument(
+        "--critical-genes-e2v",
+        type=Path,
+        required=True,
+        help="E2V critical-group TSV (Verification result bucket per gene)",
+    )
     parser.add_argument("--output-pdf", type=Path, required=True, help="Final figure PDF")
     parser.add_argument("--output-review", type=Path, required=True, help="Review PNG")
     parser.add_argument("--canvas", type=Path, required=True, help="Canvas PDF before the A4 mount")
@@ -1857,6 +1895,7 @@ def main() -> int:
         schematic_f=args.schematic_f,
         verification_merged=args.verification_merged,
         critical_genes=args.critical_genes,
+        critical_genes_e2v=args.critical_genes_e2v,
         output_pdf=args.output_pdf,
         output_review=args.output_review,
         canvas_pdf=args.canvas,

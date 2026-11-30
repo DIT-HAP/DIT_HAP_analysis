@@ -141,10 +141,13 @@ rule plot_figure2:
         # per-gene DR + curated Category pair comes from its parquet
         # intermediate (same pattern as figure_s1's _work inputs).
         verification_merged="results/2b_verification/HD_DIT_HAP/_work/merged.parquet",
-        # Panel G: the published WT2nonWT critical-group table, one row per gene
-        # with the wet-lab verification bucket the donut counts.
+        # Panel G: the published critical-group tables, one row per gene with
+        # the wet-lab verification bucket the donuts count.
         critical_genes=(
             "results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_WT2nonWT.tsv"
+        ),
+        critical_genes_e2v=(
+            "results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_E2V.tsv"
         ),
     output:
         pdf=f"{_FIGURES}/figure2.pdf",
@@ -165,6 +168,7 @@ rule plot_figure2:
             --schematic-f {input.schematic_f} \
             --verification-merged {input.verification_merged} \
             --critical-genes {input.critical_genes} \
+            --critical-genes-e2v {input.critical_genes_e2v} \
             --output-pdf {output.pdf} \
             --output-review {output.review} \
             --canvas {output.canvas} &> {log}
