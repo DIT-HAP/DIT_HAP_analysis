@@ -105,19 +105,16 @@ from pypdf import PdfReader, PdfWriter, Transformation
 from scipy.interpolate import RegularGridInterpolator
 from scipy.stats import gaussian_kde, pearsonr
 
+# Local imports: the shared house style lives in workflow/src
+SCRIPT_DIR = Path(__file__).parent.resolve()
+sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
+import figures
+
 # =============================================================================
 # 2. CONSTANTS (house style, layout, draw vocabulary)
 # =============================================================================
-# --- House style (self-contained copy; see docs/figures.md) -----------------
+# --- House style values this figure draws with (the style itself: workflow/src/figures.py)
 HOUSE_PALETTE = "Cell"
-DENSITY_CMAP = "viridis"
-FONT_SANS_SERIF = (
-    "Arial",
-    "Helvetica",
-    "Nimbus Sans",
-    "Liberation Sans",
-    "DejaVu Sans",
-)
 HOUSE_FIGURE_DPI = 360
 FURNITURE_COLOR = cns.GRAY  # guides and annotations, never data
 
@@ -375,20 +372,6 @@ def build_group_medians(counts: pd.Series, essentiality: pd.Series) -> dict[str,
 # =============================================================================
 # 5. RENDERING
 # =============================================================================
-def apply_house_style() -> None:
-    """Configure cnsplots with the project house style (Cell palette, Arial first)."""
-    cns.settings.font_sans_serif = FONT_SANS_SERIF
-    cns.settings.panel_label_fontname = None
-    cns.settings.pdf_fonttype = 42  # TrueType embedding, editable in Illustrator
-    cns.settings.svg_fonttype = "none"
-    cns.settings.figure_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_transparent = False
-    cns.settings.palette_qual = HOUSE_PALETTE
-    cns.settings.palette_seq = DENSITY_CMAP
-    cns.setup_matplotlib(color_cycle=HOUSE_PALETTE, color_map=DENSITY_CMAP)
-
-
 def draw_figure(
     frames: tuple[pd.DataFrame, ...], count_panels: tuple[CountPanel, ...]
 ) -> cns.multipanel:
@@ -702,7 +685,7 @@ def read_essentiality(path: Path) -> pd.Series:
 def run(config: FigureS1Config) -> tuple[float, float]:
     """Build Figure S1 end to end and return the page's (width, height) in points."""
     config.validate()
-    apply_house_style()
+    figures.apply_final_figure_style()
 
     tables = read_panel_tables(config)
     frames = tuple(

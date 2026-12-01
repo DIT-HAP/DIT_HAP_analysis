@@ -126,19 +126,16 @@ import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 
+# Local imports: the shared house style lives in workflow/src
+SCRIPT_DIR = Path(__file__).parent.resolve()
+sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
+import figures
+
 # =============================================================================
 # 2. CONSTANTS (house style, layout, data vocabulary)
 # =============================================================================
-# --- House style (self-contained copy; see docs/figures.md) -----------------
+# --- House style values this figure draws with (the style itself: workflow/src/figures.py)
 HOUSE_PALETTE = "Cell"
-DENSITY_CMAP = "viridis"
-FONT_SANS_SERIF = (
-    "Arial",
-    "Helvetica",
-    "Nimbus Sans",
-    "Liberation Sans",
-    "DejaVu Sans",
-)
 HOUSE_FIGURE_DPI = 360
 FURNITURE_COLOR = cns.GRAY
 
@@ -739,20 +736,6 @@ def build_aggregation_data(
 # =============================================================================
 # 5. RENDERING
 # =============================================================================
-def apply_house_style() -> None:
-    """Configure cnsplots with the project house style (Cell palette, Arial first)."""
-    cns.settings.font_sans_serif = FONT_SANS_SERIF
-    cns.settings.panel_label_fontname = None
-    cns.settings.pdf_fonttype = 42  # TrueType embedding, editable in Illustrator
-    cns.settings.svg_fonttype = "none"
-    cns.settings.figure_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_transparent = False
-    cns.settings.palette_qual = HOUSE_PALETTE
-    cns.settings.palette_seq = DENSITY_CMAP
-    cns.setup_matplotlib(color_cycle=HOUSE_PALETTE, color_map=DENSITY_CMAP)
-
-
 def draw_figure(
     coverage: pd.DataFrame,
     spikein: pd.DataFrame,
@@ -1492,7 +1475,7 @@ def read_gene_intervals(path: Path, required_columns: tuple[str, ...]) -> pd.Dat
 def run(config: Figure1Config) -> tuple[float, float]:
     """Build Figure 1 end to end and return the page's (width, height) in points."""
     config.validate()
-    apply_house_style()
+    figures.apply_final_figure_style()
 
     coverage = build_coverage_frame(read_tsv(config.lfc_comparison, COVERAGE_COLUMNS))
     spikein = build_spikein_frame(read_tsv(config.spikein, SPIKEIN_COLUMNS))

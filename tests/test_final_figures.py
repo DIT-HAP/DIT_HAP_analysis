@@ -32,7 +32,6 @@ from workflow.scripts.figures.figure1 import (
     ROW_PANEL_SIZE_PT,
     SPIKEIN_POINT_SIZE,
     Figure1Config,
-    apply_house_style,
     axes_box_pt,
     build_aggregation_data,
     build_coverage_frame,
@@ -45,12 +44,21 @@ from workflow.scripts.figures.figure1 import (
     render_spikein_panel,
     run,
 )
+from workflow.src import figures
 
 
 @pytest.fixture(autouse=True)
 def _house_style() -> None:
     """Draw with the production style: layout constants are calibrated at 360 dpi."""
-    apply_house_style()
+    figures.apply_final_figure_style()
+
+
+def test_house_style_draws_scatter_markers_unclipped():
+    """A marker on an axis limit keeps its whole circle instead of being cut in half."""
+    fig, ax = plt.subplots()
+    ax.scatter([0.0], [0.0])
+    assert ax.collections[0].get_clip_on() is False
+    plt.close(fig)
 
 
 # =============================================================================
