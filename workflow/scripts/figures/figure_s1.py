@@ -4,32 +4,42 @@
 Figure S1 — Library-prep reproducibility: PBL/PBR, technical and biological replicates
 ======================================================================================
 
-Three density scatter panels from the 1a_pcr_qc stage, plus the distribution of
-insertions per gene for HD_DIT_HAP:
+Three density scatter panels from the 1a_pcr_qc stage, plus three histograms of
+insertions per gene:
 
   A  PBL versus PBR reads of one library (the two primers agree);
   B  technical replicate — one sample processed in two upstream projects;
   C  biological replicate — two samples within one project;
-  D  how many insertions each coding gene carries (histogram of counts).
+  D  how many insertions each coding gene of HD_DIT_HAP carries (all genes);
+  E  the same HD_DIT_HAP counts split by deletion-library essentiality:
+     non-essential genes above the zero line, essential genes below;
+  F  the same split for the LD_haploid library (Traditional Tn-Seq);
+  G  the same split for the LD_DIT_HAP library;
+  H  the same split for the Spore2YES6_1328 library, stacked under F so the
+     two libraries' distributions read as one vertical comparison.
 
 The 1a_pcr_qc stage first drew panels A-C inside its 2x2 QC figure. This script
 re-renders them on a publication canvas: it imports no stage module from
 ``workflow/src`` and carries its own copy of the density colouring, log axes
 and n/r/P annotation, so retuning Figure S1 cannot change another stage's
-output. Panel D is new here: it counts in-gene insertions per gene straight
-from the released insertion annotations. Genes with no in-gene insertion are
-absent from that table, so the distribution covers only the genes that carry at
-least one.
+output. Panels D-H are new here: they count in-gene insertions per gene straight
+from the released insertion annotations, and E-H split those counts by the 1c
+annotation reference's ``deletion_essentiality`` (E = essential, V =
+non-essential; Not_determined genes appear in D but in neither half). Genes with
+no in-gene insertion are absent from that table, so the distributions cover only
+the genes that carry at least one.
 
 The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
 content-sized canvas and the assembly mounts it 40 pt in from the A4 page's
 top-left corner, leaving the rest of the page blank. Within the content, A-C fill
-the first row and ``mp.newline()`` puts D at the left of the second. Each
-panel's box is its axes size plus the
-y-axis decoration multipanel measures at render time, so a longer ylabel pushes
-its own panel right instead of overlapping the previous one; the panel letters
-are placed by multipanel at the left edge of each panel's column.
+the first row, D the second (all genes), E-G the third (the library comparison),
+and H sits directly below F so those two libraries can be compared up-down.
+Each panel's box is its axes size plus the y-axis and title decoration
+multipanel measures at render time, so a longer ylabel pushes its own panel
+right instead of overlapping the previous one, and the titled count panels
+keep their axes aligned; the panel letters are placed by multipanel at the left
+edge of each panel's column.
 
 Input
 -----
@@ -37,7 +47,15 @@ Input
 - results/1a_pcr_qc/_work/tech.parquet      Columns: Reads_1, Reads_2
 - results/1a_pcr_qc/_work/bio.parquet       Columns: Reads_1, Reads_2
 - <HD_DIT_HAP release>/insertion_level/annotations.tsv.gz
-  Columns: Type, Systematic ID (panel D)
+  Columns: Type, Systematic ID (panels D, E)
+- <LD_haploid release>/insertion_level/annotations.tsv.gz
+  Columns: Type, Systematic ID (panel F)
+- <LD_DIT_HAP release>/insertion_level/annotations.tsv.gz
+  Columns: Type, Systematic ID (panel G)
+- <Spore2YES6_1328 release>/insertion_level/annotations.tsv.gz
+  Columns: Type, Systematic ID (panel H)
+- results/1c_annotation/<pombase>/<sgd>/gene_annotation_reference.<type>.parquet
+  Column: deletion_essentiality (panels E-H), indexed by systematic gene id
 
 Output
 ------
@@ -52,13 +70,17 @@ Usage
         --tech results/1a_pcr_qc/_work/tech.parquet \\
         --bio results/1a_pcr_qc/_work/bio.parquet \\
         --annotations <release>/insertion_level/annotations.tsv.gz \\
+        --annotations-traditional <LD_haploid release>/insertion_level/annotations.tsv.gz \\
+        --annotations-ld <LD_DIT_HAP release>/insertion_level/annotations.tsv.gz \\
+        --annotations-spore <Spore2YES6_1328 release>/insertion_level/annotations.tsv.gz \\
+        --annotation-reference <annotation reference parquet> \\
         --output-pdf results/7a_figures/figure_s1.pdf \\
         --output-review results/7a_figures/figure_s1.review.png \\
         --canvas results/7a_figures/_work/figure_s1_canvas.pdf
 
 Author:   Yusheng Yang (guidance) + Claude (implementation)
-Date:     2026-11-09
-Version:  1.0.0
+Date:     2026-11-30
+Version:  1.1.0
 """
 
 # =============================================================================
@@ -76,7 +98,7 @@ from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
 from matplotlib.colors import Normalize
 import matplotlib.pyplot as plt
-from matplotlib.ticker import NullLocator
+from matplotlib.ticker import FuncFormatter, NullLocator
 import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
@@ -98,8 +120,6 @@ FONT_SANS_SERIF = (
 )
 HOUSE_FIGURE_DPI = 360
 FURNITURE_COLOR = cns.GRAY  # guides and annotations, never data
-# Panel D has one bar series; palette position 2 is the greyscale-safe series slot.
-COUNT_BAR_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
 
 # --- Canvas and panel geometry, in points -----------------------------------
 # The manuscript page is A4 (210 x 297 mm). multipanel sizes the figure by
@@ -118,10 +138,10 @@ CANVAS_WIDTH_PT = A4_WIDTH_PT - 2 * PAGE_MARGIN_PT  # 515.28
 # right margin, so the three footprints total ~477 pt of the A4 page width.
 PANEL_SIZE_PT = 120.0
 BELOW_DECORATION_PT = 30.0  # x ticks + xlabel
-# Panel D sits on a second row, left-aligned under A, at the house SQUARE
+# Panels D-F share a second row, left-aligned under A, at the house SQUARE
 # footprint (100 pt is the panel contract's baseline).
 ROW_GAP_PT = 10.0
-PANEL_D_SIZE_PT = 100.0
+COUNT_PANEL_SIZE_PT = 100.0
 
 # --- Density scatter --------------------------------------------------------
 # Point size and alpha are the dense-cloud exception from the house style:
@@ -147,23 +167,53 @@ P_UNDERFLOW = 10.0**P_UNDERFLOW_EXPONENT
 P_UNDERFLOW_TEXT = rf"$P<1\mathrm{{E}}{{{P_UNDERFLOW_EXPONENT}}}$"
 MINOR_TICK_LENGTH_RATIO = 0.57  # minor vs major tick length
 
-# --- Panel D vocabulary -----------------------------------------------------
+# --- Count-panel vocabulary (panels D-F) ------------------------------------
 # Counts are taken where the release annotation says the insertion lands in a
 # coding gene; a gene absent from that table has no in-gene insertion and is
-# therefore outside the distribution. The linear bins stop at COUNT_TAIL_START
-# and everything above shares one bar, labelled so the last bar is not read as
-# another bin-width.
+# therefore outside the distribution. Bins are COUNT_BIN_WIDTH insertions wide
+# up to COUNT_TAIL_START, and everything above shares one bar, labelled so the
+# last bar is not read as another bin-width.
 ANNOTATION_TYPE_COLUMN = "Type"
 ANNOTATION_GENE_COLUMN = "Systematic ID"
 ANNOTATION_COLUMNS = (ANNOTATION_TYPE_COLUMN, ANNOTATION_GENE_COLUMN)
 GENE_TYPE = "Coding gene"
-COUNT_BIN_WIDTH = 25
+COUNT_BIN_WIDTH = 10
 COUNT_TAIL_START = 300  # the last linear bin edge
 COUNT_TAIL_LABEL = f"≥{COUNT_TAIL_START}"
-COUNT_LABEL_EVERY = 3  # 13 bin edges do not fit under a 100 pt axes
+COUNT_LINEAR_EDGES = list(range(0, COUNT_TAIL_START, COUNT_BIN_WIDTH))
+COUNT_BIN_EDGES = [*COUNT_LINEAR_EDGES, COUNT_TAIL_START, np.inf]
+COUNT_BIN_LABELS = [str(edge) for edge in COUNT_LINEAR_EDGES] + [COUNT_TAIL_LABEL]
+COUNT_LABEL_EVERY = 5  # 31 bin edges do not fit under a 100 pt axes
 COUNT_X_LABEL = "Insertions per gene"
 COUNT_Y_LABEL = "Number of genes"
-COUNT_PANEL_LETTER = "D"
+COUNT_BAR_WIDTH = 0.8
+COUNT_HEADROOM = 1.25  # tallest bar sits at 1 / COUNT_HEADROOM of the axes
+COUNT_ZERO_LINE_WIDTH_PT = 0.5
+COUNT_LEGEND_HANDLE_LENGTH = 1.0  # narrower swatch, so the key fits a 100 pt panel
+COUNT_LEGEND_LABEL_SPACING = 0.3
+
+# Essentiality groups. The two halves of E/F are the deletion library's called
+# genes only; Not_determined genes stay in D's all-gene histogram and in neither
+# half, so D is not the strict sum of E's two halves.
+ESSENTIALITY_COLUMN = "deletion_essentiality"
+NON_ESSENTIAL_LABEL = "Non-essential"
+ESSENTIAL_LABEL = "Essential"
+ESSENTIALITY_GROUP_LABELS = {"V": NON_ESSENTIAL_LABEL, "E": ESSENTIAL_LABEL}
+ESSENTIALITY_GROUPS = tuple(ESSENTIALITY_GROUP_LABELS)
+
+# DIT-HAP keeps the series colour Figure 1 gives it; the essentiality split
+# uses palette positions 2/3, the greyscale-separable pair the house style
+# reserves for two-series comparisons.
+ALL_GENES_LABEL = "All genes"
+ALL_GENE_BAR_COLOR = cns.get_hexcolors_from_apalette([4], HOUSE_PALETTE)[0]
+GROUP_COLORS = {
+    NON_ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0],
+    ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([3], HOUSE_PALETTE)[0],
+}
+HD_DIT_HAP_LABEL = "HD DIT-HAP"
+LD_DIT_HAP_LABEL = "LD DIT-HAP"
+TRADITIONAL_TNSEQ_LABEL = "Traditional Tn-Seq"
+SPORE_LABEL = "Spore-to-YES6 1328"
 
 
 # --- Panel vocabulary -------------------------------------------------------
@@ -195,6 +245,46 @@ PANEL_SPECS = (
 PANEL_LETTERS = ("A", "B", "C")
 
 
+@dataclass(kw_only=True, frozen=True)
+class CountSeries:
+    """One bar series in a count panel: column, colour, legend label and sign."""
+
+    column: str
+    label: str
+    color: str
+    sign: int
+
+
+ALL_GENE_SERIES = (
+    CountSeries(column=ALL_GENES_LABEL, label=ALL_GENES_LABEL, color=ALL_GENE_BAR_COLOR, sign=1),
+)
+GROUP_SERIES = (
+    CountSeries(
+        column=NON_ESSENTIAL_LABEL,
+        label=NON_ESSENTIAL_LABEL,
+        color=GROUP_COLORS[NON_ESSENTIAL_LABEL],
+        sign=1,
+    ),
+    CountSeries(
+        column=ESSENTIAL_LABEL,
+        label=ESSENTIAL_LABEL,
+        color=GROUP_COLORS[ESSENTIAL_LABEL],
+        sign=-1,
+    ),
+)
+
+
+@dataclass(kw_only=True, frozen=True)
+class CountPanel:
+    """One count panel: its letter, title, binned counts, bar series and stack anchor."""
+
+    letter: str
+    title: str
+    frame: pd.DataFrame
+    series: tuple[CountSeries, ...]
+    below: str | None = None
+
+
 # =============================================================================
 # 3. CONFIGURATION
 # =============================================================================
@@ -206,13 +296,26 @@ class FigureS1Config:
     tech: Path
     bio: Path
     annotations: Path
+    annotations_traditional: Path
+    annotations_ld: Path
+    annotations_spore: Path
+    annotation_reference: Path
     output_pdf: Path
     output_review: Path
     canvas_pdf: Path
 
     def validate(self) -> None:
         """Raise if a required input is missing, then create the output dirs."""
-        inputs = [self.pbl_pbr, self.tech, self.bio, self.annotations]
+        inputs = [
+            self.pbl_pbr,
+            self.tech,
+            self.bio,
+            self.annotations,
+            self.annotations_traditional,
+            self.annotations_ld,
+            self.annotations_spore,
+            self.annotation_reference,
+        ]
         for path in inputs:
             if not path.exists():
                 raise ValueError(f"Required input not found: {path}")
@@ -236,12 +339,21 @@ def build_insertion_counts(annotations: pd.DataFrame) -> pd.Series:
 
 
 def build_count_histogram(counts: pd.Series) -> pd.DataFrame:
-    """Bin per-gene insertion counts; the long tail shares one labelled bar."""
-    linear_edges = range(0, COUNT_TAIL_START, COUNT_BIN_WIDTH)
-    labels = [str(edge) for edge in linear_edges] + [COUNT_TAIL_LABEL]
-    edges = [*linear_edges, COUNT_TAIL_START, np.inf]
-    binned = pd.cut(counts, bins=edges, right=False, labels=labels)
-    return binned.value_counts(sort=False).rename_axis("bin_label").reset_index(name="n_genes")
+    """Bin one library's per-gene counts; the long tail shares one labelled bar."""
+    binned = pd.cut(counts, bins=COUNT_BIN_EDGES, right=False, labels=COUNT_BIN_LABELS)
+    return (
+        binned.value_counts(sort=False).rename_axis("bin_label").reset_index(name=ALL_GENES_LABEL)
+    )
+
+
+def build_group_histogram(counts: pd.Series, essentiality: pd.Series) -> pd.DataFrame:
+    """Cross-tabulate one library's count bins with the two called essentiality groups."""
+    groups = essentiality.reindex(counts.index)
+    is_called = groups.isin(ESSENTIALITY_GROUPS)
+    binned = pd.cut(counts[is_called], bins=COUNT_BIN_EDGES, right=False, labels=COUNT_BIN_LABELS)
+    table = pd.crosstab(binned, groups[is_called])
+    table = table.reindex(COUNT_BIN_LABELS, fill_value=0)
+    return table.rename(columns=ESSENTIALITY_GROUP_LABELS)
 
 
 # =============================================================================
@@ -261,12 +373,16 @@ def apply_house_style() -> None:
     cns.setup_matplotlib(color_cycle=HOUSE_PALETTE, color_map=DENSITY_CMAP)
 
 
-def draw_figure(frames: tuple[pd.DataFrame, ...], count_histogram: pd.DataFrame) -> cns.multipanel:
-    """Draw the three replicate panels, panel D below them, and every panel letter.
+def draw_figure(
+    frames: tuple[pd.DataFrame, ...], count_panels: tuple[CountPanel, ...]
+) -> cns.multipanel:
+    """Draw the three replicate panels, the count panels in their rows, and every letter.
 
-    Returns the multipanel itself, not just its figure: cnsplots keeps the
-    measured-layout draw callback as a weak reference, so the caller must hold
-    the object until the file is written or the panels stay unmeasured.
+    Row 1 is the all-gene histogram; the three-library essentiality comparison
+    (E-G) shares the row after it. Returns the multipanel itself, not just its
+    figure: cnsplots keeps the measured-layout draw callback as a weak
+    reference, so the caller must hold the object until the file is written or
+    the panels stay unmeasured.
     """
     mp = cns.multipanel(max_width=CANVAS_WIDTH_PT, unit="pt")
 
@@ -277,16 +393,25 @@ def draw_figure(frames: tuple[pd.DataFrame, ...], count_histogram: pd.DataFrame)
         )
         render_replicate_panel(ax, frame, spec)
 
-    mp.newline()  # starts panel D's row at the page's left edge, under A
-    ax_d = mp.panel(
-        COUNT_PANEL_LETTER,
-        width=PANEL_D_SIZE_PT,
-        height=PANEL_D_SIZE_PT,
+    mp.newline()  # starts the all-gene row at the page's left edge, under A
+    draw_count_panel(mp, count_panels[0])
+    mp.newline()  # starts the three-library comparison row
+    for panel in count_panels[1:]:
+        draw_count_panel(mp, panel)
+    return mp
+
+
+def draw_count_panel(mp: cns.multipanel, panel: CountPanel) -> None:
+    """Add one count panel to the flow (or below its anchor) and draw its bars."""
+    ax = mp.panel(
+        panel.letter,
+        width=COUNT_PANEL_SIZE_PT,
+        height=COUNT_PANEL_SIZE_PT,
         margin_top=ROW_GAP_PT,
         margin_bottom=BELOW_DECORATION_PT,
+        below=panel.below,
     )
-    render_insertion_count_panel(ax_d, count_histogram)
-    return mp
+    render_count_panel(ax, panel)
 
 
 def render_replicate_panel(ax: Axes, frame: pd.DataFrame, spec: ScatterSpec) -> None:
@@ -305,13 +430,44 @@ def render_replicate_panel(ax: Axes, frame: pd.DataFrame, spec: ScatterSpec) -> 
     apply_log_scale(ax)
 
 
-def render_insertion_count_panel(ax: Axes, frame: pd.DataFrame) -> None:
-    """Draw the per-gene insertion count histogram, one bar per count bin."""
-    cns.barplot(data=frame, x="bin_label", y="n_genes", color=COUNT_BAR_COLOR, ax=ax)
-    # Keep every other bin edge, last one included, so the labels cannot collide.
-    ax.set_xticks(ax.get_xticks()[::COUNT_LABEL_EVERY])
+def render_count_panel(ax: Axes, panel: CountPanel) -> None:
+    """Draw one count histogram; a negative series mirrors its group below zero."""
+    positions = np.arange(len(panel.frame))
+    for spec in panel.series:
+        heights = spec.sign * panel.frame[spec.column].to_numpy()
+        ax.bar(
+            positions,
+            heights,
+            width=COUNT_BAR_WIDTH,
+            color=spec.color,
+            edgecolor="none",
+            label=spec.label,
+        )
+
+    positive = max(panel.frame[spec.column].max() for spec in panel.series if spec.sign > 0)
+    negative = max(
+        (panel.frame[spec.column].max() for spec in panel.series if spec.sign < 0), default=0
+    )
+    ax.set_ylim(-negative * COUNT_HEADROOM, positive * COUNT_HEADROOM)
+
+    if negative:
+        ax.axhline(0, color=FURNITURE_COLOR, linewidth=COUNT_ZERO_LINE_WIDTH_PT)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"{abs(value):g}"))
+
+    tick_positions = positions[::COUNT_LABEL_EVERY]
+    ax.set_xticks(tick_positions, [COUNT_BIN_LABELS[index] for index in tick_positions])
+    ax.set_xlim(-0.5, len(panel.frame) - 0.5)
     ax.set_xlabel(COUNT_X_LABEL)
     ax.set_ylabel(COUNT_Y_LABEL)
+    ax.set_title(panel.title)
+    ax.legend(
+        loc="upper right",
+        frameon=False,
+        borderpad=0,
+        borderaxespad=0,
+        labelspacing=COUNT_LEGEND_LABEL_SPACING,
+        handlelength=COUNT_LEGEND_HANDLE_LENGTH,
+    )
 
 
 def draw_density_scatter(ax: Axes, x: np.ndarray, y: np.ndarray, density: np.ndarray) -> None:
@@ -482,6 +638,15 @@ def read_tsv_columns(path: Path, required: tuple[str, ...]) -> pd.DataFrame:
     return table
 
 
+def read_essentiality(path: Path) -> pd.Series:
+    """Read the deletion-library essentiality column, indexed by systematic gene id."""
+    table = pd.read_parquet(path)
+    missing_columns = {ESSENTIALITY_COLUMN} - set(table.columns)
+    if missing_columns:
+        raise ValueError(f"{path} is missing required columns: {sorted(missing_columns)}")
+    return table[ESSENTIALITY_COLUMN]
+
+
 def run(config: FigureS1Config) -> tuple[float, float]:
     """Build Figure S1 end to end and return the page's (width, height) in points."""
     config.validate()
@@ -492,10 +657,50 @@ def run(config: FigureS1Config) -> tuple[float, float]:
         build_scatter_frame(table, spec) for table, spec in zip(tables, PANEL_SPECS, strict=True)
     )
     annotations = read_tsv_columns(config.annotations, ANNOTATION_COLUMNS)
+    traditional_annotations = read_tsv_columns(config.annotations_traditional, ANNOTATION_COLUMNS)
+    ld_annotations = read_tsv_columns(config.annotations_ld, ANNOTATION_COLUMNS)
+    spore_annotations = read_tsv_columns(config.annotations_spore, ANNOTATION_COLUMNS)
     gene_counts = build_insertion_counts(annotations)
-    count_histogram = build_count_histogram(gene_counts)
+    traditional_counts = build_insertion_counts(traditional_annotations)
+    ld_counts = build_insertion_counts(ld_annotations)
+    spore_counts = build_insertion_counts(spore_annotations)
+    essentiality = read_essentiality(config.annotation_reference)
 
-    mp = draw_figure(frames, count_histogram)
+    count_panels = (
+        CountPanel(
+            letter="D",
+            title=HD_DIT_HAP_LABEL,
+            frame=build_count_histogram(gene_counts),
+            series=ALL_GENE_SERIES,
+        ),
+        CountPanel(
+            letter="E",
+            title=HD_DIT_HAP_LABEL,
+            frame=build_group_histogram(gene_counts, essentiality),
+            series=GROUP_SERIES,
+        ),
+        CountPanel(
+            letter="F",
+            title=TRADITIONAL_TNSEQ_LABEL,
+            frame=build_group_histogram(traditional_counts, essentiality),
+            series=GROUP_SERIES,
+        ),
+        CountPanel(
+            letter="G",
+            title=LD_DIT_HAP_LABEL,
+            frame=build_group_histogram(ld_counts, essentiality),
+            series=GROUP_SERIES,
+        ),
+        CountPanel(
+            letter="H",
+            title=SPORE_LABEL,
+            frame=build_group_histogram(spore_counts, essentiality),
+            series=GROUP_SERIES,
+            below="F",
+        ),
+    )
+
+    mp = draw_figure(frames, count_panels)
     assert mp.fig is not None
     # cnsplots sets savefig.bbox to "tight"; pass bbox_inches=None so the page
     # keeps the multipanel canvas instead of cropping to the drawn artists.
@@ -517,7 +722,31 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tech", type=Path, required=True, help="Technical replicate parquet")
     parser.add_argument("--bio", type=Path, required=True, help="Biological replicate parquet")
     parser.add_argument(
-        "--annotations", type=Path, required=True, help="Panel D insertion annotations TSV"
+        "--annotations", type=Path, required=True, help="HD_DIT_HAP insertion annotations TSV"
+    )
+    parser.add_argument(
+        "--annotations-traditional",
+        type=Path,
+        required=True,
+        help="LD_haploid (Traditional Tn-Seq) insertion annotations TSV",
+    )
+    parser.add_argument(
+        "--annotations-ld",
+        type=Path,
+        required=True,
+        help="LD_DIT_HAP insertion annotations TSV",
+    )
+    parser.add_argument(
+        "--annotations-spore",
+        type=Path,
+        required=True,
+        help="Spore2YES6_1328 insertion annotations TSV",
+    )
+    parser.add_argument(
+        "--annotation-reference",
+        type=Path,
+        required=True,
+        help="1c annotation reference parquet with deletion_essentiality",
     )
     parser.add_argument("--output-pdf", type=Path, required=True, help="Final figure PDF")
     parser.add_argument("--output-review", type=Path, required=True, help="Review PNG")
@@ -543,6 +772,10 @@ def main() -> int:
         tech=args.tech,
         bio=args.bio,
         annotations=args.annotations,
+        annotations_traditional=args.annotations_traditional,
+        annotations_ld=args.annotations_ld,
+        annotations_spore=args.annotations_spore,
+        annotation_reference=args.annotation_reference,
         output_pdf=args.output_pdf,
         output_review=args.output_review,
         canvas_pdf=args.canvas,

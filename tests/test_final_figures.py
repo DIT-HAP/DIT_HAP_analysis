@@ -228,6 +228,14 @@ def _annotation_table() -> pd.DataFrame:
     )
 
 
+def _essentiality_reference() -> pd.Series:
+    """One called gene per group plus one uncalled gene, indexed like the 1c reference."""
+    return pd.Series(
+        {"G1": "V", "G2": "E", "G3": "Not_determined"},
+        index=pd.Index(["G1", "G2", "G3"], name="gene_systematic_id"),
+    )
+
+
 @pytest.fixture
 def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     """Write fixture parquets and return a Figure S1 config pointing at them."""
@@ -235,15 +243,27 @@ def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     tech = tmp_path / "tech.parquet"
     bio = tmp_path / "bio.parquet"
     annotations = tmp_path / "annotations.tsv"
+    annotations_traditional = tmp_path / "annotations_traditional.tsv"
+    annotations_ld = tmp_path / "annotations_ld.tsv"
+    annotations_spore = tmp_path / "annotations_spore.tsv"
+    annotation_reference = tmp_path / "annotation_reference.parquet"
     _replicate_table("PBL", "PBR").to_parquet(pbl_pbr)
     _replicate_table("Reads_1", "Reads_2").to_parquet(tech)
     _replicate_table("Reads_1", "Reads_2").to_parquet(bio)
     _annotation_table().to_csv(annotations, sep="\t", index=False)
+    _annotation_table().to_csv(annotations_traditional, sep="\t", index=False)
+    _annotation_table().to_csv(annotations_ld, sep="\t", index=False)
+    _annotation_table().to_csv(annotations_spore, sep="\t", index=False)
+    _essentiality_reference().to_frame("deletion_essentiality").to_parquet(annotation_reference)
     return figure_s1.FigureS1Config(
         pbl_pbr=pbl_pbr,
         tech=tech,
         bio=bio,
         annotations=annotations,
+        annotations_traditional=annotations_traditional,
+        annotations_ld=annotations_ld,
+        annotations_spore=annotations_spore,
+        annotation_reference=annotation_reference,
         output_pdf=tmp_path / "out" / "figure_s1.pdf",
         output_review=tmp_path / "out" / "figure_s1.review.png",
         canvas_pdf=tmp_path / "out" / "_work" / "figure_s1_canvas.pdf",
@@ -561,22 +581,55 @@ def _figure_s1_frames() -> tuple[pd.DataFrame, ...]:
     )
 
 
-def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
-    """A-C share one row; D opens the second row with its letter under A's."""
-    histogram = figure_s1.build_count_histogram(
-        figure_s1.build_insertion_counts(_annotation_table())
+def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
+    """The five count panels, with G1/G2 split by the fixture essentiality."""
+    counts = figure_s1.build_insertion_counts(_annotation_table())
+    essentiality = _essentiality_reference()
+
+    def split_panel(letter: str, title: str, below: str | None = None) -> figure_s1.CountPanel:
+        return figure_s1.CountPanel(
+            letter=letter,
+            title=title,
+            frame=figure_s1.build_group_histogram(counts, essentiality),
+            series=figure_s1.GROUP_SERIES,
+            below=below,
+        )
+
+    all_genes = figure_s1.CountPanel(
+        letter="D",
+        title=figure_s1.HD_DIT_HAP_LABEL,
+        frame=figure_s1.build_count_histogram(counts),
+        series=figure_s1.ALL_GENE_SERIES,
     )
-    mp = figure_s1.draw_figure(_figure_s1_frames(), histogram)
-    boxes = _panel_boxes(mp, ("A", "B", "C", "D"))
+    return (
+        all_genes,
+        split_panel("E", figure_s1.HD_DIT_HAP_LABEL),
+        split_panel("F", figure_s1.TRADITIONAL_TNSEQ_LABEL),
+        split_panel("G", figure_s1.LD_DIT_HAP_LABEL),
+        split_panel("H", figure_s1.SPORE_LABEL, below="F"),
+    )
+
+
+def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
+    """A-C fill one row; D sits alone below; E-G share the comparison row and H sits under F."""
+    mp = figure_s1.draw_figure(_figure_s1_frames(), _figure_s1_count_panels())
+    boxes = _panel_boxes(mp, ("A", "B", "C", "D", "E", "F", "G", "H"))
 
     a_y = boxes["A"][1]
     assert boxes["B"][1] == pytest.approx(a_y)  # one common row
     assert boxes["C"][1] == pytest.approx(a_y)
     assert boxes["A"][0] < boxes["B"][0] < boxes["C"][0]
-    assert boxes["D"][1] + boxes["D"][3] < a_y  # D starts the second row
+    assert boxes["E"][1] == pytest.approx(boxes["F"][1], abs=0.5)  # titles tie the row's axes
+    assert boxes["F"][1] == pytest.approx(boxes["G"][1], abs=0.5)
+    assert boxes["D"][1] + boxes["D"][3] < a_y  # D starts the all-gene row
+    assert boxes["E"][1] + boxes["E"][3] < boxes["D"][1]  # E-G start the row below D
+    assert boxes["E"][0] < boxes["F"][0] < boxes["G"][0]
+    assert boxes["H"][0] == pytest.approx(boxes["F"][0], abs=1.0)  # H shares F's column
+    assert boxes["H"][1] + boxes["H"][3] < boxes["F"][1]  # H sits directly below F
     assert mp.fig.get_size_inches()[0] * 72 == pytest.approx(figure_s1.CANVAS_WIDTH_PT)
-    assert boxes["D"][0] + boxes["D"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
+    assert boxes["G"][0] + boxes["G"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
     assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "D"), abs=0.5)
+    assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "E"), abs=0.5)
 
 
 def test_build_insertion_counts_s1_counts_only_in_gene_rows():
@@ -588,15 +641,36 @@ def test_build_insertion_counts_s1_counts_only_in_gene_rows():
 
 def test_build_count_histogram_s1_orders_bins_and_lumps_the_tail():
     """Bins run left to right in count order; the last bar holds every count >= 300."""
-    counts = pd.Series([0, 10, 25, 299, 300, 1254])
+    counts = pd.Series([0, 10, 25, 149, 300, 1254])
     frame = figure_s1.build_count_histogram(counts)
 
-    expected_labels = [str(edge) for edge in range(0, 300, 25)] + ["≥300"]
+    expected_labels = [str(edge) for edge in range(0, 300, 10)] + ["≥300"]
     assert frame["bin_label"].tolist() == expected_labels
-    assert frame["n_genes"].tolist()[0] == 2
-    assert frame["n_genes"].tolist()[1] == 1
-    assert frame["n_genes"].tolist()[-1] == 2
-    assert frame["n_genes"].sum() == len(counts)
+    values = frame.set_index("bin_label")[figure_s1.ALL_GENES_LABEL]
+    assert values.loc[["0", "10", "20", "140", "≥300"]].tolist() == [1, 1, 1, 1, 2]
+    assert values.sum() == len(counts)
+
+
+def test_build_group_histogram_s1_keeps_only_called_groups():
+    """V/E fill the two halves; Not_determined and unreferenced genes enter neither."""
+    counts = pd.Series({"G1": 2, "G2": 10, "G3": 150, "G4": 7})
+    essentiality = _essentiality_reference()
+    frame = figure_s1.build_group_histogram(counts, essentiality)
+
+    assert frame[figure_s1.NON_ESSENTIAL_LABEL].sum() == 1  # G1
+    assert frame[figure_s1.ESSENTIAL_LABEL].sum() == 1  # G2
+    assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["0"] == 1
+    assert frame[figure_s1.ESSENTIAL_LABEL].loc["10"] == 1
+    assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["≥300"] == 0
+
+
+def test_read_essentiality_s1_rejects_missing_column(tmp_path: Path):
+    """An annotation reference without the essentiality column fails at the boundary."""
+    reference = tmp_path / "reference.parquet"
+    pd.DataFrame({"other": [1]}).to_parquet(reference)
+
+    with pytest.raises(ValueError, match="missing required columns"):
+        figure_s1.read_essentiality(reference)
 
 
 def test_build_scatter_frame_s1_drops_non_positive_pairs():
@@ -664,6 +738,11 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
     assert "PBL Reads" in text
     assert "Reads of Biological Replicate 1" in text
     assert "Insertions per gene" in text
+    assert "HD DIT-HAP" in text
+    assert "Traditional Tn-Seq" in text
+    assert "LD DIT-HAP" in text
+    assert "Spore-to-YES6 1328" in text
+    assert "Non-essential" in text
     assert figure_s1_inputs.canvas_pdf.exists()
     assert figure_s1_inputs.output_review.exists()
 

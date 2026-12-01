@@ -44,8 +44,12 @@
 # Fe-S assembly/protein import/mitochondrial translation/oxidative
 # phosphorylation), all panels on one shared scale.
 # Figure S1: a PBL vs PBR + b technical replicate + c biological replicate, the
-# first three panels of the 1a_pcr_qc QC figure re-rendered for print, plus
-# d the per-gene insertion count distribution of HD_DIT_HAP.
+# first three panels of the 1a_pcr_qc QC figure re-rendered for print; d the
+# per-gene insertion count distribution of HD_DIT_HAP (all genes); e that
+# distribution split by deletion essentiality (non-essential above, essential
+# below); f the split for LD_haploid (Traditional Tn-Seq); g the split for
+# LD_DIT_HAP; h the split for Spore2YES6_1328, stacked under f for a vertical
+# comparison of the two libraries.
 
 _FIGURES = "results/7a_figures"
 
@@ -259,12 +263,32 @@ rule plot_figure_s1:
         pbl_pbr="results/1a_pcr_qc/_work/pbl_pbr.parquet",
         tech="results/1a_pcr_qc/_work/tech.parquet",
         bio="results/1a_pcr_qc/_work/bio.parquet",
-        # Panel D: the HD_DIT_HAP release's per-insertion annotations (only the
-        # Type and Systematic ID columns are read).
+        # Panels D and E: the HD_DIT_HAP release's per-insertion annotations
+        # (only the Type and Systematic ID columns are read).
         annotations=(
             f"{DATASETS['snakemake_repo']}/"
             f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/annotations.tsv.gz"
         ),
+        # Panel F: the LD_haploid library (Traditional Tn-Seq) carries the same
+        # insertion annotations, read the same way.
+        annotations_traditional=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['LD_haploid']['release_dir']}/insertion_level/annotations.tsv.gz"
+        ),
+        # Panel G: the LD_DIT_HAP library, same table contract.
+        annotations_ld=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['LD_DIT_HAP']['release_dir']}/insertion_level/annotations.tsv.gz"
+        ),
+        # Panel H: Spore2YES6_1328, stacked under panel F.
+        annotations_spore=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['Spore2YES6_1328']['release_dir']}/insertion_level/"
+            "annotations.tsv.gz"
+        ),
+        # Panels E and F: the deletion library's essential/non-essential calls,
+        # one column of the 1c annotation reference indexed by systematic gene id.
+        annotation_reference=_ANNOT_REF,
     output:
         pdf=f"{_FIGURES}/figure_s1.pdf",
         review=f"{_FIGURES}/figure_s1.review.png",
@@ -283,6 +307,10 @@ rule plot_figure_s1:
             --tech {input.tech} \
             --bio {input.bio} \
             --annotations {input.annotations} \
+            --annotations-traditional {input.annotations_traditional} \
+            --annotations-ld {input.annotations_ld} \
+            --annotations-spore {input.annotations_spore} \
+            --annotation-reference {input.annotation_reference} \
             --output-pdf {output.pdf} \
             --output-review {output.review} \
             --canvas {output.canvas} &> {log}
