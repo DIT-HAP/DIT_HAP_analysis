@@ -1,24 +1,35 @@
 """Tests for workflow/src/data_config.py registry loader and dataclasses."""
 
-import pytest
+import hashlib
 from pathlib import Path
+
+import pytest
 from workflow.src.data_config import (
     InsertionLevelConfig,
-    GeneLevelConfig,
-    load_dataset_config,
-    list_dataset_names,
     default_dataset_name,
-    reference_pombase_version,
+    list_dataset_names,
+    load_dataset_config,
     reference_alphafold_dir,
+    reference_deletion_library,
+    reference_pombase_version,
 )
+
+
+def _sha256(path: Path) -> str:
+    """Return the file's SHA-256 hex digest."""
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def test_list_dataset_names_includes_all_nine_projects():
     """Registry lists all registered projects under DIT_HAP_snakemake/projects/."""
     names = list_dataset_names()
     assert set(names) == {
-        "LD_DIT_HAP", "HD_DIT_HAP",
-        "HD_diploid", "LD_haploid", "Spikein", "Spore2YES6_1328",
+        "LD_DIT_HAP",
+        "HD_DIT_HAP",
+        "HD_diploid",
+        "LD_haploid",
+        "Spikein",
+        "Spore2YES6_1328",
     }
 
 
@@ -47,7 +58,8 @@ def test_spikein_has_no_gene_level_config():
 
 @pytest.mark.parametrize("name", ["Spikein", "Spore2YES6_1328", "LD_DIT_HAP", "LD_haploid"])
 def test_populated_datasets_validate_against_real_release_dirs(name):
-    """These 4 datasets have a populated release/ on disk right now; validate_all_paths must pass."""
+    """These 4 datasets have a populated release/ on disk right now; validate_all_paths must
+    pass."""
     cfg = load_dataset_config(name)
     cfg.validate_all_paths()
 
@@ -75,3 +87,17 @@ def test_reference_alphafold_dir_is_absolute_and_exists():
     path = reference_alphafold_dir()
     assert path.is_absolute()
     assert path.exists()
+
+
+def test_deletion_library_local_copy_matches_the_pin():
+    """The committed copy is exactly the canonical upstream file."""
+    ref = reference_deletion_library()
+    assert _sha256(ref.local) == ref.sha256
+
+
+def test_deletion_library_upstream_copy_matches_the_pin():
+    """When the upstream checkout is present, it still holds the pinned file."""
+    ref = reference_deletion_library()
+    if not ref.upstream.is_file():
+        pytest.skip("upstream DIT_HAP_snakemake checkout is not present")
+    assert _sha256(ref.upstream) == ref.sha256

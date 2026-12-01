@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 Gene Annotation Reference Construction
@@ -23,7 +22,8 @@ OBO/GAF and the 200k-row SGD phenotype table costs far more than the join does.
 
 Input
 -----
-- A PomBase version directory (curated_orthologs, Gene_metadata, ontologies_and_associations, Protein_features)
+- A PomBase version directory (curated_orthologs, Gene_metadata, ontologies_and_associations,
+Protein_features)
 - An SGD version directory (SGD_features.tab, phenotype_data.tab) from fetch_sgd_data.sh
 - resources/curated/deletion_library_categories.xlsx
 - HD_DIT_HAP dataset gene-level fitting results (gene DR/DL)
@@ -31,7 +31,8 @@ Input
 
 Output
 ------
-- gene_annotation_reference.{gene_type}.parquet: one row per pombe gene, one column per annotation field
+- gene_annotation_reference.{gene_type}.parquet: one row per pombe gene, one column per annotation
+field
   where {gene_type} can be: all, protein, lncRNA, tRNA, rRNA, snoRNA, sncRNA, snRNA, noncoding
 
 Usage
@@ -42,9 +43,11 @@ Usage
         --deletion-library-xlsx resources/curated/deletion_library_categories.xlsx \\
         --verification-csv resources/curated/essentiality_verification.csv \\
         --hd-dithap-dataset HD_DIT_HAP \\
-        --grna-parameters-tsv resources/curated/260127-all_genes_order1_gRNA_HDdata_fitted_parameters.tsv \\
+        --grna-parameters-tsv
+        resources/curated/260127-all_genes_order1_gRNA_HDdata_fitted_parameters.tsv \\
         --gene-type protein \\
-        --output results/1c_annotation/2026-06-01/2026-08-11/gene_annotation_reference.protein.parquet
+        --output
+        results/1c_annotation/2026-06-01/2026-08-11/gene_annotation_reference.protein.parquet
 
 Author:   Yusheng Yang (guidance) + Claude Opus 5 (implementation)
 Date:     2026-09-03
@@ -56,20 +59,20 @@ Version:  2.1.0
 # =============================================================================
 # 1. Standard Library Imports
 import argparse
-import sys
 from dataclasses import dataclass
 from pathlib import Path
-
-# 2. Data Processing Imports
-import pandas as pd
+import sys
 
 # 3. Third-party Imports
 from loguru import logger
 
+# 2. Data Processing Imports
+import pandas as pd
+
 # 4. Local Imports
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
-from annotation.core import (  # noqa: E402
+from annotation.core import (
     VALID_GENE_TYPES,
     add_gene_status_column,
     assemble_annotation_reference_split,
@@ -89,15 +92,15 @@ from annotation.core import (  # noqa: E402
     read_sgd_phenotype_data,
     report_gene_status_summary,
 )
-from enrichment.ontology import OntologyDataConfig, load_ontology_data  # noqa: E402
-from enrichment.pipeline import get_slim_ns2assoc  # noqa: E402
-from io_table import read_file, write_parquet  # noqa: E402
-from logging_setup import setup_logger  # noqa: E402
-
+from enrichment.cluster_enrichment import get_slim_ns2assoc
+from enrichment.ontology import OntologyDataConfig, load_ontology_data
+from io_table import read_file, write_parquet
+from logging_setup import setup_logger
 
 # =============================================================================
 # CONFIGURATION & DATACLASSES
 # =============================================================================
+
 
 @dataclass(kw_only=True, slots=True, frozen=True)
 class AnnotationReferenceConfig:
@@ -116,7 +119,8 @@ class AnnotationReferenceConfig:
         """Raise ValueError if any required input is missing, then ensure the output dir exists."""
         if self.gene_type not in VALID_GENE_TYPES:
             raise ValueError(
-                f"Invalid gene_type '{self.gene_type}'. Valid options: {list(VALID_GENE_TYPES.keys())}"
+                f"Invalid gene_type '{self.gene_type}'. "
+                f"Valid options: {list(VALID_GENE_TYPES.keys())}"
             )
         for path in [
             self.pombase_dir,
@@ -161,6 +165,7 @@ class AnnotationReferenceConfig:
 # =============================================================================
 # CORE LOGIC
 # =============================================================================
+
 
 @logger.catch(reraise=True)
 def build_ortholog_blocks(config: AnnotationReferenceConfig) -> list[pd.DataFrame]:
@@ -245,11 +250,15 @@ def run(config: AnnotationReferenceConfig) -> None:
     experimental_blocks = [deletion_block, verification_block, gene_depletion_block, grna_block]
     annotation_blocks = ortholog_blocks + functional_blocks
 
-    reference = assemble_annotation_reference_split(pombe_block, experimental_blocks, annotation_blocks)
+    reference = assemble_annotation_reference_split(
+        pombe_block, experimental_blocks, annotation_blocks
+    )
 
     # Fill missing deletion_essentiality with "Not_determined" after assembly (outer join)
     if "deletion_essentiality" in reference.columns:
-        reference["deletion_essentiality"] = reference["deletion_essentiality"].fillna("Not_determined")
+        reference["deletion_essentiality"] = reference["deletion_essentiality"].fillna(
+            "Not_determined"
+        )
 
     # Add gene_status column to track gene presence and type in current PomBase
     reference["gene_status"] = add_gene_status_column(reference.index, config.gene_ids_parquet)
@@ -259,7 +268,8 @@ def run(config: AnnotationReferenceConfig) -> None:
 
     write_parquet(reference, config.output)
     logger.success(
-        f"Wrote {len(reference):,} genes x {reference.shape[1]} annotation columns to {config.output}"
+        f"Wrote {len(reference):,} genes x {reference.shape[1]} annotation columns "
+        f"to {config.output}"
     )
 
 
@@ -274,7 +284,10 @@ def parse_args() -> argparse.Namespace:
         "--sgd-dir", type=Path, required=True, help="SGD version directory (see fetch_sgd_data.sh)"
     )
     parser.add_argument(
-        "--deletion-library-xlsx", type=Path, required=True, help="Curated deletion-library categories xlsx"
+        "--deletion-library-xlsx",
+        type=Path,
+        required=True,
+        help="Curated deletion-library categories xlsx",
     )
     parser.add_argument(
         "--verification-csv", type=Path, required=True, help="Curated essentiality verification CSV"
@@ -298,8 +311,12 @@ def parse_args() -> argparse.Namespace:
         choices=list(VALID_GENE_TYPES.keys()),
         help=f"Gene type filter: {', '.join(VALID_GENE_TYPES.keys())} (default: all)",
     )
-    parser.add_argument("--output", type=Path, required=True, help="Output annotation reference parquet")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging")
+    parser.add_argument(
+        "--output", type=Path, required=True, help="Output annotation reference parquet"
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging"
+    )
     return parser.parse_args()
 
 

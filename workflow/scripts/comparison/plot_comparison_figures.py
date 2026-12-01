@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 Plot Comparison Figures
@@ -38,26 +37,26 @@ Version:  4.0.0
 # =============================================================================
 # 1. Standard Library Imports
 import argparse
-import sys
 from dataclasses import dataclass
 from pathlib import Path
+import sys
+
+# 3. Third-party Imports
+import matplotlib as mpl
 
 # 2. Data Processing Imports
 import pandas as pd
 
-# 3. Third-party Imports
-import matplotlib
-
-matplotlib.use("Agg")  # headless: this script only writes figures, never displays
-from loguru import logger  # noqa: E402
+mpl.use("Agg")  # headless: this script only writes figures, never displays
+from loguru import logger
 
 # 4. Local Imports (relative path resolution)
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
 
-from io_table import read_parquet  # noqa: E402
-from logging_setup import setup_logger  # noqa: E402
-from comparison.core import plot_comparison_figures, transform_fitness_columns  # noqa: E402
+from comparison.core import plot_comparison_figures, transform_fitness_columns
+from io_table import read_parquet
+from logging_setup import setup_logger
 
 
 # =============================================================================
@@ -66,6 +65,7 @@ from comparison.core import plot_comparison_figures, transform_fitness_columns  
 @dataclass(kw_only=True, frozen=True, slots=True)
 class PlotConfig:
     """Parquet + stats TSV inputs and the output directory for the comparison figures."""
+
     fitness_table: Path
     stats: Path
     output_dir: Path
@@ -104,11 +104,21 @@ def run(config: PlotConfig) -> None:
 # =============================================================================
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments and return the populated namespace."""
-    parser = argparse.ArgumentParser(description="Pairwise scatter matrix + correlation heatmap figure")
-    parser.add_argument("--fitness-table", type=Path, required=True, help="Input fitness_table.parquet")
-    parser.add_argument("--stats", type=Path, required=True, help="Input fitness_correlation_stats.tsv")
-    parser.add_argument("--output-dir", type=Path, required=True, help="Output directory for figures")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging")
+    parser = argparse.ArgumentParser(
+        description="Pairwise scatter matrix + correlation heatmap figure"
+    )
+    parser.add_argument(
+        "--fitness-table", type=Path, required=True, help="Input fitness_table.parquet"
+    )
+    parser.add_argument(
+        "--stats", type=Path, required=True, help="Input fitness_correlation_stats.tsv"
+    )
+    parser.add_argument(
+        "--output-dir", type=Path, required=True, help="Output directory for figures"
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging"
+    )
     return parser.parse_args()
 
 

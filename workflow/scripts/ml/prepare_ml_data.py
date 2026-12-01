@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 ML Modeling-Data Preparation (the spine)
@@ -25,7 +24,7 @@ Usage
     python prepare_ml_data.py \\
         --feature-matrix results/1b_features/2025-10-01/pombe_coding_gene_protein_features.tsv \\
         --final-clusters resources/curated/final_clusters.tsv \\
-        --output results/ml/models/{dataset}/{version}/_work/modeling_data.parquet
+        --output results/5a_ml/models/{dataset}/{version}/_work/modeling_data.parquet
 
 Author:   Yusheng Yang (guidance) + Claude Sonnet 5 (implementation)
 Date:     2026-07-17
@@ -37,9 +36,9 @@ Version:  1.0.0
 # =============================================================================
 # 1. Standard Library Imports
 import argparse
-import sys
 from dataclasses import dataclass
 from pathlib import Path
+import sys
 
 # 2. Third-party Imports
 from loguru import logger
@@ -47,9 +46,9 @@ from loguru import logger
 # 3. Local Imports
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
-from io_table import read_parquet, write_parquet  # noqa: E402
-from ml.data import DR_FILTER, load_modeling_data  # noqa: E402
-from logging_setup import setup_logger  # noqa: E402
+from io_table import write_parquet
+from logging_setup import setup_logger
+from ml.data import DR_FILTER, load_modeling_data
 
 
 # =============================================================================
@@ -58,6 +57,7 @@ from logging_setup import setup_logger  # noqa: E402
 @dataclass(kw_only=True, frozen=True)
 class PrepareConfig:
     """Inputs, output, and the DR filter for modeling-data preparation."""
+
     feature_matrix: Path
     final_clusters: Path
     output: Path
@@ -91,12 +91,25 @@ def run(config: PrepareConfig) -> None:
 # =============================================================================
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments and return the populated namespace."""
-    parser = argparse.ArgumentParser(description="Prepare shared ML modeling data (merge + DR filter)")
-    parser.add_argument("--feature-matrix", type=Path, required=True, help="Per-gene feature matrix tsv")
-    parser.add_argument("--final-clusters", type=Path, required=True, help="Curated final_clusters.tsv")
+    parser = argparse.ArgumentParser(
+        description="Prepare shared ML modeling data (merge + DR filter)"
+    )
+    parser.add_argument(
+        "--feature-matrix", type=Path, required=True, help="Per-gene feature matrix tsv"
+    )
+    parser.add_argument(
+        "--final-clusters", type=Path, required=True, help="Curated final_clusters.tsv"
+    )
     parser.add_argument("--output", type=Path, required=True, help="Output modeling_data pickle")
-    parser.add_argument("--dr-filter", type=float, default=DR_FILTER, help="DR < filter threshold (negative = depleted; default -0.3)")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging")
+    parser.add_argument(
+        "--dr-filter",
+        type=float,
+        default=DR_FILTER,
+        help="DR < filter threshold (negative = depleted; default -0.3)",
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging"
+    )
     return parser.parse_args()
 
 

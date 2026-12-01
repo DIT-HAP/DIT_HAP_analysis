@@ -23,6 +23,19 @@ features:
   # echoed into the shell command, so Snakemake picks the change up on its own.
   paralog_source: deletion_library
 
+# --- Gene insertion coverage (2a_coverage.smk) ---
+coverage:
+  # Members of the cross-dataset LFC coverage comparison. Order sets the bar
+  # order in the figure (and the row order of the combined TSV): the three
+  # released libraries that actually differ, with LD_haploid first because its
+  # essential-gene coverage is the baseline the DIT-HAP libraries are compared
+  # against. HD_diploid is excluded (no release/ on disk), as are Spore2YES6_1328
+  # (pipeline control) and Spikein (no gene-level data).
+  lfc_comparison_datasets:
+    - LD_haploid
+    - HD_DIT_HAP
+    - LD_DIT_HAP
+
 # --- Gene-level clustering (clustering.smk) ---
 clustering:
   random_state: 42      # seed for KMeans / GMM (also KMeans n_init=10)
@@ -55,16 +68,38 @@ clustering:
     grid9:                {type: grid,         dr_cuts: [-0.8, -0.4], dl_cuts: [0.05, 0.3]}
   selected_variant: kmeans_direct9   # variant ml.smk reads (equiv. old finalize_mode: auto)
   selected_variant_overrides: {}     # per-dataset override, e.g. {HD_DIT_HAP: kmeans_merge9_manual}
+  # --- Grid search: methods x k sweep on the same scaled (DR, DL) matrix ---
+  # The redesigned comparison stage: every method at every k in the range, labels
+  # DR-ascending (1 = most depleted), QC metrics per (method, k). cluster_grid
+  # writes _work/{grid_labels.parquet,k_selection_metrics.tsv,k_selection_profile.tsv};
+  # plot rules render clusters_grid.pdf (one page per k, one panel per method) and
+  # k_selection.pdf (QC panels); finalize_grid_search emits the chosen partition.
+  grid:
+    methods: [kmeans, kmedoids, HC_ward, HC_complete, HC_average]
+    k_min: 4             # sweep lower bound (continuous, step 1)
+    k_max: 15            # sweep upper bound
+    col_num: 3           # subplot columns per clusters_grid page
+  grid_finalize:
+    method: kmeans       # selected from QC + clusters_grid review
+    k: 9                 # selected cluster count (WT = enrichment.wt_cluster = 9)
 
-# --- Ontology enrichment (enrichment.smk) ---
+# --- Cluster enrichment (3c_enrichment.smk) ---
+# One stage, two halves: deterministic GO/FYPO/MONDO over-representation first,
+# then the optional STRING/REVIGO network pass. Every numeric knob is read from
+# here and nowhere else — the library modules carry no defaults, so a missing
+# key fails the run instead of silently falling back to a stale constant.
 enrichment:
   fdr_threshold: 0.05   # alpha for goatools FDR-BH
   wt_cluster: 9         # WT/background cluster id; clusters < this get nonWT comparison
-  pop_count_max: 400    # max pop_count for the filtered GO output
-
-# --- Network enrichment: STRING + REVIGO (enrichment_network.smk) ---
-enrichment_network:
-  revigo_cutoffs: [0.7, 0.5]   # REVIGO semantic-similarity cutoffs, run in order (loose then tight)
+  pop_count_max: 400    # max pop_count for the filtered GO table
+  # Figures read only the finalized TSVs. Dotplot rows = the union of each
+  # cluster's top N terms; heatmap rows = the union of each variant's top N.
+  dotplot_top_terms: 5
+  variant_heatmap_top_terms: 15
+  # Network half (STRING + REVIGO): non-deterministic, never in `rule all`.
+  # Responses cache under resources/external/enrichment_cache/{dataset}.
+  network:
+    revigo_cutoffs: [0.7, 0.5]   # REVIGO semantic-similarity cutoffs, run in order (loose then tight)
 
 # --- PCR / library-prep quality control (1a_pcr_qc.smk) ---
 # Which specific libraries to compare in the 2x2 QC figure. These read upstream
@@ -141,7 +176,14 @@ coherence:
   max_group_size: 300
   max_term_genes: 350
   dr_threshold: -0.3
-  n_permutations: 1000
+  # Raised 1,000 -> 100,000 on 2026-10-20 for the mirrored dispersion tail
+  # (`median_pairwise_distance_p_incoherent` / `q_value_incoherent`). The add-one
+  # p floor is 1/(n_permutations+1); after BH over ~2.5k terms, 1,000 permutations
+  # leave the best possible q_value_incoherent at ~0.43, so no group could ever be called
+  # significantly dispersed. The null depends only on n_scored_members, so it is
+  # cached globally per group size (results/3a_coherence/{dataset}/_null_cache/)
+  # and shared across sources — the cost is minutes, not 100x.
+  n_permutations: 100000
   random_state: 42
   features_panels: true            # add the abundance/conservation uniformity columns
   # The paralog_fraction column of each metrics table comes from the features
@@ -149,16 +191,21 @@ coherence:
   # it), over the group's SCORED members — no separate paralog source is read here.
 
   # Cohort definitions — the two ends of the z-score axis (median_pairwise_distance).
-  #   coherent   = q_value <= coherent_q_max (BH, per source) AND z < coherent_z_threshold
+  #   coherent   = q_value_coherent <= coherent_q_max (BH, per source) AND z < coherent_z_threshold
   #   incoherent = z > incoherent_z_threshold alone
-  # The incoherent end carries no FDR by construction: the coherence test is one-sided
-  # for tightness, so every dispersed group has q near 1 and significance cannot select
-  # that end. It is therefore a descriptive cut, while the coherent end is error-controlled.
+  # An FDR-controlled dispersion statistic now exists alongside the z cut:
+  # `median_pairwise_distance_p_incoherent` / `q_value_incoherent` (the mirrored
+  # one-sided tail, BH over the same pooled family). The cohort below deliberately
+  # stays on z: every existing incoherent figure/workbook is defined on it, and
+  # switching the definition would silently move those panels. No incoherent q
+  # cutoff is configured for now; q_value_incoherent is carried in the tables as
+  # a reference statistic.
   coherent_q_max: 0.05
   coherent_z_threshold: -2.0
   # Loosened from 1.0 to 0.5 (2026-09-29). Reads as: this end is a descriptive rank
-  # cut on the same permutation z (no FDR, see above), so 0.5 admits ~15% of the
-  # terms as "incoherent" — it selects a ranked tail, not evidence of dispersion.
+  # cut on the same permutation z (the q_value_incoherent alternative is the
+  # error-controlled dispersion test, see above), so 0.5 admits ~15% of the terms
+  # as "incoherent" — it selects a ranked tail, not evidence of dispersion.
   # It also sets the FDR panel's label band.
   incoherent_z_threshold: 0.5
   # FDR-vs-coherence panel: which groups get named. The coherent end draws on the
@@ -172,7 +219,7 @@ coherence:
     go_bp: []
     kegg_brite: []
     kegg_pathway: []
-  # Redundancy reduction (display layer; full-set q_value is untouched). Terms are
+  # Redundancy reduction (display layer; full-set q_value_coherent is untouched). Terms are
   # clustered by member-gene similarity, one representative kept per cluster; the
   # full cluster is retained + flagged.
   # Jaccard |A∩B|/|A∪B|, NOT the overlap coefficient |A∩B|/min(|A|,|B|): with min()
@@ -181,7 +228,14 @@ coherence:
   # clusters). Raised from 0.5 to 0.7 (2026-09-29) to collapse less aggressively:
   # at 0.5 complete linkage still fused 26-term clusters of merely co-annotated
   # GO BP terms, which is co-membership rather than the same signal.
-  dedup_jaccard_threshold: 0.7
+  # Lowered from 0.7 to 0.65 (2026-10-21) after a 0.70 -> 0.40 sweep (see
+  # tmp/coherence_dedup_thresholds/README.md): 0.65 adds only 57 fusions
+  # (ARI vs 0.70 = 0.968, 95.4% of 0.70 representatives unchanged), ~80% of them
+  # GO nesting/aliases. 0.60 starts fusing related-but-distinct KEGG categories,
+  # and 0.55 starts fusing containment pairs (V-ATPase complex inside KEGG
+  # oxidative phosphorylation: Jaccard 10/18 = 0.556), so 0.65 is the conservative
+  # step down rather than the most aggressive one that still looks clean.
+  dedup_jaccard_threshold: 0.65
   # How the "these two clear the threshold" relation is turned into clusters.
   # `complete` (agglomerative, cut at 1 - threshold) instead of `single`
   # (connected components): single linkage is transitive, so A~B and B~C fuse A and
@@ -219,28 +273,46 @@ annotate:
   # Output lands at results/1c_annotation/{dataset}/tables/{name}.annotated.tsv
   tables:
     final_clusters:
-      input: "results/clustering/{dataset}/{variant}/final_clusters.tsv"
+      input: "results/3b_clustering/{dataset}/{variant}/final_clusters.tsv"
       gene_column: "Systematic ID"
 
 # --- Intra-gene DR segmentation (4a_domain_differences.smk) ---
 # Per dataset: position every in-gene insertion along its spliced CDS and cut each
-# gene's DR profile with TGUH, calling a boundary wherever two neighbouring pieces
-# differ by more than lambda = z * sigma_gene + sigma_add. sigma_gene is the robust
-# point-to-point noise of that gene's OWN profile, so the threshold scales with how
-# noisy the gene's insertions are; z is how many noise units a step must clear and
-# sigma_add is a flat floor under it, for the genes whose noise estimate collapses
-# to zero. The measurements behind these two numbers (and behind by_site/min_seg)
-# are in tmp/domain_scan/README.md.
+# gene's DR profile with TGUH as published (Fryzlewicz, Ann. Statist. 2018). The
+# merge threshold is
+#
+#     lambda = C * sqrt(2(1+delta) log T) * sigma_gene + sigma_add
+#
+# where sigma_gene is the robust point-to-point noise of that gene's OWN profile
+# and T is the number of points in it. C=1 and delta=0.01 are the paper's values;
+# sigma_add=0.1 is an absolute floor in DETAIL units (a mean difference times
+# sqrt(nL*nR/(nL+nR))), added because sigma_gene collapses on flat genes. The
+# floor and the variant choice are measured in tmp/domain_scan/README.md.
 domain_differences:
-  z: 1.5                     # noise multiple in lambda = z * sigma_gene + sigma_add
-  sigma_add: 0.1             # additive floor, in DR units
+  paper_c: 1.0               # C in lambda = C*sqrt(2(1+delta)logT)*sigma_gene + sigma_add
+  delta: 0.01                # delta in the paper threshold
+  sigma_add: 0.1             # additive floor, in detail units (not DR units)
   min_seg: 1                 # minimum sites per segment; the universe floor follows as 2 + 2*min_seg
   by_site: true              # average each site's Forward/Reverse pair before segmenting
   # The permutation p table: a separate rule, a separate file, OFF by default. It is
-  # the stage's only expensive step and the analysis filters on the effect floor
+  # the stage's only expensive step and the analysis filters on the merge threshold
   # alone, so its two p columns are reference numbers — nothing downstream reads
   # them. `enabled: false` means the rule is not defined at all; flip it to build
   # domain_permutation_p.tsv.
   permutation_p:
     enabled: false
     n_permutations: 1000     # per p-value; the p floor is 1/(n_permutations + 1)
+
+# --- Paralog expression vs DR (4d_paralog_expression.smk) ---
+# Per dataset: rank each Kim_Paralog group's members by mRNA abundance and compare
+# the DR of the highest- and lowest-expressed members with the no-paralog genes of
+# the paralog-bearing GO terms. The abundance column is a choice, not a measured
+# constant: the proliferating-cell mean matches the DIT-HAP growth condition,
+# while mean_EMM_Nitrogen_Starved_Cell_RNA_Abundance is the quiescent alternative.
+paralog_expression:
+  expression_column: mean_EMM_Proliferating_Cell_RNA_Abundance
+  # A GO term gets a page only when it contains every member of at least one
+  # paralog group and has this many genes in each paralog class (after the DR
+  # join). 3 keeps every page's two paralog violins non-degenerate; raise it for
+  # a smaller, more stable atlas (5 -> 384 terms with the current HD_DIT_HAP data).
+  min_paralog_per_class: 3

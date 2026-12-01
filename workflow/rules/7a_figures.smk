@@ -1,0 +1,289 @@
+# =============================================================================
+# 7a_figures.smk — Final publication figures
+# =============================================================================
+#
+# One rule per figure. Each rule reads finalized upstream tables and renders a
+# complete multi-panel figure; every drawing decision (data columns, filters,
+# labels, colours, panel sizes, canvas) lives in that figure's own script under
+# workflow/scripts/figures/ and nowhere else. Nothing here imports
+# workflow/src, so changing a figure cannot change another stage's output, and
+# nothing here recomputes an upstream number: the inputs are the tables the
+# analysis stages already produced.
+#
+# docs/figures.md describes each panel of each figure — inputs, transforms,
+# drawing calls and layout constants — so the figure can be reproduced or
+# retuned from that document alone.
+#
+# Figure 1: a (schematic, external vector PDF) + b (LFC coverage by FYPO class,
+# Traditional Tn-Seq vs DIT-HAP) + c (spike-in dilution linearity) + d (gene-level
+# LFC trajectories by viability class) + e (FACS-validated genes against DIT-HAP)
+# + f (the weighted aggregation from insertion level to the gene-level curve,
+# worked on cdc7).
+# Figure 2: a the model-definition panel: the data-to-parameters flow on the
+# left (with the Gompertz equation and its colour-coded parameters) and an mtf1
+# example fit on the right, with A/DR/DL written onto the geometry that defines
+# them; b four example fits (tna1, pst2, rpl3801, nrs1) in a 2 x 2 grid below
+# A, same width, each mini axes at A's plot footprint, with the same guides and
+# one shared table of the four genes' A/DR/DL/R2 values underneath; c the
+# distributions of DR and DL across every successful fit (two histograms to the
+# right of A on the same row, each on its own count scale), with a small
+# tick-free inset in each panel's empty corner splitting that parameter by FYPO
+# viability (viable above, inviable below).
+# Figure 3: a the coherence method schematic (observed median pairwise distance,
+# permutation null, z-score), embedded as an external vector PDF; b every
+# de-duplicated representative term in coherence z versus -log10(BH-adjusted p),
+# with stacked all-term / coherent histograms along the top and right axes and
+# dashed cohort cuts; c the coherent terms' mean DR and mean DL over their scored
+# members, marker area proportional to that scored size; d every fitted gene in
+# raw DR-DL space under the grid9 partition, each of the nine cells labelled with
+# its cluster id and gene count; e the same clusters' GO BP slim enrichment as a
+# term x cluster dot matrix (colour = -log10 FDR, area = gene ratio).
+# Figure 4: a-c three curated modules in raw DR-DL space (kinetochore, vesicle
+# trafficking, mitochondrion), each drawing its genes over the genome-wide fitted
+# cloud, one colour per subcomplex (inner/outer kinetochore; SNARE/exocyst/TRAPP;
+# Fe-S assembly/protein import/mitochondrial translation/oxidative
+# phosphorylation), all panels on one shared scale.
+# Figure S1: a PBL vs PBR + b technical replicate + c biological replicate, the
+# first three panels of the 1a_pcr_qc QC figure re-rendered for print, plus
+# d the per-gene insertion count distribution of HD_DIT_HAP.
+
+_FIGURES = "results/7a_figures"
+
+
+rule plot_figure1:
+    input:
+        # Cross-dataset LFC coverage table, built by 2a_coverage.smk's
+        # compare_lfc_coverage from the three released libraries.
+        lfc_comparison="results/2a_coverage/cross_dataset/lfc_coverage_comparison.tsv",
+        # Spike-in dilution series, built by 1a_pcr_qc.smk.
+        spikein="results/1a_pcr_qc/spike_in_stats.tsv",
+        # Panel D: the release's gene-level LFC table, one row per gene and one
+        # column per generation (YES0..YES4).
+        gene_lfc=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/gene_level/LFC.tsv"
+        ),
+        # Panel E: FACS depletion curves measured outside the pipeline, one row
+        # per gene x strain x timepoint.
+        facs="resources/curated/FACS_depletion_curves_from_XH.xlsx",
+        # Panel F: the release's insertion-level tables provide the per-site LFCs,
+        # adjusted p-values (lollipop weights) and gene-timepoint weights; the
+        # PomBase primary-transcript BED provides cdc7's CDS/intron model.
+        insertion_lfc=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/LFC.tsv"
+        ),
+        insertion_padj=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/padj.tsv"
+        ),
+        insertion_weights=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/"
+            "insertion_weights.tsv"
+        ),
+        gene_intervals=(
+            f"resources/external/pombase/{DATASETS['reference']['pombase_version']}/"
+            "genome_region/coding_gene_primary_transcripts.bed"
+        ),
+        # Panel A is drawn outside the pipeline; the page box is the content box.
+        schematic="resources/figures/figure1a.pdf",
+    output:
+        pdf=f"{_FIGURES}/figure1.pdf",
+        review=f"{_FIGURES}/figure1.review.png",
+        # The canvas before the vector overlay, kept for layout debugging: it is
+        # the file to open when a panel looks misplaced, since it shows the
+        # reserved panel-A box instead of the schematic.
+        canvas=f"{_FIGURES}/_work/figure1_canvas.pdf",
+    log:
+        "logs/7a_figures/plot_figure1.log",
+    conda:
+        "../envs/final_figures.yml"
+    message:
+        "*** [figures] Assembling Figure 1..."
+    shell:
+        """
+        python workflow/scripts/figures/figure1.py \
+            --lfc-comparison {input.lfc_comparison} \
+            --spikein {input.spikein} \
+            --gene-lfc {input.gene_lfc} \
+            --facs {input.facs} \
+            --insertion-lfc {input.insertion_lfc} \
+            --insertion-padj {input.insertion_padj} \
+            --insertion-weights {input.insertion_weights} \
+            --gene-intervals {input.gene_intervals} \
+            --schematic {input.schematic} \
+            --output-pdf {output.pdf} \
+            --output-review {output.review} \
+            --canvas {output.canvas} &> {log}
+        """
+
+
+rule plot_figure2:
+    input:
+        # Panels A and B: the release's gene-level curve fits, one row per gene.
+        # The fitted curve is drawn from the row's A/DR/DL; its *_fitted columns
+        # are the cross-check that this script uses the same model. Panel C
+        # reuses the same table, filtering on Status and splitting DR/DL by
+        # FYPOviability.
+        gene_fitting=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/gene_level/"
+            "gene_level_fitting_statistics.tsv"
+        ),
+        # Panel D: the externally drawn schematic, embedded as vector content at
+        # its own page size (same mechanism as Figure 1's panel A).
+        schematic="resources/figures/figure2d.pdf",
+        # Panel F: the colony-plate strip, overlaid by the same mechanism on a
+        # full-width row of its own.
+        schematic_f="resources/figures/figure2f.pdf",
+        # Panel E: the verification stage publishes only summaries, so the
+        # per-gene DR + curated Category pair comes from its parquet
+        # intermediate (same pattern as figure_s1's _work inputs).
+        verification_merged="results/2b_verification/HD_DIT_HAP/_work/merged.parquet",
+        # Panel G: the published WT2nonWT critical-group table, one row per gene
+        # with the wet-lab verification bucket the donut counts.
+        critical_genes=(
+            "results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_WT2nonWT.tsv"
+        ),
+    output:
+        pdf=f"{_FIGURES}/figure2.pdf",
+        review=f"{_FIGURES}/figure2.review.png",
+        # The canvas before the A4 mount, kept for layout debugging.
+        canvas=f"{_FIGURES}/_work/figure2_canvas.pdf",
+    log:
+        "logs/7a_figures/plot_figure2.log",
+    conda:
+        "../envs/final_figures.yml"
+    message:
+        "*** [figures] Assembling Figure 2..."
+    shell:
+        """
+        python workflow/scripts/figures/figure2.py \
+            --gene-fitting {input.gene_fitting} \
+            --schematic {input.schematic} \
+            --schematic-f {input.schematic_f} \
+            --verification-merged {input.verification_merged} \
+            --critical-genes {input.critical_genes} \
+            --output-pdf {output.pdf} \
+            --output-review {output.review} \
+            --canvas {output.canvas} &> {log}
+        """
+
+
+rule plot_figure3:
+    input:
+        # Panels B and C: the de-duplicated representative terms are the stage's
+        # paper-facing display layer (one row per non-redundant term, pooled BH q
+        # carried through from combined/), so one term contributes one point and
+        # B's coherent highlight is exactly the set C plots.
+        representatives="results/3a_coherence/HD_DIT_HAP/dedup/coherence_terms_representatives.tsv",
+        # Panel C: the release's per-gene DR/DL table, joined through the terms'
+        # scored_member_names to build the term-level means.
+        fitting_results=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/gene_level/"
+            "fitting_results.tsv"
+        ),
+        # Panel D: the grid variant's final clusters (raw DR/DL + the 9-cell id).
+        grid_clusters=final_clusters_path("HD_DIT_HAP", "grid9"),
+        # Panel E: that same partition's GO slim enrichment (the script keeps the
+        # BP rows and each cluster's three most significant terms).
+        go_slim=(
+            f"results/3c_enrichment/HD_DIT_HAP/grid9/"
+            f"{DATASETS['reference']['pombase_version']}/go_enrichment_slim.tsv"
+        ),
+        # Panel A is drawn outside the pipeline, embedded at its own page size.
+        schematic="resources/figures/figure3a.pdf",
+    output:
+        pdf=f"{_FIGURES}/figure3.pdf",
+        review=f"{_FIGURES}/figure3.review.png",
+        # The canvas before the vector overlay, kept for layout debugging.
+        canvas=f"{_FIGURES}/_work/figure3_canvas.pdf",
+    log:
+        "logs/7a_figures/plot_figure3.log",
+    conda:
+        "../envs/final_figures.yml"
+    message:
+        "*** [figures] Assembling Figure 3..."
+    shell:
+        """
+        python workflow/scripts/figures/figure3.py \
+            --representatives {input.representatives} \
+            --fitting-results {input.fitting_results} \
+            --grid-clusters {input.grid_clusters} \
+            --go-slim {input.go_slim} \
+            --schematic {input.schematic} \
+            --output-pdf {output.pdf} \
+            --output-review {output.review} \
+            --canvas {output.canvas} &> {log}
+        """
+
+
+rule plot_figure4:
+    input:
+        # The release's per-gene table, the same one Figure 3 panel C reads:
+        # panels A-C draw raw DR/DL and resolve each module's curated gene lists
+        # by Name or Systematic ID.
+        fitting_results=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/gene_level/"
+            "fitting_results.tsv"
+        ),
+    output:
+        pdf=f"{_FIGURES}/figure4.pdf",
+        review=f"{_FIGURES}/figure4.review.png",
+        # The canvas before the A4 mount, kept for layout debugging.
+        canvas=f"{_FIGURES}/_work/figure4_canvas.pdf",
+    log:
+        "logs/7a_figures/plot_figure4.log",
+    conda:
+        "../envs/final_figures.yml"
+    message:
+        "*** [figures] Assembling Figure 4..."
+    shell:
+        """
+        python workflow/scripts/figures/figure4.py \
+            --fitting-results {input.fitting_results} \
+            --output-pdf {output.pdf} \
+            --output-review {output.review} \
+            --canvas {output.canvas} &> {log}
+        """
+
+
+rule plot_figure_s1:
+    input:
+        # The 1a_pcr_qc stage publishes no table for panels a-c, only its 2x2
+        # figure; these parquet intermediates are its prepared tables, so they
+        # are the stable inputs here too.
+        pbl_pbr="results/1a_pcr_qc/_work/pbl_pbr.parquet",
+        tech="results/1a_pcr_qc/_work/tech.parquet",
+        bio="results/1a_pcr_qc/_work/bio.parquet",
+        # Panel D: the HD_DIT_HAP release's per-insertion annotations (only the
+        # Type and Systematic ID columns are read).
+        annotations=(
+            f"{DATASETS['snakemake_repo']}/"
+            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/annotations.tsv.gz"
+        ),
+    output:
+        pdf=f"{_FIGURES}/figure_s1.pdf",
+        review=f"{_FIGURES}/figure_s1.review.png",
+        # The canvas before the A4 mount, kept for layout debugging.
+        canvas=f"{_FIGURES}/_work/figure_s1_canvas.pdf",
+    log:
+        "logs/7a_figures/plot_figure_s1.log",
+    conda:
+        "../envs/final_figures.yml"
+    message:
+        "*** [figures] Assembling Figure S1..."
+    shell:
+        """
+        python workflow/scripts/figures/figure_s1.py \
+            --pbl-pbr {input.pbl_pbr} \
+            --tech {input.tech} \
+            --bio {input.bio} \
+            --annotations {input.annotations} \
+            --output-pdf {output.pdf} \
+            --output-review {output.review} \
+            --canvas {output.canvas} &> {log}
+        """

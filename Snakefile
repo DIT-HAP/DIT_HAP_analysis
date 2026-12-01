@@ -34,22 +34,27 @@ wildcard_constraints:
 #
 #   1  data plausibility + reference layer          (1a pcr_qc, 1b features, 1c annotate)
 #   2  characterisation that does not need clusters (2a coverage, 2b verification)
-#   3  group-level analysis in fitness space        (3a coherence)
-#   4  structure inside the gene                    (4a domain_differences)
-#
-# The clustering block and everything downstream of it (enrichment, ml, ...) are
-# still unprefixed in both places; they take the next free chapter when they do.
+#   3  group-level analysis in fitness space        (3a coherence, 3b clustering,
+#                                                    3c enrichment)
+#   4  structure inside the gene                    (4a domain_differences, 4b utr,
+#                                                    4c noncoding_rna, 4d paralog_expression)
+#   5  prediction                                   (5a ml)
+#   6  comparison against external studies          (6a comparison)
+#   7  publication figures                          (7a figures)
 #
 # Every prefixed stage carries the same prefix into results/, so `ls results/`
 # reads in the same analysis order as `ls workflow/rules/`: results/1a_pcr_qc/,
 # results/1b_features/, results/1c_annotation/ (the stage noun — the rule file is
 # the verb), results/2a_coverage/, results/2b_verification/, results/3a_coherence/,
-# results/4a_domain_differences/, results/4b_utr/.
+# results/3b_clustering/, results/3c_enrichment/,
+# results/4a_domain_differences/, results/4b_utr/, results/4c_noncoding_rna/,
+# results/4d_paralog_expression/,
+# results/5a_ml/, results/6a_comparison/, results/7a_figures/.
 # The prefix stops at the rule file and the results/logs directories: the script
 # and library directories keep the unprefixed stage name (workflow/scripts/
 # coherence/, workflow/src/coherence/).
 #
-# Included in prefix order. clustering.smk must stay ahead of enrichment /
+# Included in prefix order. 3b_clustering.smk must stay ahead of enrichment /
 # ml / comparison — they call its selected_variant() / final_clusters_path();
 # 1c_annotate.smk must stay ahead of 2a_coverage.smk — coverage reads _ANNOT_REF.
 include: "workflow/rules/1a_pcr_qc.smk"
@@ -60,12 +65,13 @@ include: "workflow/rules/2b_verification.smk"
 include: "workflow/rules/3a_coherence.smk"
 include: "workflow/rules/3b_clustering.smk"
 include: "workflow/rules/3c_enrichment.smk"
-include: "workflow/rules/3d_enrichment_network.smk"
 include: "workflow/rules/4a_domain_differences.smk"
 include: "workflow/rules/4b_utr.smk"
 include: "workflow/rules/4c_noncoding_rna.smk"
+include: "workflow/rules/4d_paralog_expression.smk"
 include: "workflow/rules/5a_ml.smk"
 include: "workflow/rules/6a_comparison.smk"
+include: "workflow/rules/7a_figures.smk"
 
 # ---------------------------------------------------------------------------
 # Target rule
@@ -94,13 +100,18 @@ rule all:
         # Compare ALL buildable variants (builds every variant + a metrics table):
         # f"results/clustering/{_DATASET}/variant_metrics_comparison.tsv",
         # f"results/clustering/{_DATASET}/all_variants_cluster_scatter.pdf",
-        # Enrichment (per variant):
-        # f"results/enrichment/raw/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_full_filtered.tsv",
-        # Network enrichment (optional, hits STRING/REVIGO — run explicitly):
-        # f"results/enrichment/network/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_full_revigo.tsv",
+        # Enrichment (per variant), its dotplot, and the cross-variant pair.
+        # The network rules (STRING / REVIGO) stay out of `rule all` on purpose:
+        # they hit external APIs, so they are only built when named explicitly.
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_full_filtered.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_dotplot.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_dotplot.html",
+        # f"results/3c_enrichment/{_DATASET}/{_REF}/variant_enrichment_heatmap.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_REF}/variant_enrichment_counts.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/network/go_enrichment_full_revigo.tsv",
         # ML AutoML (target x mode; uses selected_variant):
-        # f"results/ml/models/{_DATASET}/{_REF}/DR_Explain/metrics.tsv",
-        # f"results/ml/models/{_DATASET}/{_REF}/DL_Explain/metrics.tsv",
+        # f"results/5a_ml/models/{_DATASET}/{_REF}/DR_Explain/metrics.tsv",
+        # f"results/5a_ml/models/{_DATASET}/{_REF}/DL_Explain/metrics.tsv",
         # Library-prep QC (no dataset wildcard; spike-in stats feed the figure's
         # panel d, so both targets come from 1a_pcr_qc.smk):
         # "results/1a_pcr_qc/PCR_quality_control.pdf",
@@ -122,7 +133,7 @@ rule all:
         # f"results/2b_verification/{_DATASET}/verification_category_boxplot.pdf",
         # f"results/2b_verification/{_DATASET}/critical_genes",
         # f"results/2b_verification/{_DATASET}/depletion_curves",
-        # f"results/noncoding_rna/{_DATASET}/ncrna_stats.tsv",
+        # f"results/4c_noncoding_rna/{_DATASET}/ncrna_stats.tsv",
         # Batch B (requires resources/curated/final_clusters.tsv):
         # f"results/6a_comparison/{_DATASET}/fitness_correlation_stats.tsv",
         # 3a_coherence is organised as one folder per view — {source}/, combined/
@@ -177,5 +188,14 @@ rule all:
         # f"results/4a_domain_differences/{_DATASET}/domain_segments.tsv",
         # f"results/4a_domain_differences/{_DATASET}/domain_summary.tsv",
         # f"results/4a_domain_differences/{_DATASET}/domain_segments.pdf",
+        # 4d paralog expression: the three-class per-gene table + DR violin.
+        # f"results/4d_paralog_expression/{_DATASET}/paralog_expression_dr.tsv",
+        # f"results/4d_paralog_expression/{_DATASET}/paralog_expression_dr_by_term.tsv",
+        # f"results/4d_paralog_expression/{_DATASET}/paralog_expression_dr_by_term.pdf",
+        # Publication figures (7a_figures.smk). Deliberately out of `rule all`:
+        # Figure 1 depends on the LFC coverage chain, so a full run would build
+        # that chain's own three figures just to draw one panel.
+        # "results/7a_figures/figure1.pdf",
+        # "results/7a_figures/figure_s1.pdf",
     message:
         "*** DIT-HAP analysis complete"

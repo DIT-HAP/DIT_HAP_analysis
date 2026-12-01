@@ -4,11 +4,16 @@ channels:
   - defaults
 dependencies:
   - python=3.12
-  - pandas>=3.0.3
+  # Upper bound: pandarallel 1.6.5 (pulled by codon-bias) imports the
+  # ExpandingGroupby alias that pandas 3.1 removed.
+  - pandas>=3.0.3,<3.1
   - numpy>=2.5.0
   - biopython>=1.87
   - gffutils>=0.13
-  - goatools
+  # Floor = the version the enrichment stage was validated against (1.6.8);
+  # 1.2.x imported statsmodels' removed sandbox module, so a stale env breaks
+  # every FDR-BH run with ImportError.
+  - goatools>=1.6.8
   - openpyxl
   - xlrd
   - loguru

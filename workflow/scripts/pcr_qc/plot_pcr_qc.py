@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 PCR / Library-Prep Quality Control Figure
@@ -47,9 +46,9 @@ Version:  2.0.0
 # =============================================================================
 # 1. Standard Library Imports
 import argparse
-import sys
 from dataclasses import dataclass
 from pathlib import Path
+import sys
 
 # 2. Third-party Imports
 from loguru import logger
@@ -58,17 +57,17 @@ from loguru import logger
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
 
-from io_table import read_parquet  # noqa: E402
-from logging_setup import setup_logger  # noqa: E402
-from figures import (  # noqa: E402
-    apply_house_style,
-    grid_axes,
-    fit_panels,
-    save_dual,
+from figure_render.scatter import ScatterPanel, render_scatter_panel
+from figure_render.spikein import render_spikein_panel
+from figures import (
     PanelShape,
+    apply_house_style,
+    fit_panels,
+    grid_axes,
+    save_dual,
 )
-from figure_render.scatter import ScatterPanel, render_scatter_panel  # noqa: E402
-from figure_render.spikein import render_spikein_panel  # noqa: E402
+from io_table import read_parquet
+from logging_setup import setup_logger
 
 
 # =============================================================================
@@ -77,6 +76,7 @@ from figure_render.spikein import render_spikein_panel  # noqa: E402
 @dataclass(kw_only=True, frozen=True)
 class PlotPCRQCConfig:
     """Resolved parquet input / PDF output paths for the 2x2 PCR QC figure."""
+
     pbl_pbr: Path
     tech: Path
     bio: Path
@@ -172,11 +172,25 @@ def parse_args() -> argparse.Namespace:
     """Parse command-line arguments and return the populated namespace."""
     parser = argparse.ArgumentParser(description="Build the 2x2 PCR / library-prep QC figure")
     parser.add_argument("--pbl-pbr", type=Path, required=True, help="Panel (a): pbl_pbr.parquet")
-    parser.add_argument("--tech", type=Path, required=True, help="Panel (b): tech.parquet (merged technical replicate pair)")
-    parser.add_argument("--bio", type=Path, required=True, help="Panel (c): bio.parquet (merged biological replicate pair)")
-    parser.add_argument("--spikein", type=Path, required=True, help="Panel (d): spike_in_stats.parquet")
+    parser.add_argument(
+        "--tech",
+        type=Path,
+        required=True,
+        help="Panel (b): tech.parquet (merged technical replicate pair)",
+    )
+    parser.add_argument(
+        "--bio",
+        type=Path,
+        required=True,
+        help="Panel (c): bio.parquet (merged biological replicate pair)",
+    )
+    parser.add_argument(
+        "--spikein", type=Path, required=True, help="Panel (d): spike_in_stats.parquet"
+    )
     parser.add_argument("--output", type=Path, required=True, help="Output figure PDF")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging")
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging"
+    )
     return parser.parse_args()
 
 

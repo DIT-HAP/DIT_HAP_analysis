@@ -9,16 +9,17 @@
 #
 # Per dataset: position every in-gene insertion along its spliced CDS, then cut
 # each gene's DR profile — ordered by CDS coordinate, not by genome coordinate —
-# into pieces of constant mean with TGUH (tail-greedy unbalanced Haar). A boundary
-# is called wherever two neighbouring pieces differ by more than the merge
-# threshold
+# into pieces of constant mean with TGUH as published (Fryzlewicz, Ann. Statist.
+# 2018). A boundary is called wherever the scaled detail between two neighbouring
+# pieces exceeds
 #
-#     lambda = z * sigma_gene + sigma_add
+#     lambda = C * sqrt(2(1+delta) log T) * sigma_gene + sigma_add
 #
 # with sigma_gene the robust point-to-point noise of that gene's own profile.
-# Both z and sigma_add are config (config.domain_differences). The scan is
-# unbiased: it reads no domain annotation at all, and the hand-curated termini in
-# resources/curated/ only ever serve as an outside check on what it found.
+# C, delta and sigma_add are config (config.domain_differences); the tail-greedy
+# quota rho is the paper's 0.01. The scan is unbiased: it reads no domain
+# annotation at all, and the hand-curated termini in resources/curated/ only ever
+# serve as an outside check on what it found.
 #
 # This stage is a rewrite of the experiments in tmp/domain_scan/ — the README there
 # documents every measurement behind the parameter choice (why by-site, why
@@ -36,12 +37,15 @@
 #                                    domain_summary.tsv (one row per reported gene),
 #                                    _work/segments.parquet (index ranges)
 #   compute_domain_permutation_p  -> domain_permutation_p.tsv (OPTIONAL, see below)
-#   plot_domain_segments          -> domain_segments.pdf + .review.png (each panel
-#                                    titled with its gene, FYPOviability and gRNA DR)
+#   plot_domain_segments          -> domain_segments.pdf + .review.png and one
+#                                    domain_segments/<group>_<n>_genes.pdf per gene
+#                                    group (each panel titled with its gene,
+#                                    FYPOviability and gRNA DR, with AFdb
+#                                    PAE/TED/ECOD tracks above the profile)
 #
 # THE PERMUTATION RULE IS OFF BY DEFAULT. It is the stage's only expensive step
 # and its two p columns are reference numbers — the analysis is filtered by the
-# effect floor alone, so nothing downstream reads them and the figure never
+# merge threshold alone, so nothing downstream reads them and the figure never
 # depends on this rule. config.domain_differences.permutation_p.enabled decides
 # whether the rule is even defined, so with the default `false` a target naming
 # domain_permutation_p.tsv fails with MissingRuleException instead of quietly
@@ -70,7 +74,8 @@ _DOMAIN_WORK = f"{_DOMAIN}/_work"
 # same stage would not be a warning but a wrong result. Changing a key still
 # rebuilds everything downstream — Snakemake's default rerun-triggers include
 # `params`.
-_DOMAIN_Z = _DOMAIN_CFG.get("z", 1.5)
+_DOMAIN_PAPER_C = _DOMAIN_CFG.get("paper_c", 1.0)
+_DOMAIN_DELTA = _DOMAIN_CFG.get("delta", 0.01)
 _DOMAIN_SIGMA_ADD = _DOMAIN_CFG.get("sigma_add", 0.1)
 _DOMAIN_MIN_SEG = _DOMAIN_CFG.get("min_seg", 1)
 _DOMAIN_BY_SITE = _DOMAIN_CFG.get("by_site", True)
@@ -86,6 +91,14 @@ _DOMAIN_SITE_FLAG = "--by-site" if _DOMAIN_BY_SITE else "--no-by-site"
 # The hand annotation, and the protein lengths that turn "the last 20 residues"
 # into a residue interval.
 _DOMAIN_HAND_XLSX = "resources/curated/non_esential_domain_candidates.xlsx"
+# AFdb PAE/TED/ECOD segments, copied by hand from
+# AFdb_based_domain_extraction/pombe_unified_domain_segments_pae_ted_ecod.tsv
+# (the repo's tracked copy of results/11_segments.tsv; 2026-11-23,
+# sha256 2a490ad5…a9b6); the gallery draws them above each DR panel.
+_DOMAIN_AFDB_SEGMENTS = (
+    "resources/external/afdb_domains/2026-11-23/"
+    "pombe_unified_domain_segments_pae_ted_ecod.tsv"
+)
 _DOMAIN_PEPTIDE_STATS = (
     f"resources/external/pombase/{DATASETS['reference']['pombase_version']}"
     f"/Protein_features/peptide_stats.tsv"
@@ -167,7 +180,8 @@ rule compute_domain_segments:
         ranges=f"{_DOMAIN_WORK}/segments.parquet",
     params:
         min_seg=_DOMAIN_MIN_SEG,
-        z=_DOMAIN_Z,
+        paper_c=_DOMAIN_PAPER_C,
+        delta=_DOMAIN_DELTA,
         sigma_add=_DOMAIN_SIGMA_ADD,
         site_flag=_DOMAIN_SITE_FLAG,
     log:
@@ -184,7 +198,8 @@ rule compute_domain_segments:
             --peptide-stats {input.peptide_stats} \
             --annotation {input.annotation} \
             --min-seg {params.min_seg} \
-            --z {params.z} \
+            --paper-c {params.paper_c} \
+            --delta {params.delta} \
             --sigma-add {params.sigma_add} \
             {params.site_flag} \
             --output-segments {output.segments} \
@@ -224,9 +239,9 @@ if _DOMAIN_PERMUTATION_ON:
             """
 
 
-# Depends on the three tables and the raw insertions, never on the permutation
-# table: the p's are a separate artifact by design, so the figure stays buildable
-# with the optional rule switched off.
+# Depends on the three tables, the raw insertions and the upstream AFdb domain
+# copy, never on the permutation table: the p's are a separate artifact by
+# design, so the figure stays buildable with the optional rule switched off.
 rule plot_domain_segments:
     input:
         segments=f"{_DOMAIN}/domain_segments.tsv",
@@ -237,9 +252,14 @@ rule plot_domain_segments:
         # gRNA_DR — _ANNOT_REF is read from 1c_annotate.smk, which the Snakefile
         # includes ahead of this file
         annotation=_ANNOT_REF,
+        # upstream AFdb domain calls, drawn as three tracks above each panel
+        afdb_segments=_DOMAIN_AFDB_SEGMENTS,
     output:
         pdf=f"{_DOMAIN}/domain_segments.pdf",
         review=f"{_DOMAIN}/domain_segments.review.png",
+        # one PDF per gene group, named with the group's gene count — the count
+        # is data, so the list is declared as a directory rather than by name
+        group_pdfs=directory(f"{_DOMAIN}/domain_segments"),
     log:
         "logs/4a_domain_differences/plot_segments_{dataset}.log",
     conda:
@@ -254,5 +274,6 @@ rule plot_domain_segments:
             --hand-regions {input.hand_regions} \
             --insertions {input.insertions} \
             --annotation {input.annotation} \
+            --afdb-segments {input.afdb_segments} \
             --output {output.pdf} &> {log}
         """

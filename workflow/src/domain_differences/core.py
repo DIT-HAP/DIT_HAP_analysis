@@ -41,7 +41,8 @@ Version:  1.0.0
 # 1. Standard Library Imports
 from pathlib import Path
 
-# 2. Data Processing Imports
+# 2. Third-party Imports
+from loguru import logger
 import numpy as np
 import pandas as pd
 
@@ -63,8 +64,18 @@ IN_GENE_Q = 'Type == "Coding gene" and Distance_to_stop_codon > 4'
 # Release columns the stage carries through the pipeline. ``Coordinate`` is the
 # insertion site key (one site = one TTAA, reported once per direction).
 INSERTION_COLUMNS = [
-    "Systematic ID", "name", "gene_DR", "Chr", "Coordinate", "Strand",
-    "Insertion_direction", "Residue_affected", "Residue_frame", "frac", "DR", "DL",
+    "Systematic ID",
+    "name",
+    "gene_DR",
+    "Chr",
+    "Coordinate",
+    "Strand",
+    "Insertion_direction",
+    "Residue_affected",
+    "Residue_frame",
+    "frac",
+    "DR",
+    "DL",
 ]
 
 # The three sheets of the hand spreadsheet, in the order the plot groups them.
@@ -77,6 +88,11 @@ XLSX_SHEETS = [
 # Terminus groups in gallery order (C first, then N, then both, then unannotated).
 TERM_ORDER = ("C", "N", "N+C")
 UNANNOTATED = "unannotated"
+
+# The upstream AFdb domain table (a copy under resources/external). One row per
+# interval: a multi-interval domain is exploded and ``segment_part`` numbers the
+# parts, so the parts of one domain are disjoint and must be drawn separately.
+DOMAIN_COLUMNS = ["source", "segment_id", "segment_part", "start", "end", "segment_class"]
 
 # Two spreadsheet rows need repairing before the gene-name lookup:
 #   "nes2" is not a PomBase gene name anywhere — it is nse2 with the letters
@@ -103,7 +119,10 @@ def read_insertions(fitting_results: Path, annotations: Path, gene_level: Path) 
     # reindex() and the join below both require a unique key; a duplicated
     # Coordinate/Strand/Target would silently fan out into a cross product.
     if not fitting.index.is_unique:
-        raise ValueError(f"insertion fitting_results has {int(fitting.index.duplicated().sum())} duplicate index rows")
+        raise ValueError(
+            f"insertion fitting_results has "
+            f"{int(fitting.index.duplicated().sum())} duplicate index rows"
+        )
 
     ann = pd.read_csv(annotations, sep="\t", index_col=[0, 1, 2, 3])
     ann = (
@@ -120,7 +139,9 @@ def read_insertions(fitting_results: Path, annotations: Path, gene_level: Path) 
     # stop codon; a zero-length span (both distances 0) stays NaN rather than
     # dividing by zero. Kept alongside Residue_affected because it is the column
     # the prototype's tables were built on.
-    in_gene["frac"] = (in_gene["Distance_to_start_codon"] / span.where(span != 0)).clip(lower=0, upper=1)
+    in_gene["frac"] = (in_gene["Distance_to_start_codon"] / span.where(span != 0)).clip(
+        lower=0, upper=1
+    )
 
     genes = read_gene_table(gene_level)
     out = in_gene.reset_index()
@@ -141,9 +162,11 @@ def read_gene_table(gene_level: Path) -> pd.DataFrame:
     applied silently.
     """
     g = read_gene_level(gene_level)
-    table = (g.assign(name=g["Name"].fillna(g["Systematic ID"]))
-             .set_index("Systematic ID")[["name", "DR"]]
-             .rename(columns={"DR": "gene_DR"}))
+    table = (
+        g.assign(name=g["Name"].fillna(g["Systematic ID"]))
+        .set_index("Systematic ID")[["name", "DR"]]
+        .rename(columns={"DR": "gene_DR"})
+    )
     return table[~table.index.duplicated(keep="last")]
 
 
@@ -151,7 +174,9 @@ def read_protein_lengths(peptide_stats: Path) -> dict[str, int]:
     """{Systematic ID: protein length in residues} from PomBase's peptide_stats.tsv."""
     p = pd.read_csv(peptide_stats, sep="\t")
     return {
-        sid: int(n) for sid, n in zip(p["Systematic_ID"], p["Residues"]) if pd.notna(n)
+        sid: int(n)
+        for sid, n in zip(p["Systematic_ID"], p["Residues"], strict=False)
+        if pd.notna(n)
     }
 
 
@@ -169,6 +194,44 @@ def read_gene_context(annotation: Path) -> tuple[dict[str, str], dict[str, float
         {sid: str(v) for sid, v in reference["FYPOviability"].items()},
         {sid: float(v) for sid, v in reference["gRNA_DR"].dropna().items()},
     )
+
+
+def read_afdb_domains(path: Path, protein_lengths: dict[str, int]) -> dict[str, pd.DataFrame]:
+    """{Systematic ID: its PAE/TED/ECOD intervals}, validated against the local protein lengths.
+
+    The upstream table positions every segment on the protein sequence, and the
+    gallery draws it on the same axis as the DIT insertions — so a gene whose
+    upstream ``protein_length`` disagrees with PomBase's would put every bar at
+    the wrong residue. That mismatch is fatal. A gene the upstream table does not
+    cover is not: the gallery paints those tracks ``n/a``.
+    """
+    table = pd.read_csv(path, sep="\t")
+    missing = {*DOMAIN_COLUMNS, "systematic_id", "protein_length"} - set(table.columns)
+    if missing:
+        raise ValueError(f"{path.name} is missing columns: {sorted(missing)}")
+
+    table = table[table["systematic_id"].isin(protein_lengths)].copy()
+    drift = table.loc[table["protein_length"].ne(table["systematic_id"].map(protein_lengths))]
+    if not drift.empty:
+        pairs = sorted(
+            {
+                (sid, int(upstream), int(protein_lengths[sid]))
+                for sid, upstream in zip(
+                    drift["systematic_id"], drift["protein_length"], strict=True
+                )
+            }
+        )
+        raise ValueError(
+            f"{len(pairs)} genes disagree with PomBase protein length "
+            f"(systematic_id, upstream, PomBase): {pairs[:5]}"
+        )
+
+    uncovered = sorted(set(protein_lengths) - set(table["systematic_id"]))
+    if uncovered:
+        logger.warning(f"{len(uncovered)} genes have no upstream domain rows: {uncovered[:10]}")
+
+    view = table.rename(columns={"systematic_id": "sid"})[["sid", *DOMAIN_COLUMNS]]
+    return {sid: frame.reset_index(drop=True) for sid, frame in view.groupby("sid", sort=False)}
 
 
 def collapse_sites(insertions: pd.DataFrame) -> pd.DataFrame:
@@ -240,11 +303,15 @@ def segment_counts(frame: pd.DataFrame, segments: list[tuple[int, int]]) -> list
     runs = np.ones(len(coord), dtype=bool)
     if len(coord) > 1:
         runs[1:] = coord[1:] != coord[:-1]
-    per_row_insertions = frame["n_insertions"].to_numpy() if "n_insertions" in frame.columns else None
+    per_row_insertions = (
+        frame["n_insertions"].to_numpy() if "n_insertions" in frame.columns else None
+    )
     counts = []
     for lo, hi in segments:
         n_sites = int(runs[lo:hi].sum())
-        n_insertions = int(per_row_insertions[lo:hi].sum()) if per_row_insertions is not None else hi - lo
+        n_insertions = (
+            int(per_row_insertions[lo:hi].sum()) if per_row_insertions is not None else hi - lo
+        )
         counts.append((n_insertions, n_sites))
     return counts
 
@@ -258,9 +325,7 @@ def gene_name_to_sid(gene_level: Path) -> dict[str, str]:
     return {str(n).lower(): s for s, n in genes["name"].items()}
 
 
-def read_hand_regions(
-    xlsx: Path, peptide_stats: Path, name_to_sid: dict[str, str]
-) -> pd.DataFrame:
+def read_hand_regions(xlsx: Path, peptide_stats: Path, name_to_sid: dict[str, str]) -> pd.DataFrame:
     """The hand annotation as explicit per-gene residue intervals.
 
     A row of the spreadsheet says "the last X residues of this protein are not
@@ -290,17 +355,25 @@ def read_hand_regions(
             bp_check = ""
             if pd.notna(c_res) and pd.notna(length) and pd.notna(dist_stop):
                 implied = (length - int(c_res) + 1) * 3
-                bp_check = ("ok" if abs(implied - dist_stop) <= 3
-                            else f"off({implied:g} vs {dist_stop:g})")
-            rows.append({
-                "Gene": gene, "sid": sid, "term": term, "protein_len": length,
-                "regions": "|".join(f"{a}-{b}" for a, b in regions),
-                "n_regions": len(regions),
-                "affected_N": n_res, "affected_C": c_res,
-                "dist_start_bp": r.get("Distance to start codon (bp)"),
-                "dist_stop_bp": dist_stop, "comment": comment,
-                "bp_check": bp_check,
-            })
+                bp_check = (
+                    "ok" if abs(implied - dist_stop) <= 3 else f"off({implied:g} vs {dist_stop:g})"
+                )
+            rows.append(
+                {
+                    "Gene": gene,
+                    "sid": sid,
+                    "term": term,
+                    "protein_len": length,
+                    "regions": "|".join(f"{a}-{b}" for a, b in regions),
+                    "n_regions": len(regions),
+                    "affected_N": n_res,
+                    "affected_C": c_res,
+                    "dist_start_bp": r.get("Distance to start codon (bp)"),
+                    "dist_stop_bp": dist_stop,
+                    "comment": comment,
+                    "bp_check": bp_check,
+                }
+            )
     return pd.DataFrame(rows)
 
 
@@ -312,7 +385,7 @@ def hand_terms(hand: pd.DataFrame) -> dict[str, str]:
     would keep the last.
     """
     usable = hand[hand["sid"].notna() & hand["n_regions"].gt(0)]
-    return dict(zip(usable["sid"], usable["term"]))
+    return dict(zip(usable["sid"], usable["term"], strict=False))
 
 
 def hand_region_map(hand: pd.DataFrame) -> dict[str, list[tuple[int, int]]]:
