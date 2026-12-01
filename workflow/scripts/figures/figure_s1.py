@@ -35,9 +35,9 @@ The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
 content-sized canvas and the assembly mounts it 40 pt in from the A4 page's
 top-left corner, leaving the rest of the page blank. Within the content, A-C fill
-the first row, D the second (all genes), E-F the third (the DIT-HAP versus
-Traditional Tn-Seq comparison), and G sits directly below F so those two
-libraries can be compared up-down.
+the first row; D-F the second (all genes, then the DIT-HAP and Traditional Tn-Seq
+essentiality splits), and G sits directly below F so those two libraries can be
+compared up-down.
 Each panel's box is its axes size plus the y-axis and title decoration
 multipanel measures at render time, so a longer ylabel pushes its own panel
 right instead of overlapping the previous one, and the titled count panels
@@ -394,11 +394,10 @@ def draw_figure(
 ) -> cns.multipanel:
     """Draw the three replicate panels, the count panels in their rows, and every letter.
 
-    Row 1 is the all-gene histogram; the essentiality comparison (E-F) shares
-    the row after it, with G stacked under F. Returns the multipanel itself, not just its
-    figure: cnsplots keeps the measured-layout draw callback as a weak
-    reference, so the caller must hold the object until the file is written or
-    the panels stay unmeasured.
+    Count panels D-F flow along the second row, with G stacked under F. Returns
+    the multipanel itself, not just its figure: cnsplots keeps the
+    measured-layout draw callback as a weak reference, so the caller must hold
+    the object until the file is written or the panels stay unmeasured.
     """
     mp = cns.multipanel(max_width=CANVAS_WIDTH_PT, unit="pt")
 
@@ -409,10 +408,8 @@ def draw_figure(
         )
         render_replicate_panel(ax, frame, spec)
 
-    mp.newline()  # starts the all-gene row at the page's left edge, under A
-    draw_count_panel(mp, count_panels[0])
-    mp.newline()  # starts the three-library comparison row
-    for panel in count_panels[1:]:
+    mp.newline()  # starts the count-panel row at the page's left edge, under A
+    for panel in count_panels:  # D-F flow left to right; G hangs below F on its own
         draw_count_panel(mp, panel)
     return mp
 
@@ -551,6 +548,8 @@ def add_density_colorbar(ax: Axes, mappable: PathCollection) -> None:
     """Inset a thin vertical colorbar labelled low/high inside the panel's bottom-right corner."""
     cax = ax.inset_axes(DENSITY_CBAR_BOUNDS)
     colorbar = ax.figure.colorbar(mappable, cax=cax, ticks=[0, 1])
+    # Keep the low/high labels but drop the tick marks beside them.
+    colorbar.ax.tick_params(length=0)
 
     labels = colorbar.ax.set_yticklabels(["low", "high"])
     # End ticks anchor their label on the tick centre, pushing half the text
