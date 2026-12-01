@@ -55,6 +55,7 @@ from loguru import logger
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import seaborn as sns
 
 # 4. Local Imports
 SCRIPT_DIR = Path(__file__).parent.resolve()
@@ -84,8 +85,7 @@ X_TICK_POSITIONS = [-0.5, 1.5, 3.5, 5.5, 7.5]
 X_TICK_LABELS = ["-100", "-50", "0", "50", "100"]
 PANEL_W = 150
 PANEL_H = 150
-STRIP_COLOR = "#222222"
-STRIP_JITTER = 0.25
+POINT_COLOR = "#222222"
 
 
 # =============================================================================
@@ -190,18 +190,16 @@ def add_count_labels(axis: plt.Axes, counts: pd.Series) -> None:
 
 
 def draw_point_layer(axis: plt.Axes, frame: pd.DataFrame) -> None:
-    """Draw every box point as a black stripplot over the box."""
-    cns.stripplot(
+    """Draw every box point as a black swarm plot over the box."""
+    sns.swarmplot(
         data=frame,
         x="bin",
         y="ratio",
         ax=axis,
         order=BIN_LABELS,
         size=1.0,
-        showmedian=False,
-        color=STRIP_COLOR,
+        color=POINT_COLOR,
         alpha=0.45,
-        jitter=STRIP_JITTER,
         linewidth=0,
         zorder=3,
     )
