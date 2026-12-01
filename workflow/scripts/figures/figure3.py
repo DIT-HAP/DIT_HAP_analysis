@@ -179,21 +179,24 @@ CANVAS_WIDTH_PT = A4_WIDTH_PT - 2 * PAGE_MARGIN_PT  # 515.28
 # one multipanel row: D is a root with E as its `below=` child, so the row's
 # height is 2 x (7.2 letter + 135) and F's 7.2 + 277.2 matches it exactly.
 PANEL_A_SIZE_PT = 135.0
+# B = 28 left decoration + 102 plot + 16 right histogram + 4 right margin.
 PANEL_B_WIDTH_PT = 150.0
 PANEL_B_HEIGHT_PT = 135.0
 PANEL_B_LEFT_DECORATION_PT = 28.0  # y tick labels + y label
 PANEL_B_BOTTOM_DECORATION_PT = 22.0  # x tick labels + x label
 PANEL_B_TOP_HISTOGRAM_HEIGHT_PT = 15.0
 PANEL_B_RIGHT_HISTOGRAM_WIDTH_PT = 16.0
-PANEL_B_HISTOGRAM_GAP_PT = 3.0
 PANEL_B_RIGHT_MARGIN_PT = 4.0
+# The legend block hangs from the histogram's top edge with its left edge at
+# this z, where the top histogram's bars stay below the two text lines.
+PANEL_B_LEGEND_Z = 1.0
+# The marginals sit flush on the plot's top/right spines, which are drawn.
 PANEL_B_PLOT_WIDTH_PT = (
     PANEL_B_WIDTH_PT
     - PANEL_B_LEFT_DECORATION_PT
     - PANEL_B_RIGHT_HISTOGRAM_WIDTH_PT
-    - PANEL_B_HISTOGRAM_GAP_PT
     - PANEL_B_RIGHT_MARGIN_PT
-)  # 99
+)  # 102
 
 # Panel C is 150 x 135 pt: the plot plus a narrow size-legend band on its right.
 PANEL_C_WIDTH_PT = 150.0
@@ -339,6 +342,7 @@ PANEL_B_POINT_ALPHA = 0.50
 PANEL_B_COHERENT_ALPHA = 0.80
 CUTOFF_LINE_WIDTH_PT = 0.5
 CUTOFF_LABEL_FONT_PT = 4.5
+CUTOFF_LABEL_PAD_PT = 1.5  # gap from the z cut line on its left and the top spine above
 X_PADDING = 0.03
 FDR_HEADROOM = 1.03
 COHERENCE_TICK_STEP = 2.0
@@ -914,12 +918,7 @@ def render_panel_b(container: Axes, cloud: TermCloud, height_pt: float) -> None:
     """Draw the z-vs-FDR cloud and its two marginal histograms."""
     container.set_xlim(0, PANEL_B_WIDTH_PT)
     container.set_ylim(0, height_pt)
-    plot_height_pt = (
-        height_pt
-        - PANEL_B_BOTTOM_DECORATION_PT
-        - PANEL_B_TOP_HISTOGRAM_HEIGHT_PT
-        - PANEL_B_HISTOGRAM_GAP_PT
-    )
+    plot_height_pt = height_pt - PANEL_B_BOTTOM_DECORATION_PT - PANEL_B_TOP_HISTOGRAM_HEIGHT_PT
     x_limits = padded_limits(float(cloud.z.min()), float(cloud.z.max()), X_PADDING)
     y_limits = (0.0, float(cloud.fdr.max()) * FDR_HEADROOM)
 
@@ -934,15 +933,14 @@ def render_panel_b(container: Axes, cloud: TermCloud, height_pt: float) -> None:
     top_ax = container.inset_axes(
         (
             PANEL_B_LEFT_DECORATION_PT / PANEL_B_WIDTH_PT,
-            (PANEL_B_BOTTOM_DECORATION_PT + plot_height_pt + PANEL_B_HISTOGRAM_GAP_PT) / height_pt,
+            (PANEL_B_BOTTOM_DECORATION_PT + plot_height_pt) / height_pt,
             PANEL_B_PLOT_WIDTH_PT / PANEL_B_WIDTH_PT,
             PANEL_B_TOP_HISTOGRAM_HEIGHT_PT / height_pt,
         )
     )
     right_ax = container.inset_axes(
         (
-            (PANEL_B_LEFT_DECORATION_PT + PANEL_B_PLOT_WIDTH_PT + PANEL_B_HISTOGRAM_GAP_PT)
-            / PANEL_B_WIDTH_PT,
+            (PANEL_B_LEFT_DECORATION_PT + PANEL_B_PLOT_WIDTH_PT) / PANEL_B_WIDTH_PT,
             PANEL_B_BOTTOM_DECORATION_PT / height_pt,
             PANEL_B_RIGHT_HISTOGRAM_WIDTH_PT / PANEL_B_WIDTH_PT,
             plot_height_pt / height_pt,
@@ -950,6 +948,7 @@ def render_panel_b(container: Axes, cloud: TermCloud, height_pt: float) -> None:
     )
     render_panel_b_plot(plot_ax, cloud, x_limits, y_limits)
     render_panel_b_marginals(top_ax, right_ax, plot_ax, cloud, x_limits, y_limits)
+    add_panel_b_legend(container, cloud, x_limits)
 
 
 def render_panel_b_plot(
@@ -990,22 +989,23 @@ def render_panel_b_plot(
         linewidth=CUTOFF_LINE_WIDTH_PT,
         zorder=0,
     )
-    ax.text(
-        x_limits[1],
-        COHERENT_Q_MAX,
+    ax.annotate(
         f"FDR = {COHERENT_Q_MAX:g}",
+        xy=(x_limits[1], COHERENT_Q_MAX),
+        xytext=(-CUTOFF_LABEL_PAD_PT, CUTOFF_LABEL_PAD_PT),
+        textcoords="offset points",
         ha="right",
         va="bottom",
         fontsize=CUTOFF_LABEL_FONT_PT,
         color=FURNITURE_COLOR,
     )
-    ax.text(
-        COHERENT_Z_CUT,
-        y_limits[1],
+    ax.annotate(
         f"$z = {COHERENT_Z_CUT:g}$",
-        ha="left",
+        xy=(COHERENT_Z_CUT, y_limits[1]),
+        xytext=(-CUTOFF_LABEL_PAD_PT, -CUTOFF_LABEL_PAD_PT),
+        textcoords="offset points",
+        ha="right",
         va="top",
-        rotation=90,
         fontsize=CUTOFF_LABEL_FONT_PT,
         color=FURNITURE_COLOR,
     )
@@ -1016,13 +1016,16 @@ def render_panel_b_plot(
     ax.set_xlabel(PANEL_B_X_LABEL, fontsize=PLOT_LABEL_FONT_PT)
     ax.set_ylabel(PANEL_B_Y_LABEL, fontsize=PLOT_LABEL_FONT_PT)
     ax.tick_params(axis="both", labelsize=PLOT_TICK_FONT_PT)
-    ax.spines["top"].set_visible(False)
-    ax.spines["right"].set_visible(False)
-    add_panel_b_legend(ax, cloud)
+    ax.spines["top"].set_visible(True)
+    ax.spines["right"].set_visible(True)
 
 
-def add_panel_b_legend(ax: Axes, cloud: TermCloud) -> None:
-    """Name the two point styles in the empty upper-left corner."""
+def add_panel_b_legend(
+    container: Axes,
+    cloud: TermCloud,
+    x_limits: tuple[float, float],
+) -> None:
+    """Name the two point styles above the top histogram, starting at z = 1."""
     handles = [
         Line2D([], [], marker="o", linestyle="", markersize=3.0, color=BACKGROUND_COLOR),
         Line2D([], [], marker="o", linestyle="", markersize=3.5, color=COHERENT_COLOR),
@@ -1031,16 +1034,25 @@ def add_panel_b_legend(ax: Axes, cloud: TermCloud) -> None:
         f"All terms (n = {len(cloud.z):,})",
         f"Coherent (n = {int(cloud.coherent.sum()):,})",
     ]
-    ax.legend(
+    # The legend block's top sits on the histogram's top edge and its left edge
+    # on the z = PANEL_B_LEGEND_Z grid line.
+    z_fraction = (PANEL_B_LEGEND_Z - x_limits[0]) / (x_limits[1] - x_limits[0])
+    anchor = (
+        (PANEL_B_LEFT_DECORATION_PT + z_fraction * PANEL_B_PLOT_WIDTH_PT) / PANEL_B_WIDTH_PT,
+        1.0,
+    )
+    container.legend(
         handles,
         labels,
         loc="upper left",
+        bbox_to_anchor=anchor,
         frameon=False,
         fontsize=LEGEND_FONT_PT,
         handlelength=0.8,
         handletextpad=0.4,
         labelspacing=0.3,
-        borderaxespad=0.2,
+        borderaxespad=0.0,
+        borderpad=0.0,
     )
 
 

@@ -447,7 +447,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ### Panel B — coherence z 与 BH-adjusted p 的联合分布（上方 + 右方边缘直方图）
 
-**版式**：一个 `150 × 135` pt 的容器，内部三块：主散点 `99 × 95` pt；上方直方图 `99 × 15` pt；右方直方图 `16 × 95` pt。左装饰 28 pt（y 刻度 + 旋转 ylabel）、下装饰 22 pt（x 刻度 + xlabel）、上/右直方图与主图间距各 3 pt、右侧留 4 pt。
+**版式**：一个 `150 × 135` pt 的容器，内部三块：主散点 `102 × 98` pt；上方直方图 `102 × 15` pt；右方直方图 `16 × 98` pt。左装饰 28 pt（y 刻度 + 旋转 ylabel）、下装饰 22 pt（x 刻度 + xlabel）、上/右直方图紧贴主图的 spine（无间距）、右侧留 4 pt。
 
 | 要素 | 内容 |
 |---|---|
@@ -455,9 +455,9 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 必需列 | `source`、`group_id`、`group_name`、`n_scored_members`、`scored_member_names`、`median_pairwise_distance_z`、`q_value_coherent`（缺列在 I/O 边界直接报错） |
 | 筛选 | 全部 1,183 个去冗余代表 term；其中 coherent = `q_value_coherent <= 0.05` 且 `median_pairwise_distance_z < −2`，共 143 个（go_bp 49 / go_cc 38 / kegg_brite 30 / go_macrocomplex 14 / kegg_pathway 12） |
 | 坐标 | x = `median_pairwise_distance_z`（−7.54…5.71，两侧各 3% 留白）；y = `q_value_coherent`（FDR，0…0.99999，上限 ×1.03 留白） |
-| 画法 | 先画非 coherent（house 灰 `#A3A3A3`、`s=4`、alpha 0.50），再画 coherent（Cell 槽 3 蓝灰 `#4e5a8a`、`s=6`、alpha 0.80），两点列都不描边；y 轴 `FDR = 0.05` 与 x 轴 `z = −2` 画灰色虚线，线旁 4.5 pt 标注 `FDR = 0.05` / `z = −2`；主图隐藏上、右 spine |
-| 边缘直方图 | 与主图共享 x（上）/ y（右），40 个等宽 bin；每个 bin 先画非 coherent 的灰色柱、再叠 coherent 的蓝灰柱（堆叠）；计数轴各自独立、不显示刻度与框线；空 bin 跳过（零高柱会留下基线假线）；两条直方图也分别画出 `z = −2` / `FDR = 0.05` 的虚线延长 |
-| 图例 | 主图左上角（该处 z < −2 且 FDR > 0.3 的点为空）：灰点 `All terms (n = 1,183)`、蓝点 `Coherent (n = 143)`；无边框、5 pt |
+| 画法 | 先画非 coherent（house 灰 `#A3A3A3`、`s=4`、alpha 0.50），再画 coherent（Cell 槽 3 蓝灰 `#4e5a8a`、`s=6`、alpha 0.80），两点列都不描边；y 轴 `FDR = 0.05` 与 x 轴 `z = −2` 画灰色虚线；两个 4.5 pt 灰字标注都用点的偏移量摆放：`FDR = 0.05` 右缘对齐右 spine 内侧 1.5 pt、底边在水平虚线上方 1.5 pt，`z = −2` 右缘对齐竖线左侧 1.5 pt、顶边在 top spine 下方 1.5 pt；上、右 spine 与左、下一样显示 |
+| 边缘直方图 | 与主图共享 x（上）/ y（右），40 个等宽 bin；每个 bin 先画非 coherent 的灰色柱、再叠 coherent 的蓝灰柱（堆叠）；计数轴各自独立、不显示刻度与框线；空 bin 跳过（零高柱会留下基线假线）；两条直方图也分别画出 `z = −2` / `FDR = 0.05` 的虚线延长；基线紧贴主图的上/右 spine |
+| 图例 | 主图上方、上直方图顶上方的角部：图例块顶缘对齐上直方图顶边（= 容器顶边）、左缘对齐 `z = 1`（该处起柱高都在图例两行文字下方）；灰点 `All terms (n = 1,183)`、蓝点 `Coherent (n = 143)` 各占一行；无边框、无内边距、5 pt |
 | 轴 | x `Coherence z-score`（6.5 pt），刻度间隔 2（−8…6）；y `FDR (BH-adjusted p)`（6.5 pt），刻度间隔 0.2（0…1） |
 | 产物 | 并入 `figure3.pdf` |
 
@@ -557,10 +557,11 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `PAGE_MARGIN_PT` | 40 | 内容页距 A4 页左、上、右的留白 |
 | `CANVAS_WIDTH_PT` | 515.28 | 内容画布宽（= A4 宽 − 2 × 页边距），即 `multipanel(max_width=...)` |
 | `PANEL_A_SIZE_PT` | 135 | A 的方形面板边长（示意图按比例缩进这个框） |
-| `PANEL_B_WIDTH_PT` / `PANEL_B_HEIGHT_PT` | 150 / 135 | B 容器宽、高 |
+| `PANEL_B_WIDTH_PT` / `PANEL_B_HEIGHT_PT` | 150 / 135 | B 容器宽、高（宽 = 左装饰 28 + 绘图 102 + 右直方图 16 + 右侧留白 4） |
 | `PANEL_B_LEFT_DECORATION_PT` / `PANEL_B_BOTTOM_DECORATION_PT` | 28 / 22 | B 主图左、下装饰 |
-| `PANEL_B_TOP_HISTOGRAM_HEIGHT_PT` / `PANEL_B_RIGHT_HISTOGRAM_WIDTH_PT` | 15 / 16 | 上、右边缘直方图的厚度 |
-| `PANEL_B_HISTOGRAM_GAP_PT` / `PANEL_B_RIGHT_MARGIN_PT` | 3 / 4 | 直方图与主图间距、右侧留白 |
+| `PANEL_B_TOP_HISTOGRAM_HEIGHT_PT` / `PANEL_B_RIGHT_HISTOGRAM_WIDTH_PT` | 15 / 16 | 上、右边缘直方图的厚度（紧贴主图 spine，无间距） |
+| `PANEL_B_RIGHT_MARGIN_PT` | 4 | 右侧留白 |
+| `PANEL_B_LEGEND_Z` | 1 | 图例块左缘对齐的 z 值（图例顶缘始终对齐上直方图顶边） |
 | `PANEL_B_BINS` | 40 | 两条边缘直方图的 bin 数（与主图同域） |
 | `PANEL_C_WIDTH_PT` / `PANEL_C_HEIGHT_PT` | 150 / 135 | C 容器宽、高（宽 = 绘图区 92 + 图例带 26） |
 | `PANEL_C_PLOT_WIDTH_PT` / `PANEL_C_LEFT_DECORATION_PT` / `PANEL_C_BOTTOM_DECORATION_PT` / `PANEL_C_TOP_MARGIN_PT` | 92 / 28 / 22 / 4 | C 的 inset 几何 |
