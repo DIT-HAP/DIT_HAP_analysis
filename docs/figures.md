@@ -206,7 +206,7 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 
 ## Figure 2 — 耗竭动力学：一条拟合曲线如何定义 A、DR、DL
 
-**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由三行面板推出（实测 446.8 pt = A/C 行 7.2 + 100 + B/D 行（行距 10 + 7.2 + 258）+ F 行（行距 10 + 7.2 + 47.2））；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），页面其余部分留白。
+**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由各面板行推出（当前实测 544.0 pt = A/C 行 7.2 + 100 + B/D 行（行距 10 + 7.2 + 258）+ F 行（行距 10 + 7.2 + 47.2）+ G 行（行距 10 + 7.2 + 80））；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），页面其余部分留白。
 
 **当前是 A、B、C、D、E、F、G 七个面板**（2026-11-13 起逐步搭建，G 于 2026-11-30 加入）。第一行左侧 A 是"模型定义"面板：数据 → 公式 → 参数的分析流程，右侧用 mtf1 的真实拟合把三个参数画成几何元素；A 右侧的 C 是 DR 与 DL 的分布（全体基因），每个直方图的空白角里嵌一组 viable / inviable 小图；第二行 B 在 A 正下方、等宽，用 2×2 的四个基因展示同一模型在真实数据上的拟合；D 在 B 右侧、C 正下方，是外部绘制的生长表型分类示意图，取 C 的列宽等比缩放后矢量叠加；E 挂在 D 下方、同一列，是五类生长表型的 DR 小提琴图；第三行 F 是横贯整行宽度的五个基因的菌落平板图（外部绘制的 PDF，与 D 同一套叠加机制）；最后一行 G 是 WT2nonWT 与 E2V 两个临界组并排的验证结果 donut，共用一个图例。
 
@@ -216,7 +216,7 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 |---|---|
 | `results/7a_figures/figure2.pdf` | 最终矢量图：单页 A4，内容距左、上、右各 40 pt |
 | `results/7a_figures/figure2.review.png` | 360 dpi 评审位图，由最终 PDF 栅格化 |
-| `results/7a_figures/_work/figure2_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（515.28 × 623.2 pt，D、F 区空白）；排查版式时看这个 |
+| `results/7a_figures/_work/figure2_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（515.28 × 544.0 pt，D、F 区空白）；排查版式时看这个 |
 
 ---
 
@@ -343,10 +343,10 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 |---|---|
 | 输入 | `results/2b_verification/HD_DIT_HAP/critical_genes/` 下的两张每基因 review 表：`critical_genes_WT2nonWT.tsv` 与 `critical_genes_E2V.tsv`；各只读 `Verification result bucket` 一列 |
 | 口径 | 两组由 2b 定义：WT2nonWT = `Category == 'WT-like' and DR < -0.35`（表型记为 WT-like 但确有耗竭），当前 234 个；E2V = `Category in ['spores', 'germinated', 'microcolonies'] and DR > -0.35`（表型记为 essential 类但未耗竭），当前 34 个 |
-| 画法 | 两个 150 pt 方形 donut 并排（间距 10 pt，容器 310 pt），各自 `cns.donutplot(..., legend="right")`；按 `BUCKET_COLORS` 重涂扇区，洞内文字改为 `{总数} genes`，标题 `{组名} verification results`；只保留右侧 donut 的图例并去掉标题，两图共用一个图例。两张表取桶的并集作为 `order`，缺桶的一方画零夹角扇区，保证图例完整 |
+| 画法 | 两个 80 pt 方形 donut 并排（间距 10 pt，容器 170 pt），各自 `cns.donutplot(..., legend="right")`；按 `BUCKET_COLORS` 重涂扇区，洞内文字改为 `{总数} genes`，标题只写组名；只保留右侧 donut 的图例，图例标题写 `Verification results`，两图共用一个图例。两张表取桶的并集作为 `order`，缺桶的一方画零夹角扇区，保证图例完整 |
 | 桶顺序 | `E → very small colonies → small colonies → WT → Not verified`（沿用 2b 的严重度顺序） |
 | 配色 | `E` 玫瑰 `#b85f7a`（Cell 槽 8）、`very small colonies` 紫 `#8b6fa8`（槽 6）、`small colonies` 青（槽 1）、`WT` 绿（槽 4）、`Not verified` 家具灰 |
-| 版式 | 在 F 之后 `mp.newline()` 起新行，`310 × 150` pt 容器（字母 G 在左侧），`margin_top=10`；图例在第二个 donut 右侧展开，整行仍在画布宽内 |
+| 版式 | 在 F 之后 `mp.newline()` 起新行，`170 × 80` pt 容器（字母 G 在左侧），`margin_top=10`；图例在第二个 donut 右侧展开，整行仍在画布宽内 |
 | 产物 | 并入 `figure2.pdf` |
 
 ---
@@ -396,7 +396,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `E_BRACKET_OFFSET_PT` / `E_BRACKET_ROW_GAP_PT` / `E_BRACKET_TICK_PT` | 3 / 2 / 3 | p 值竖线距绘图区右缘的距离、每对括号端点从行心的垂直内缩、横齿长度（pt） |
 | `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_X_PADDING` | 0.65 / 0.5 / 0.05 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、x 两侧留白 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / 与 D 分类色块一致的严重度渐变（同时决定检验的相邻链） |
-| `G_DONUT_SIZE_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` / `PANEL_G_TITLE_TEMPLATE` | 150 / 10 / 310 / `{group} verification results` | G 的两个方形 donut 边长、间距、容器宽与标题模板 |
+| `G_DONUT_SIZE_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` | 80 / 10 / 170 | G 的两个方形 donut 边长、间距与容器宽（标题为组名，图例标题为 `Verification results`） |
 | `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G 的验证桶顺序与颜色（`E` 玫瑰、very small colonies 紫、small colonies 青、WT 绿、Not verified 灰） |
 | `CHIP_ALPHA` | 0.25 | 公式参数底色透明度 |
 | `Y_PADDING_BOTTOM` / `Y_PADDING_TOP` | 0.28 / 0.31 | A 面板 y 轴上下留白占数据跨度的比例；下限包含 A |

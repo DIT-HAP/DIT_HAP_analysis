@@ -357,10 +357,9 @@ PANEL_F_WIDTH_PT = CANVAS_WIDTH_PT - PANEL_LETTER_WIDTH_PT
 # verification compositions as side-by-side donuts sharing one legend. A lone
 # row of its own after F; two square donuts plus the legend still fit the
 # canvas width.
-G_DONUT_SIZE_PT = 150.0
+G_DONUT_SIZE_PT = 80.0
 G_DONUT_GAP_PT = 10.0
 PANEL_G_WIDTH_PT = 2 * G_DONUT_SIZE_PT + G_DONUT_GAP_PT
-PANEL_G_TITLE_TEMPLATE = "{group} verification results"
 
 # --- Panel vocabulary -------------------------------------------------------
 PANEL_A_GENE = "mtf1"
@@ -1329,7 +1328,7 @@ def render_panel_g(
         for wedge, bucket in zip(donut.patches, order, strict=True):
             wedge.set_facecolor(BUCKET_COLORS[bucket])
 
-        donut.set_title(PANEL_G_TITLE_TEMPLATE.format(group=group), fontsize=PLOT_LABEL_FONT_PT)
+        donut.set_title(group, fontsize=PLOT_LABEL_FONT_PT)
         # cnsplots writes the column name in the hole; the hole carries the
         # group size here.
         for text in donut.texts:
@@ -1345,7 +1344,9 @@ def render_panel_g(
         legend.remove()
     legend = donut_axes[-1].get_legend()
     assert legend is not None
-    legend.set_title("")
+    # The group titles are one word each, so the phrase they drop ("verification
+    # results") becomes the legend's title instead of a subtitle row.
+    legend.set_title("Verification results")
     # cnsplots' legend entries are proxy patches coloured by position, not
     # the wedges, so they need the same repaint as the ring.
     for text, handle in zip(legend.get_texts(), legend.get_patches(), strict=True):
