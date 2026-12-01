@@ -27,7 +27,8 @@ from the released insertion annotations, and E-H split those counts by the 1c
 annotation reference's ``deletion_essentiality`` (E = essential, V =
 non-essential; Not_determined genes appear in D but in neither half). Genes with
 no in-gene insertion are absent from that table, so the distributions cover only
-the genes that carry at least one.
+the genes that carry at least one. Each count panel marks every series' median
+with a dashed guide in that series' colour and the median value.
 
 The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
@@ -96,7 +97,7 @@ import cnsplots as cns
 from loguru import logger
 from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
-from matplotlib.colors import Normalize
+from matplotlib.colors import Normalize, to_rgb
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, NullLocator
 import numpy as np
@@ -192,6 +193,13 @@ COUNT_ZERO_LINE_WIDTH_PT = 0.5
 COUNT_LEGEND_HANDLE_LENGTH = 1.0  # narrower swatch, so the key fits a 100 pt panel
 COUNT_LEGEND_LABEL_SPACING = 0.3
 
+# Median guide: a dashed line at each series' median, spanning that series' own
+# half of the panel, in a darker shade of the bar colour so it stays visible
+# over the bars it crosses. The value sits at the line's far end.
+MEDIAN_LINE_WIDTH_PT = 0.75
+MEDIAN_LINE_DARKEN_FACTOR = 0.6
+MEDIAN_TEXT_PAD_PT = 1.5
+
 # Essentiality groups. The two halves of E/F are the deletion library's called
 # genes only; Not_determined genes stay in D's all-gene histogram and in neither
 # half, so D is not the strict sum of E's two halves.
@@ -276,11 +284,12 @@ GROUP_SERIES = (
 
 @dataclass(kw_only=True, frozen=True)
 class CountPanel:
-    """One count panel: its letter, title, binned counts, bar series and stack anchor."""
+    """One count panel: its letter, title, binned counts, medians, series and stack anchor."""
 
     letter: str
     title: str
     frame: pd.DataFrame
+    medians: dict[str, float]  # series column -> median per-gene count
     series: tuple[CountSeries, ...]
     below: str | None = None
 
@@ -354,6 +363,15 @@ def build_group_histogram(counts: pd.Series, essentiality: pd.Series) -> pd.Data
     table = pd.crosstab(binned, groups[is_called])
     table = table.reindex(COUNT_BIN_LABELS, fill_value=0)
     return table.rename(columns=ESSENTIALITY_GROUP_LABELS)
+
+
+def build_group_medians(counts: pd.Series, essentiality: pd.Series) -> dict[str, float]:
+    """Median per-gene count of each called group, over the same genes the histogram bins."""
+    groups = essentiality.reindex(counts.index)
+    return {
+        ESSENTIALITY_GROUP_LABELS[group]: float(counts[groups == group].median())
+        for group in ESSENTIALITY_GROUPS
+    }
 
 
 # =============================================================================
@@ -454,6 +472,9 @@ def render_count_panel(ax: Axes, panel: CountPanel) -> None:
         ax.axhline(0, color=FURNITURE_COLOR, linewidth=COUNT_ZERO_LINE_WIDTH_PT)
         ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"{abs(value):g}"))
 
+    for spec in panel.series:
+        draw_median_guide(ax, panel.medians[spec.column], spec)
+
     tick_positions = positions[::COUNT_LABEL_EVERY]
     ax.set_xticks(tick_positions, [COUNT_BIN_LABELS[index] for index in tick_positions])
     ax.set_xlim(-0.5, len(panel.frame) - 0.5)
@@ -467,6 +488,40 @@ def render_count_panel(ax: Axes, panel: CountPanel) -> None:
         borderaxespad=0,
         labelspacing=COUNT_LEGEND_LABEL_SPACING,
         handlelength=COUNT_LEGEND_HANDLE_LENGTH,
+    )
+
+
+def median_position(median: float) -> float:
+    """Bin-space x of a count: bins are right-open and the >=300 tail is one bar."""
+    return min(median, COUNT_TAIL_START) / COUNT_BIN_WIDTH - 0.5
+
+
+def draw_median_guide(ax: Axes, median: float, spec: CountSeries) -> None:
+    """Dashed median line over the series' half, its value at the line's end."""
+    color = tuple(channel * MEDIAN_LINE_DARKEN_FACTOR for channel in to_rgb(spec.color))
+    x = median_position(median)
+    is_upper = spec.sign > 0
+    bottom, top = ax.get_ylim()
+    anchor = top if is_upper else bottom
+    vertical_alignment = "top" if is_upper else "bottom"
+    offset = -MEDIAN_TEXT_PAD_PT if is_upper else MEDIAN_TEXT_PAD_PT
+
+    ax.vlines(
+        x,
+        min(0, anchor),
+        max(0, anchor),
+        color=color,
+        linestyle="--",
+        linewidth=MEDIAN_LINE_WIDTH_PT,
+    )
+    ax.annotate(
+        f"{median:g}",
+        xy=(x, anchor),
+        xytext=(MEDIAN_TEXT_PAD_PT, offset),
+        textcoords="offset points",
+        ha="left",
+        va=vertical_alignment,
+        color=color,
     )
 
 
@@ -671,30 +726,35 @@ def run(config: FigureS1Config) -> tuple[float, float]:
             letter="D",
             title=HD_DIT_HAP_LABEL,
             frame=build_count_histogram(gene_counts),
+            medians={ALL_GENES_LABEL: float(gene_counts.median())},
             series=ALL_GENE_SERIES,
         ),
         CountPanel(
             letter="E",
             title=HD_DIT_HAP_LABEL,
             frame=build_group_histogram(gene_counts, essentiality),
+            medians=build_group_medians(gene_counts, essentiality),
             series=GROUP_SERIES,
         ),
         CountPanel(
             letter="F",
             title=TRADITIONAL_TNSEQ_LABEL,
             frame=build_group_histogram(traditional_counts, essentiality),
+            medians=build_group_medians(traditional_counts, essentiality),
             series=GROUP_SERIES,
         ),
         CountPanel(
             letter="G",
             title=LD_DIT_HAP_LABEL,
             frame=build_group_histogram(ld_counts, essentiality),
+            medians=build_group_medians(ld_counts, essentiality),
             series=GROUP_SERIES,
         ),
         CountPanel(
             letter="H",
             title=SPORE_LABEL,
             frame=build_group_histogram(spore_counts, essentiality),
+            medians=build_group_medians(spore_counts, essentiality),
             series=GROUP_SERIES,
             below="F",
         ),

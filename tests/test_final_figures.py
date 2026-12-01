@@ -591,6 +591,7 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
             letter=letter,
             title=title,
             frame=figure_s1.build_group_histogram(counts, essentiality),
+            medians=figure_s1.build_group_medians(counts, essentiality),
             series=figure_s1.GROUP_SERIES,
             below=below,
         )
@@ -599,6 +600,7 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
         letter="D",
         title=figure_s1.HD_DIT_HAP_LABEL,
         frame=figure_s1.build_count_histogram(counts),
+        medians={figure_s1.ALL_GENES_LABEL: float(counts.median())},
         series=figure_s1.ALL_GENE_SERIES,
     )
     return (
@@ -662,6 +664,25 @@ def test_build_group_histogram_s1_keeps_only_called_groups():
     assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["0"] == 1
     assert frame[figure_s1.ESSENTIAL_LABEL].loc["10"] == 1
     assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["≥300"] == 0
+
+
+def test_build_group_medians_s1_uses_called_genes_only():
+    """Each called group's median comes from its own genes; uncalled genes enter neither."""
+    counts = pd.Series({"G1": 2, "G2": 10, "G3": 150, "G4": 7})
+    medians = figure_s1.build_group_medians(counts, _essentiality_reference())
+
+    assert medians == {
+        figure_s1.NON_ESSENTIAL_LABEL: 2.0,
+        figure_s1.ESSENTIAL_LABEL: 10.0,
+    }
+
+
+def test_median_position_s1_maps_counts_onto_bin_edges():
+    """Count 0 sits on the left axis edge, each bin is COUNT_BIN_WIDTH wide, the tail clamps."""
+    assert figure_s1.median_position(0) == -0.5
+    assert figure_s1.median_position(10) == 0.5
+    assert figure_s1.median_position(62) == pytest.approx(5.7)
+    assert figure_s1.median_position(1000) == figure_s1.median_position(figure_s1.COUNT_TAIL_START)
 
 
 def test_read_essentiality_s1_rejects_missing_column(tmp_path: Path):
@@ -743,6 +764,7 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
     assert "LD DIT-HAP" in text
     assert "Spore-to-YES6 1328" in text
     assert "Non-essential" in text
+    assert "1.5" in text  # the all-gene median of the fixture, D's guide label
     assert figure_s1_inputs.canvas_pdf.exists()
     assert figure_s1_inputs.output_review.exists()
 

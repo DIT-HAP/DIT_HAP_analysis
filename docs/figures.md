@@ -717,7 +717,7 @@ A–C 是三个 120 pt 方形面板并排（面板外框 = axes 120 + 实测 y �
 | 输入 | `…/HD_DIT_HAP/release/insertion_level/annotations.tsv.gz`（release 的逐插入注释表） |
 | 必需列 | `Type`、`Systematic ID`（缺列在 I/O 边界直接报错） |
 | 变换 | 只数 `Type == "Coding gene"` 的插入行；按 `Systematic ID` 计数得到 5,094 个基因的条数（中位 62，四分位 36–96，最大 1,282）；按 10 条一档分箱，0–299 共 30 档，≥300 合并为最后一档（41 个基因）。第一档的刻度是 bin 左边界 `0`，实际装的是 1–9 条（零插入基因不在表里） |
-| 画法 | 手写 `ax.bar`（31 档等距柱，`width=0.8`、`edgecolor="none"`），柱色 house palette 第 4 位（与 Figure 1 的 DIT-HAP 同色）；无零线；y 轴上方留 25% 余量给轴内图例；31 个刻度在 100 pt 里放不下，`set_xticks(positions[::5])` 每 50 条显示一次（0 / 50 / 100 / 150 / 200 / 250 / ≥300）；标题 `HD DIT-HAP`，轴内右上图例 `All genes`；x `Insertions per gene`、y `Number of genes` |
+| 画法 | 手写 `ax.bar`（31 档等距柱，`width=0.8`、`edgecolor="none"`），柱色 house palette 第 4 位（与 Figure 1 的 DIT-HAP 同色）；无零线；y 轴上方留 25% 余量给轴内图例；31 个刻度在 100 pt 里放不下，`set_xticks(positions[::5])` 每 50 条显示一次（0 / 50 / 100 / 150 / 200 / 250 / ≥300）；标题 `HD DIT-HAP`，轴内右上图例 `All genes`；x `Insertions per gene`、y `Number of genes`；中位线为中位数处的虚线 `vlines`（x = 中位数/10 − 0.5，柱色加深 0.6 倍压在柱上仍可见），数值 62 标在线顶 |
 | 版式 | axes `w=100, h=100` pt（house SQUARE），排在 `x=29.7, y_top=184.0`；字母 D 在列首，x = 0（与 A 左对齐） |
 | 产物 | 并入 `figure_s1.pdf` |
 
@@ -730,7 +730,7 @@ A–C 是三个 120 pt 方形面板并排（面板外框 = axes 120 + 实测 y �
 | 输入 | 同 D 的 HD_DIT_HAP 注释表 + 1c 注释参考的 `deletion_essentiality` |
 | 必需列 | 注释表 `Type`、`Systematic ID`；注释参考 `deletion_essentiality`（缺列在 I/O 边界直接报错） |
 | 变换 | 把每基因条数按 `gene_systematic_id` 对齐到 `deletion_essentiality`；只保留有明确判定的两组：V（non-essential，3,546 个基因）画在零线上方，E（essential，1,267 个）画在零线下方；`Not_determined` 281 个基因只在 D 里、不进入此面板；分箱与 D 相同（10 条一档、≥300 单尾档；尾档 24 个 non-essential、12 个 essential） |
-| 画法 | 同一 axes 上两组柱：`ax.bar(positions, +n_non_essential)` 与 `ax.bar(positions, -n_essential)`，颜色为 palette 第 2/3 位（灰度可分的两色对）；`axhline(0)` 画零线；y 刻度用 `FuncFormatter` 取绝对值（上下都是“基因数”）；轴内右上两行图例 `Non-essential` / `Essential`；标题 `HD DIT-HAP`；x/y 轴标签同 D |
+| 画法 | 同一 axes 上两组柱：`ax.bar(positions, +n_non_essential)` 与 `ax.bar(positions, -n_essential)`，颜色为 palette 第 2/3 位（灰度可分的两色对）；`axhline(0)` 画零线；y 刻度用 `FuncFormatter` 取绝对值（上下都是“基因数”）；轴内右上两行图例 `Non-essential` / `Essential`；标题 `HD DIT-HAP`；x/y 轴标签同 D；中位线每组各一条、只画在自己那半场（V 中位 62 从 0 到顶，E 中位 68 从底到 0），颜色同各自柱色加深 0.6 倍，数值贴在线的远端 |
 | 版式 | axes `w=100, h=100` pt，排在 `x=29.2, y_top=340.8`（E–G 对比行首列）；字母 E 在列首，x = 0（与 A、D 左对齐） |
 | 产物 | 并入 `figure_s1.pdf` |
 
@@ -741,7 +741,7 @@ A–C 是三个 120 pt 方形面板并排（面板外框 = axes 120 + 实测 y �
 | 输入 | `…/LD_haploid/release/insertion_level/annotations.tsv.gz` + 同一份 1c 注释参考 |
 | 必需列 | 同上 |
 | 变换 | 与 E 相同，换成 LD_haploid 的逐插入注释：4,966 个基因（中位 14，四分位 8–24，最大 292）；V 3,487 个基因画上方、E 1,220 个画下方，`Not_determined` 259 个不进入；最大 292 < 300，尾档 `≥300` 为空 |
-| 画法 | 与 E 完全相同；标题 `Traditional Tn-Seq` |
+| 画法 | 与 E 完全相同；标题 `Traditional Tn-Seq`（中位 V 16 / E 12） |
 | 版式 | axes `w=100, h=100` pt，排在 `x=171.9, y_top=340.9`；字母 F 在列首 |
 | 产物 | 并入 `figure_s1.pdf` |
 
@@ -752,7 +752,7 @@ A–C 是三个 120 pt 方形面板并排（面板外框 = axes 120 + 实测 y �
 | 输入 | `…/LD_DIT_HAP/release/insertion_level/annotations.tsv.gz` + 同一份 1c 注释参考 |
 | 必需列 | 同上 |
 | 变换 | 与 E/F 相同，换成 LD_DIT_HAP 的逐插入注释：5,033 个基因（中位 20，四分位 12–30，最大 380）；V 3,504 个基因画上方、E 1,263 个画下方，`Not_determined` 266 个不进入；尾档 `≥300` 只有 1 个 non-essential、0 个 essential |
-| 画法 | 与 E 完全相同；标题 `LD DIT-HAP` |
+| 画法 | 与 E 完全相同；标题 `LD DIT-HAP`（中位 V 20 / E 20，两条中位线同 x、上下相接） |
 | 版式 | axes `w=100, h=100` pt，排在 `x=316.8, y_top=340.8`；字母 G 在列首 |
 | 产物 | 并入 `figure_s1.pdf` |
 
@@ -763,7 +763,7 @@ A–C 是三个 120 pt 方形面板并排（面板外框 = axes 120 + 实测 y �
 | 输入 | `…/Spore2YES6_1328/release/insertion_level/annotations.tsv.gz` + 同一份 1c 注释参考 |
 | 必需列 | 同上 |
 | 变换 | 与 E/F/G 相同，换成 Spore2YES6_1328 的逐插入注释：4,891 个基因（中位 12，四分位 6–18，最大 220）；V 3,425 个基因画上方、E 1,223 个画下方，`Not_determined` 243 个不进入；最大 220 < 300，尾档 `≥300` 为空 |
-| 画法 | 与 E 完全相同；标题 `Spore-to-YES6 1328`；通过 `CountPanel.below="F"` 让 multipanel 把它固定在 F 正下方，与 F 做上下比较 |
+| 画法 | 与 E 完全相同；标题 `Spore-to-YES6 1328`（中位 V 12 / E 10）；通过 `CountPanel.below="F"` 让 multipanel 把它固定在 F 正下方，与 F 做上下比较 |
 | 版式 | axes `w=100, h=100` pt，排在 `x=172.8, y_top=497.7`（F 列、F 正下方）；字母 H 在列首 |
 | 产物 | 并入 `figure_s1.pdf` |
 
@@ -783,6 +783,7 @@ A–C 是三个 120 pt 方形面板并排（面板外框 = axes 120 + 实测 y �
 | `COUNT_BIN_WIDTH` / `COUNT_TAIL_START` | 10 / 300 | 直方图档宽与最后一档的起点 |
 | `COUNT_LABEL_EVERY` | 5 | 每 5 档显示一个 x 刻度（0 / 50 / … / ≥300） |
 | `COUNT_HEADROOM` | 1.25 | 最高柱只占 y 轴 80%，余量留给轴内图例 |
+| `MEDIAN_LINE_WIDTH_PT` / `MEDIAN_LINE_DARKEN_FACTOR` / `MEDIAN_TEXT_PAD_PT` | 0.75 / 0.6 / 1.5 | 中位虚线的线宽、相对柱色的加深系数、线端数值的偏移（pt） |
 | `DENSITY_SCATTER_S` / `DENSITY_SCATTER_ALPHA` | 1.5 / 0.6 | 点大小与透明度（密云例外） |
 | `DENSITY_CBAR_BOUNDS` | (0.82, 0.02, 0.035, 0.30) | 密度色条在 axes 分数坐标中的位置与大小 |
 
