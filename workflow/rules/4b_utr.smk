@@ -24,9 +24,19 @@
 # tables that the 5'UTR interval construction consumes. Like 1c_annotate.smk's
 # reference, it depends only on config/datasets.yaml's reference.pombase_version
 # (DATASETS["reference"]["pombase_version"]), not on any DIT-HAP project.
+#
+# The GFF3-TSS anchor analysis is a second, figure-producing chain over the same
+# intermediates: compute_utr_anchor_tables writes the per-site, bin-value and
+# summary tables; plot_utr_anchor_boxplots renders the cnsplots grid; and
+# plot_utr_anchor_interactive builds the self-contained Altair page. Both figure
+# rules are opt-in (not in `rule all`): the page is ~10 MB and is rebuilt on
+# demand.
 
 # Parquet intermediates shared by the classification rule.
 _UWORK = "results/4b_utr/{dataset}/_work"
+
+# GFF3-TSS anchor tables and figures for one dataset.
+_ANCHOR = "results/4b_utr/{dataset}/anchor"
 
 # Reference TSS tables (dataset-independent; version pinned by config/datasets.yaml).
 _POMBASE_VERSION = DATASETS["reference"]["pombase_version"]
@@ -120,4 +130,116 @@ rule classify_utr_insertions:
             --gene-result {input.gene_result} \
             --distance-threshold {params.distance_threshold} \
             --output-stats {output.stats} &> {log}
+        """
+
+
+# ---------------------------------------------------------------------------
+# GFF3-TSS anchor analysis
+# ---------------------------------------------------------------------------
+# The three rules share the prepared parquets and the pinned GFF3 TSS table.
+# `library`/`script`/`style` inputs exist because shell rules hash only the
+# command string: without them an edited module would not trigger a re-run.
+
+rule compute_utr_anchor_tables:
+    input:
+        fitting_results=f"{_UWORK}/fitting_results.parquet",
+        annotations=f"{_UWORK}/annotations.parquet",
+        gene_result=f"{_UWORK}/gene_result.parquet",
+        tss=f"{_TSS_REF}/tss_gene.tsv",
+        script="workflow/scripts/utr/compute_anchor_tables.py",
+        library="workflow/src/utr/anchor.py",
+    output:
+        points=f"{_ANCHOR}/anchor_points.tsv",
+        control=f"{_ANCHOR}/anchor_control.tsv",
+        stratum_counts=f"{_ANCHOR}/anchor_stratum_counts.tsv",
+        bin_values=f"{_ANCHOR}/anchor_bin_values.tsv",
+        bin_values_mean=f"{_ANCHOR}/anchor_bin_values_gene_mean.tsv",
+        bin_values_median=f"{_ANCHOR}/anchor_bin_values_gene_median.tsv",
+        control_values=f"{_ANCHOR}/anchor_control_values.tsv",
+        control_values_mean=f"{_ANCHOR}/anchor_control_values_gene_mean.tsv",
+        control_values_median=f"{_ANCHOR}/anchor_control_values_gene_median.tsv",
+        bin_summary=f"{_ANCHOR}/anchor_bin_summary.tsv",
+        bin_summary_mean=f"{_ANCHOR}/anchor_bin_summary_gene_mean.tsv",
+        bin_summary_median=f"{_ANCHOR}/anchor_bin_summary_gene_median.tsv",
+        control_summary=f"{_ANCHOR}/anchor_control_summary.tsv",
+        control_summary_mean=f"{_ANCHOR}/anchor_control_summary_gene_mean.tsv",
+        control_summary_median=f"{_ANCHOR}/anchor_control_summary_gene_median.tsv",
+    params:
+        output_dir=_ANCHOR,
+    log:
+        "logs/4b_utr/compute_utr_anchor_tables_{dataset}.log",
+    conda:
+        "../envs/statistics_and_figure_plotting.yml"
+    message:
+        "*** [utr] Computing the anchor tables for {wildcards.dataset}..."
+    shell:
+        """
+        python workflow/scripts/utr/compute_anchor_tables.py \
+            --tss-gene {input.tss} \
+            --fitting-results {input.fitting_results} \
+            --annotations {input.annotations} \
+            --gene-result {input.gene_result} \
+            --output-dir {params.output_dir} &> {log}
+        """
+
+
+rule plot_utr_anchor_boxplots:
+    input:
+        points=f"{_ANCHOR}/anchor_points.tsv",
+        bin_values=f"{_ANCHOR}/anchor_bin_values.tsv",
+        control_values=f"{_ANCHOR}/anchor_control_values.tsv",
+        stratum_counts=f"{_ANCHOR}/anchor_stratum_counts.tsv",
+        script="workflow/scripts/utr/plot_anchor_boxplots_cns.py",
+        library="workflow/src/utr/anchor.py",
+        style="workflow/src/figures.py",
+    output:
+        pdf=f"{_ANCHOR}/anchor_boxplots.pdf",
+        review=f"{_ANCHOR}/anchor_boxplots.review.png",
+    params:
+        input_dir=_ANCHOR,
+        output_stem=f"{_ANCHOR}/anchor_boxplots",
+        aggregate="none",
+    log:
+        "logs/4b_utr/plot_utr_anchor_boxplots_{dataset}.log",
+    conda:
+        "../envs/cnsplots.yml"
+    message:
+        "*** [utr] Rendering the anchor boxplots for {wildcards.dataset}..."
+    shell:
+        """
+        python workflow/scripts/utr/plot_anchor_boxplots_cns.py \
+            --input-dir {params.input_dir} \
+            --output-stem {params.output_stem} \
+            --aggregate {params.aggregate} &> {log}
+        """
+
+
+rule plot_utr_anchor_interactive:
+    input:
+        points=f"{_ANCHOR}/anchor_points.tsv",
+        control=f"{_ANCHOR}/anchor_control.tsv",
+        stratum_counts=f"{_ANCHOR}/anchor_stratum_counts.tsv",
+        bin_values=f"{_ANCHOR}/anchor_bin_values.tsv",
+        bin_values_mean=f"{_ANCHOR}/anchor_bin_values_gene_mean.tsv",
+        bin_values_median=f"{_ANCHOR}/anchor_bin_values_gene_median.tsv",
+        control_values=f"{_ANCHOR}/anchor_control_values.tsv",
+        control_values_mean=f"{_ANCHOR}/anchor_control_values_gene_mean.tsv",
+        control_values_median=f"{_ANCHOR}/anchor_control_values_gene_median.tsv",
+        script="workflow/scripts/utr/plot_anchor_boxplots_altair.py",
+        library="workflow/src/utr/anchor.py",
+    output:
+        page=f"{_ANCHOR}/anchor_interactive.html",
+    params:
+        input_dir=_ANCHOR,
+    log:
+        "logs/4b_utr/plot_utr_anchor_interactive_{dataset}.log",
+    conda:
+        "../envs/cnsplots.yml"
+    message:
+        "*** [utr] Building the interactive anchor page for {wildcards.dataset}..."
+    shell:
+        """
+        python workflow/scripts/utr/plot_anchor_boxplots_altair.py \
+            --input-dir {params.input_dir} \
+            --output {output.page} &> {log}
         """

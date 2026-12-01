@@ -181,6 +181,9 @@ rule all:
         # construction consumes it):
         # f"results/4b_utr/reference/{_REF}/tss_gene.tsv",
         # f"results/4b_utr/{_DATASET}/utr_insertion_stats.tsv",
+        # GFF3-TSS anchor analysis (opt-in; the interactive page is ~10 MB):
+        # f"results/4b_utr/{_DATASET}/anchor/anchor_boxplots.pdf",
+        # f"results/4b_utr/{_DATASET}/anchor/anchor_interactive.html",
         # 4a intra-gene segmentation (two tables + the gallery). The permutation
         # table is NOT part of a full run: config.domain_differences.permutation_p.
         # enabled is false by default and gates the rule itself, so ask for
