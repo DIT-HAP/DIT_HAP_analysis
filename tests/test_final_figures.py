@@ -218,14 +218,9 @@ def _facs_table() -> pd.DataFrame:
     )
 
 
-def _annotation_table() -> pd.DataFrame:
-    """Two genes share three in-gene insertions; intergenic rows must not count."""
-    return pd.DataFrame(
-        {
-            "Type": ["Coding gene", "Coding gene", "Coding gene", "Intergenic region"],
-            "Systematic ID": ["G1", "G1", "G2", "G1"],
-        }
-    )
+def _density_report_table() -> pd.DataFrame:
+    """Two genes with their per-gene retained in-gene insertion counts."""
+    return pd.DataFrame({"Systematic ID": ["G1", "G2"], "total_insertions": [2, 1]})
 
 
 def _essentiality_reference() -> pd.Series:
@@ -242,27 +237,24 @@ def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     pbl_pbr = tmp_path / "pbl_pbr.parquet"
     tech = tmp_path / "tech.parquet"
     bio = tmp_path / "bio.parquet"
-    annotations = tmp_path / "annotations.tsv"
-    annotations_traditional = tmp_path / "annotations_traditional.tsv"
-    annotations_ld = tmp_path / "annotations_ld.tsv"
-    annotations_spore = tmp_path / "annotations_spore.tsv"
+    density = tmp_path / "density.tsv"
+    density_traditional = tmp_path / "density_traditional.tsv"
+    density_spore = tmp_path / "density_spore.tsv"
     annotation_reference = tmp_path / "annotation_reference.parquet"
     _replicate_table("PBL", "PBR").to_parquet(pbl_pbr)
     _replicate_table("Reads_1", "Reads_2").to_parquet(tech)
     _replicate_table("Reads_1", "Reads_2").to_parquet(bio)
-    _annotation_table().to_csv(annotations, sep="\t", index=False)
-    _annotation_table().to_csv(annotations_traditional, sep="\t", index=False)
-    _annotation_table().to_csv(annotations_ld, sep="\t", index=False)
-    _annotation_table().to_csv(annotations_spore, sep="\t", index=False)
+    _density_report_table().to_csv(density, sep="\t", index=False)
+    _density_report_table().to_csv(density_traditional, sep="\t", index=False)
+    _density_report_table().to_csv(density_spore, sep="\t", index=False)
     _essentiality_reference().to_frame("deletion_essentiality").to_parquet(annotation_reference)
     return figure_s1.FigureS1Config(
         pbl_pbr=pbl_pbr,
         tech=tech,
         bio=bio,
-        annotations=annotations,
-        annotations_traditional=annotations_traditional,
-        annotations_ld=annotations_ld,
-        annotations_spore=annotations_spore,
+        density=density,
+        density_traditional=density_traditional,
+        density_spore=density_spore,
         annotation_reference=annotation_reference,
         output_pdf=tmp_path / "out" / "figure_s1.pdf",
         output_review=tmp_path / "out" / "figure_s1.review.png",
@@ -583,7 +575,7 @@ def _figure_s1_frames() -> tuple[pd.DataFrame, ...]:
 
 def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
     """The five count panels, with G1/G2 split by the fixture essentiality."""
-    counts = figure_s1.build_insertion_counts(_annotation_table())
+    counts = figure_s1.build_insertion_counts(_density_report_table())
     essentiality = _essentiality_reference()
 
     def split_panel(letter: str, title: str, below: str | None = None) -> figure_s1.CountPanel:
@@ -598,58 +590,56 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
 
     all_genes = figure_s1.CountPanel(
         letter="D",
-        title=figure_s1.HD_DIT_HAP_LABEL,
+        title=figure_s1.DIT_HAP_LABEL,
         frame=figure_s1.build_count_histogram(counts),
         medians={figure_s1.ALL_GENES_LABEL: float(counts.median())},
         series=figure_s1.ALL_GENE_SERIES,
     )
     return (
         all_genes,
-        split_panel("E", figure_s1.HD_DIT_HAP_LABEL),
+        split_panel("E", figure_s1.DIT_HAP_LABEL),
         split_panel("F", figure_s1.TRADITIONAL_TNSEQ_LABEL),
-        split_panel("G", figure_s1.LD_DIT_HAP_LABEL),
-        split_panel("H", figure_s1.SPORE_LABEL, below="F"),
+        split_panel("G", figure_s1.SPORE_LABEL, below="F"),
     )
 
 
 def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
-    """A-C fill one row; D sits alone below; E-G share the comparison row and H sits under F."""
+    """A-C fill one row; D sits alone below; E-F share the comparison row and G sits under F."""
     mp = figure_s1.draw_figure(_figure_s1_frames(), _figure_s1_count_panels())
-    boxes = _panel_boxes(mp, ("A", "B", "C", "D", "E", "F", "G", "H"))
+    boxes = _panel_boxes(mp, ("A", "B", "C", "D", "E", "F", "G"))
 
     a_y = boxes["A"][1]
     assert boxes["B"][1] == pytest.approx(a_y)  # one common row
     assert boxes["C"][1] == pytest.approx(a_y)
     assert boxes["A"][0] < boxes["B"][0] < boxes["C"][0]
     assert boxes["E"][1] == pytest.approx(boxes["F"][1], abs=0.5)  # titles tie the row's axes
-    assert boxes["F"][1] == pytest.approx(boxes["G"][1], abs=0.5)
     assert boxes["D"][1] + boxes["D"][3] < a_y  # D starts the all-gene row
-    assert boxes["E"][1] + boxes["E"][3] < boxes["D"][1]  # E-G start the row below D
-    assert boxes["E"][0] < boxes["F"][0] < boxes["G"][0]
-    assert boxes["H"][0] == pytest.approx(boxes["F"][0], abs=1.0)  # H shares F's column
-    assert boxes["H"][1] + boxes["H"][3] < boxes["F"][1]  # H sits directly below F
+    assert boxes["E"][1] + boxes["E"][3] < boxes["D"][1]  # E-F start the row below D
+    assert boxes["E"][0] < boxes["F"][0]
+    assert boxes["G"][0] == pytest.approx(boxes["F"][0], abs=2.0)  # G shares F's column
+    assert boxes["G"][1] + boxes["G"][3] < boxes["F"][1]  # G sits directly below F
     assert mp.fig.get_size_inches()[0] * 72 == pytest.approx(figure_s1.CANVAS_WIDTH_PT)
-    assert boxes["G"][0] + boxes["G"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
+    assert boxes["F"][0] + boxes["F"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
     assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "D"), abs=0.5)
     assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "E"), abs=0.5)
 
 
-def test_build_insertion_counts_s1_counts_only_in_gene_rows():
-    """Intergenic rows never reach the count; a gene absent from the table has no row."""
-    counts = figure_s1.build_insertion_counts(_annotation_table())
+def test_build_insertion_counts_s1_reads_the_density_report():
+    """The report's total_insertions column is the per-gene count; rows are not recounted."""
+    counts = figure_s1.build_insertion_counts(_density_report_table())
 
     assert counts.to_dict() == {"G1": 2, "G2": 1}
 
 
 def test_build_count_histogram_s1_orders_bins_and_lumps_the_tail():
-    """Bins run left to right in count order; the last bar holds every count >= 300."""
+    """Bins run left to right in count order; the last bar holds every count >= 50."""
     counts = pd.Series([0, 10, 25, 149, 300, 1254])
     frame = figure_s1.build_count_histogram(counts)
 
-    expected_labels = [str(edge) for edge in range(0, 300, 10)] + ["≥300"]
+    expected_labels = [str(edge) for edge in range(0, 50, 2)] + ["≥50"]
     assert frame["bin_label"].tolist() == expected_labels
     values = frame.set_index("bin_label")[figure_s1.ALL_GENES_LABEL]
-    assert values.loc[["0", "10", "20", "140", "≥300"]].tolist() == [1, 1, 1, 1, 2]
+    assert values.loc[["0", "10", "24", "48", "≥50"]].tolist() == [1, 1, 1, 0, 3]
     assert values.sum() == len(counts)
 
 
@@ -661,9 +651,9 @@ def test_build_group_histogram_s1_keeps_only_called_groups():
 
     assert frame[figure_s1.NON_ESSENTIAL_LABEL].sum() == 1  # G1
     assert frame[figure_s1.ESSENTIAL_LABEL].sum() == 1  # G2
-    assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["0"] == 1
+    assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["2"] == 1
     assert frame[figure_s1.ESSENTIAL_LABEL].loc["10"] == 1
-    assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["≥300"] == 0
+    assert frame[figure_s1.NON_ESSENTIAL_LABEL].loc["≥50"] == 0
 
 
 def test_build_group_medians_s1_uses_called_genes_only():
@@ -680,8 +670,8 @@ def test_build_group_medians_s1_uses_called_genes_only():
 def test_median_position_s1_maps_counts_onto_bin_edges():
     """Count 0 sits on the left axis edge, each bin is COUNT_BIN_WIDTH wide, the tail clamps."""
     assert figure_s1.median_position(0) == -0.5
-    assert figure_s1.median_position(10) == 0.5
-    assert figure_s1.median_position(62) == pytest.approx(5.7)
+    assert figure_s1.median_position(10) == 4.5
+    assert figure_s1.median_position(24) == 11.5
     assert figure_s1.median_position(1000) == figure_s1.median_position(figure_s1.COUNT_TAIL_START)
 
 
@@ -759,9 +749,8 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
     assert "PBL Reads" in text
     assert "Reads of Biological Replicate 1" in text
     assert "Insertions per gene" in text
-    assert "HD DIT-HAP" in text
+    assert "DIT-HAP" in text
     assert "Traditional Tn-Seq" in text
-    assert "LD DIT-HAP" in text
     assert "Spore-to-YES6 1328" in text
     assert "Non-essential" in text
     assert "1.5" in text  # the all-gene median of the fixture, D's guide label

@@ -4,29 +4,30 @@
 Figure S1 — Library-prep reproducibility: PBL/PBR, technical and biological replicates
 ======================================================================================
 
-Three density scatter panels from the 1a_pcr_qc stage, plus three histograms of
+Three density scatter panels from the 1a_pcr_qc stage, plus four histograms of
 insertions per gene:
 
   A  PBL versus PBR reads of one library (the two primers agree);
   B  technical replicate — one sample processed in two upstream projects;
   C  biological replicate — two samples within one project;
-  D  how many insertions each coding gene of HD_DIT_HAP carries (all genes);
-  E  the same HD_DIT_HAP counts split by deletion-library essentiality:
+  D  how many retained in-gene insertions each DIT-HAP gene carries;
+  E  the same DIT-HAP counts split by deletion-library essentiality:
      non-essential genes above the zero line, essential genes below;
   F  the same split for the LD_haploid library (Traditional Tn-Seq);
-  G  the same split for the LD_DIT_HAP library;
-  H  the same split for the Spore2YES6_1328 library, stacked under F so the
+  G  the same split for the Spore2YES6_1328 library, stacked under F so the
      two libraries' distributions read as one vertical comparison.
 
 The 1a_pcr_qc stage first drew panels A-C inside its 2x2 QC figure. This script
 re-renders them on a publication canvas: it imports no stage module from
 ``workflow/src`` and carries its own copy of the density colouring, log axes
 and n/r/P annotation, so retuning Figure S1 cannot change another stage's
-output. Panels D-H are new here: they count in-gene insertions per gene straight
-from the released insertion annotations, and E-H split those counts by the 1c
-annotation reference's ``deletion_essentiality`` (E = essential, V =
+output. Panels D-G are new here: they read each gene's ``total_insertions``
+straight from that library's upstream insertion-density report, which counts the
+in-gene insertion sites in the same filtered (and, where biological replicates
+exist, FR-imputed) table the density analysis uses. E-G split those counts by
+the 1c annotation reference's ``deletion_essentiality`` (E = essential, V =
 non-essential; Not_determined genes appear in D but in neither half). Genes with
-no in-gene insertion are absent from that table, so the distributions cover only
+no in-gene insertion are absent from the report, so the distributions cover only
 the genes that carry at least one. Each count panel marks every series' median
 with a dashed guide in that series' colour and the median value.
 
@@ -34,8 +35,9 @@ The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
 content-sized canvas and the assembly mounts it 40 pt in from the A4 page's
 top-left corner, leaving the rest of the page blank. Within the content, A-C fill
-the first row, D the second (all genes), E-G the third (the library comparison),
-and H sits directly below F so those two libraries can be compared up-down.
+the first row, D the second (all genes), E-F the third (the DIT-HAP versus
+Traditional Tn-Seq comparison), and G sits directly below F so those two
+libraries can be compared up-down.
 Each panel's box is its axes size plus the y-axis and title decoration
 multipanel measures at render time, so a longer ylabel pushes its own panel
 right instead of overlapping the previous one, and the titled count panels
@@ -47,16 +49,14 @@ Input
 - results/1a_pcr_qc/_work/pbl_pbr.parquet   Columns: PBL, PBR
 - results/1a_pcr_qc/_work/tech.parquet      Columns: Reads_1, Reads_2
 - results/1a_pcr_qc/_work/bio.parquet       Columns: Reads_1, Reads_2
-- <HD_DIT_HAP release>/insertion_level/annotations.tsv.gz
-  Columns: Type, Systematic ID (panels D, E)
-- <LD_haploid release>/insertion_level/annotations.tsv.gz
-  Columns: Type, Systematic ID (panel F)
-- <LD_DIT_HAP release>/insertion_level/annotations.tsv.gz
-  Columns: Type, Systematic ID (panel G)
-- <Spore2YES6_1328 release>/insertion_level/annotations.tsv.gz
-  Columns: Type, Systematic ID (panel H)
+- projects/HD_DIT_HAP/reports/insertion_density_analysis/insertion_density_analysis.tsv
+  Columns: Systematic ID, total_insertions (panels D, E)
+- projects/LD_haploid/reports/insertion_density_analysis/insertion_density_analysis.tsv
+  Columns: Systematic ID, total_insertions (panel F)
+- projects/Spore2YES6_1328/reports/insertion_density_analysis/insertion_density_analysis.tsv
+  Columns: Systematic ID, total_insertions (panel G)
 - results/1c_annotation/<pombase>/<sgd>/gene_annotation_reference.<type>.parquet
-  Column: deletion_essentiality (panels E-H), indexed by systematic gene id
+  Column: deletion_essentiality (panels E-G), indexed by systematic gene id
 
 Output
 ------
@@ -70,10 +70,9 @@ Usage
         --pbl-pbr results/1a_pcr_qc/_work/pbl_pbr.parquet \\
         --tech results/1a_pcr_qc/_work/tech.parquet \\
         --bio results/1a_pcr_qc/_work/bio.parquet \\
-        --annotations <release>/insertion_level/annotations.tsv.gz \\
-        --annotations-traditional <LD_haploid release>/insertion_level/annotations.tsv.gz \\
-        --annotations-ld <LD_DIT_HAP release>/insertion_level/annotations.tsv.gz \\
-        --annotations-spore <Spore2YES6_1328 release>/insertion_level/annotations.tsv.gz \\
+        --density <HD_DIT_HAP density report.tsv> \\
+        --density-traditional <LD_haploid density report.tsv> \\
+        --density-spore <Spore2YES6_1328 density report.tsv> \\
         --annotation-reference <annotation reference parquet> \\
         --output-pdf results/7a_figures/figure_s1.pdf \\
         --output-review results/7a_figures/figure_s1.review.png \\
@@ -81,7 +80,7 @@ Usage
 
 Author:   Yusheng Yang (guidance) + Claude (implementation)
 Date:     2026-11-30
-Version:  1.1.0
+Version:  1.3.0
 """
 
 # =============================================================================
@@ -168,23 +167,24 @@ P_UNDERFLOW = 10.0**P_UNDERFLOW_EXPONENT
 P_UNDERFLOW_TEXT = rf"$P<1\mathrm{{E}}{{{P_UNDERFLOW_EXPONENT}}}$"
 MINOR_TICK_LENGTH_RATIO = 0.57  # minor vs major tick length
 
-# --- Count-panel vocabulary (panels D-F) ------------------------------------
-# Counts are taken where the release annotation says the insertion lands in a
-# coding gene; a gene absent from that table has no in-gene insertion and is
-# therefore outside the distribution. Bins are COUNT_BIN_WIDTH insertions wide
-# up to COUNT_TAIL_START, and everything above shares one bar, labelled so the
-# last bar is not read as another bin-width.
-ANNOTATION_TYPE_COLUMN = "Type"
-ANNOTATION_GENE_COLUMN = "Systematic ID"
-ANNOTATION_COLUMNS = (ANNOTATION_TYPE_COLUMN, ANNOTATION_GENE_COLUMN)
-GENE_TYPE = "Coding gene"
-COUNT_BIN_WIDTH = 10
-COUNT_TAIL_START = 300  # the last linear bin edge
+# --- Count-panel vocabulary (panels D-G) ------------------------------------
+# Counts come from each library's upstream insertion-density report, whose
+# total_insertions column keeps the in-gene sites retained by the shared hard
+# filter and the in-gene Distance_to_stop_codon cutoff. A gene absent from the
+# report has no retained in-gene insertion and is therefore outside the
+# distribution. Bins are COUNT_BIN_WIDTH insertions wide up to COUNT_TAIL_START,
+# and everything above shares one bar, labelled so the last bar is not read as
+# another bin-width.
+DENSITY_GENE_COLUMN = "Systematic ID"
+DENSITY_COUNT_COLUMN = "total_insertions"
+DENSITY_COLUMNS = (DENSITY_GENE_COLUMN, DENSITY_COUNT_COLUMN)
+COUNT_BIN_WIDTH = 2
+COUNT_TAIL_START = 50  # the last linear bin edge
 COUNT_TAIL_LABEL = f"≥{COUNT_TAIL_START}"
 COUNT_LINEAR_EDGES = list(range(0, COUNT_TAIL_START, COUNT_BIN_WIDTH))
 COUNT_BIN_EDGES = [*COUNT_LINEAR_EDGES, COUNT_TAIL_START, np.inf]
 COUNT_BIN_LABELS = [str(edge) for edge in COUNT_LINEAR_EDGES] + [COUNT_TAIL_LABEL]
-COUNT_LABEL_EVERY = 5  # 31 bin edges do not fit under a 100 pt axes
+COUNT_LABEL_EVERY = 5  # 26 bin edges do not fit under a 100 pt axes
 COUNT_X_LABEL = "Insertions per gene"
 COUNT_Y_LABEL = "Number of genes"
 COUNT_BAR_WIDTH = 0.8
@@ -200,7 +200,7 @@ MEDIAN_LINE_WIDTH_PT = 0.75
 MEDIAN_LINE_DARKEN_FACTOR = 0.6
 MEDIAN_TEXT_PAD_PT = 1.5
 
-# Essentiality groups. The two halves of E/F are the deletion library's called
+# Essentiality groups. The two halves of E-G are the deletion library's called
 # genes only; Not_determined genes stay in D's all-gene histogram and in neither
 # half, so D is not the strict sum of E's two halves.
 ESSENTIALITY_COLUMN = "deletion_essentiality"
@@ -212,16 +212,15 @@ ESSENTIALITY_GROUPS = tuple(ESSENTIALITY_GROUP_LABELS)
 # The essentiality split carries figure 1's class colours — viable teal (slot 1)
 # and inviable red (slot 0), panel E's inviable/viable pair — so essential
 # (deletion inviable) and non-essential (deletion viable) read the same colour
-# across figures. All genes takes the ochre slot 2 the split previously used: the
-# old green sat too close to the teal that non-essential now wears.
+# across figures. All genes takes figure 1 panel B's DIT-HAP colour (Cell
+# slot 3), so the DIT-HAP library reads the same in both figures.
 ALL_GENES_LABEL = "All genes"
-ALL_GENE_BAR_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
+ALL_GENE_BAR_COLOR = cns.get_hexcolors_from_apalette([3], HOUSE_PALETTE)[0]
 GROUP_COLORS = {
     NON_ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([1], HOUSE_PALETTE)[0],
     ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0],
 }
-HD_DIT_HAP_LABEL = "HD DIT-HAP"
-LD_DIT_HAP_LABEL = "LD DIT-HAP"
+DIT_HAP_LABEL = "DIT-HAP"
 TRADITIONAL_TNSEQ_LABEL = "Traditional Tn-Seq"
 SPORE_LABEL = "Spore-to-YES6 1328"
 
@@ -306,10 +305,9 @@ class FigureS1Config:
     pbl_pbr: Path
     tech: Path
     bio: Path
-    annotations: Path
-    annotations_traditional: Path
-    annotations_ld: Path
-    annotations_spore: Path
+    density: Path
+    density_traditional: Path
+    density_spore: Path
     annotation_reference: Path
     output_pdf: Path
     output_review: Path
@@ -321,10 +319,9 @@ class FigureS1Config:
             self.pbl_pbr,
             self.tech,
             self.bio,
-            self.annotations,
-            self.annotations_traditional,
-            self.annotations_ld,
-            self.annotations_spore,
+            self.density,
+            self.density_traditional,
+            self.density_spore,
             self.annotation_reference,
         ]
         for path in inputs:
@@ -343,10 +340,9 @@ def build_scatter_frame(table: pd.DataFrame, spec: ScatterSpec) -> pd.DataFrame:
     return table.loc[is_positive, [spec.x, spec.y]]
 
 
-def build_insertion_counts(annotations: pd.DataFrame) -> pd.Series:
-    """Count in-gene insertions per gene."""
-    is_in_gene = annotations[ANNOTATION_TYPE_COLUMN] == GENE_TYPE
-    return annotations.loc[is_in_gene, ANNOTATION_GENE_COLUMN].value_counts()
+def build_insertion_counts(density: pd.DataFrame) -> pd.Series:
+    """Take each gene's retained in-gene insertion count from the density report."""
+    return density.set_index(DENSITY_GENE_COLUMN)[DENSITY_COUNT_COLUMN]
 
 
 def build_count_histogram(counts: pd.Series) -> pd.DataFrame:
@@ -398,8 +394,8 @@ def draw_figure(
 ) -> cns.multipanel:
     """Draw the three replicate panels, the count panels in their rows, and every letter.
 
-    Row 1 is the all-gene histogram; the three-library essentiality comparison
-    (E-G) shares the row after it. Returns the multipanel itself, not just its
+    Row 1 is the all-gene histogram; the essentiality comparison (E-F) shares
+    the row after it, with G stacked under F. Returns the multipanel itself, not just its
     figure: cnsplots keeps the measured-layout draw callback as a weak
     reference, so the caller must hold the object until the file is written or
     the panels stay unmeasured.
@@ -494,7 +490,7 @@ def render_count_panel(ax: Axes, panel: CountPanel) -> None:
 
 
 def median_position(median: float) -> float:
-    """Bin-space x of a count: bins are right-open and the >=300 tail is one bar."""
+    """Bin-space x of a count: bins are right-open and the tail is one bar."""
     return min(median, COUNT_TAIL_START) / COUNT_BIN_WIDTH - 0.5
 
 
@@ -713,27 +709,25 @@ def run(config: FigureS1Config) -> tuple[float, float]:
     frames = tuple(
         build_scatter_frame(table, spec) for table, spec in zip(tables, PANEL_SPECS, strict=True)
     )
-    annotations = read_tsv_columns(config.annotations, ANNOTATION_COLUMNS)
-    traditional_annotations = read_tsv_columns(config.annotations_traditional, ANNOTATION_COLUMNS)
-    ld_annotations = read_tsv_columns(config.annotations_ld, ANNOTATION_COLUMNS)
-    spore_annotations = read_tsv_columns(config.annotations_spore, ANNOTATION_COLUMNS)
-    gene_counts = build_insertion_counts(annotations)
-    traditional_counts = build_insertion_counts(traditional_annotations)
-    ld_counts = build_insertion_counts(ld_annotations)
-    spore_counts = build_insertion_counts(spore_annotations)
+    density = read_tsv_columns(config.density, DENSITY_COLUMNS)
+    traditional_density = read_tsv_columns(config.density_traditional, DENSITY_COLUMNS)
+    spore_density = read_tsv_columns(config.density_spore, DENSITY_COLUMNS)
+    gene_counts = build_insertion_counts(density)
+    traditional_counts = build_insertion_counts(traditional_density)
+    spore_counts = build_insertion_counts(spore_density)
     essentiality = read_essentiality(config.annotation_reference)
 
     count_panels = (
         CountPanel(
             letter="D",
-            title=HD_DIT_HAP_LABEL,
+            title=DIT_HAP_LABEL,
             frame=build_count_histogram(gene_counts),
             medians={ALL_GENES_LABEL: float(gene_counts.median())},
             series=ALL_GENE_SERIES,
         ),
         CountPanel(
             letter="E",
-            title=HD_DIT_HAP_LABEL,
+            title=DIT_HAP_LABEL,
             frame=build_group_histogram(gene_counts, essentiality),
             medians=build_group_medians(gene_counts, essentiality),
             series=GROUP_SERIES,
@@ -747,13 +741,6 @@ def run(config: FigureS1Config) -> tuple[float, float]:
         ),
         CountPanel(
             letter="G",
-            title=LD_DIT_HAP_LABEL,
-            frame=build_group_histogram(ld_counts, essentiality),
-            medians=build_group_medians(ld_counts, essentiality),
-            series=GROUP_SERIES,
-        ),
-        CountPanel(
-            letter="H",
             title=SPORE_LABEL,
             frame=build_group_histogram(spore_counts, essentiality),
             medians=build_group_medians(spore_counts, essentiality),
@@ -784,25 +771,19 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tech", type=Path, required=True, help="Technical replicate parquet")
     parser.add_argument("--bio", type=Path, required=True, help="Biological replicate parquet")
     parser.add_argument(
-        "--annotations", type=Path, required=True, help="HD_DIT_HAP insertion annotations TSV"
+        "--density", type=Path, required=True, help="HD_DIT_HAP insertion-density report TSV"
     )
     parser.add_argument(
-        "--annotations-traditional",
+        "--density-traditional",
         type=Path,
         required=True,
-        help="LD_haploid (Traditional Tn-Seq) insertion annotations TSV",
+        help="LD_haploid (Traditional Tn-Seq) insertion-density report TSV",
     )
     parser.add_argument(
-        "--annotations-ld",
+        "--density-spore",
         type=Path,
         required=True,
-        help="LD_DIT_HAP insertion annotations TSV",
-    )
-    parser.add_argument(
-        "--annotations-spore",
-        type=Path,
-        required=True,
-        help="Spore2YES6_1328 insertion annotations TSV",
+        help="Spore2YES6_1328 insertion-density report TSV",
     )
     parser.add_argument(
         "--annotation-reference",
@@ -833,10 +814,9 @@ def main() -> int:
         pbl_pbr=args.pbl_pbr,
         tech=args.tech,
         bio=args.bio,
-        annotations=args.annotations,
-        annotations_traditional=args.annotations_traditional,
-        annotations_ld=args.annotations_ld,
-        annotations_spore=args.annotations_spore,
+        density=args.density,
+        density_traditional=args.density_traditional,
+        density_spore=args.density_spore,
         annotation_reference=args.annotation_reference,
         output_pdf=args.output_pdf,
         output_review=args.output_review,
