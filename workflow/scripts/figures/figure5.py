@@ -5,14 +5,14 @@ Figure 5 — Intra-gene DR profiles
 =================================
 
 The final figure's first panel: one gene's insertion-level fitness profile
-along its protein, with the gene's protein domains drawn underneath like a
+along its protein, with the gene's protein domains drawn over the points like a
 CDS/intron track.
 
 Panel A pins the worked gene to eso1 (SPBC16A3.11): every in-gene insertions's
-DR is scattered at the residue it affects, split by insertion direction. Below
-the points, a gene-model-style bar carries eso1's Pfam domains as boxes on a
-baseline, so a domain and the insertions that fall in it read on one shared
-amino-acid axis.
+DR is scattered at the residue it affects, split by insertion direction. Above
+the points, across the panel's top band, a gene-model-style bar carries eso1's
+Pfam domains as boxes on a baseline, so a domain and the insertions that fall
+in it read on one shared amino-acid axis.
 
 The insertion table is the 4a_domain_differences stage's prepared per-insertion
 frame (same columns that stage segments on: the in-gene CDS position and the
@@ -159,19 +159,22 @@ DOMAIN_LABELS = {
 POINT_SIZE = 16.0
 POINT_ALPHA = 0.60  # low enough that overlapping directions show through each other
 GENE_TITLE_FONT_PT = 7.0
-TITLE_PAD_PT = 11.0  # title baseline sits above the one-row legend over the axes
+TITLE_PAD_PT = 14.0  # title baseline sits above the one-row legend over the axes
 LEGEND_FONT_PT = 6.5
 DOMAIN_LABEL_FONT_PT = 4.2
 
-Y_LIMITS = (-0.98, 0.12)
+# The floor clears the lowest point (-0.75); the ceiling sits just above the
+# domain labels, which ride the axis top.
+Y_LIMITS = (-0.80, 0.25)
 Y_TICKS = (-0.75, -0.50, -0.25, 0.00)
 X_TICK_STEP = 200
 X_LABEL = "Amino acid position"
 Y_LABEL = "DR"
 
 # Domain track: a baseline with boxes, the same vocabulary as the cdc7 gene
-# model in Figure 1 panel F, drawn inside the panel's lower empty band.
-DOMAIN_TRACK_Y = -0.90
+# model in Figure 1 panel F, drawn in the band above the data so the track
+# reads as the top row of the panel.
+DOMAIN_TRACK_Y = 0.15
 DOMAIN_BOX_HEIGHT = 0.06
 DOMAIN_LABEL_GAP = 0.01
 DOMAIN_BASELINE_COLOR = cns.GRAY
@@ -298,7 +301,7 @@ def draw_figure(profile: Eso1Profile) -> cns.multipanel:
 
 
 def render_panel(ax: Axes, profile: Eso1Profile) -> None:
-    """Scatter the insertions by direction and draw the domain track below them."""
+    """Scatter the insertions by direction and draw the domain track above them."""
     for direction in DIRECTIONS:
         rows = profile.insertions.loc[profile.insertions[InsertionCol.DIRECTION] == direction]
         ax.scatter(
@@ -390,8 +393,8 @@ def add_direction_legend(ax: Axes) -> None:
         bbox_to_anchor=(0.5, 1.0),
         ncol=len(DIRECTIONS),
         frameon=False,
-        borderaxespad=0.0,
-        borderpad=0.0,
+        borderaxespad=0.25,
+        borderpad=0.25,
         handlelength=0.8,
         handletextpad=0.3,
         columnspacing=1.0,
