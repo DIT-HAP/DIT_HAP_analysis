@@ -37,12 +37,11 @@ Version:  3.0.0
 # IMPORTS
 # =============================================================================
 # 1. Standard Library Imports
-import re
 from pathlib import Path
+import re
 
 # 2. Data Processing Imports
 import pandas as pd
-
 
 # =============================================================================
 # GLOBAL CONSTANTS
@@ -58,11 +57,20 @@ TSS_COLUMNS = [
     "Start_codon_coordinate",
     "Gene_type",
 ]
-TRANSCRIPT_TSS_COLUMNS = TSS_COLUMNS + ["Transcript_ID", "Transcript_type", "Has_five_prime_UTR"]
+TRANSCRIPT_TSS_COLUMNS = [*TSS_COLUMNS, "Transcript_ID", "Transcript_type", "Has_five_prime_UTR"]
 
-TRANSCRIPT_FEATURE_TYPES = frozenset({
-    "mRNA", "lncRNA", "tRNA", "snoRNA", "rRNA", "sncRNA", "snRNA", "pseudogenic_transcript",
-})
+TRANSCRIPT_FEATURE_TYPES = frozenset(
+    {
+        "mRNA",
+        "lncRNA",
+        "tRNA",
+        "snoRNA",
+        "rRNA",
+        "sncRNA",
+        "snRNA",
+        "pseudogenic_transcript",
+    }
+)
 
 SYSTEMATIC_ID_PATTERN = re.compile(r"ID=(\S+?)(?:$|(?:|\.\d(?::\S+|));)")
 TRANSCRIPT_ID_PATTERN = re.compile(r"ID=([^:;]+)")
@@ -100,9 +108,11 @@ def build_gene_table(gff: pd.DataFrame) -> pd.DataFrame:
     )
     genes["Gene_type"] = genes["Gene_type"].str.replace(r"_gene$", "", regex=True)
     genes["TSS_coordinate"] = genes["Start"].where(genes["Strand"] == "+", genes["End"])
-    genes["Start_codon_coordinate"] = genes["Systematic ID"].map(
-        _start_codons(gff, "Systematic ID")
-    ).where(genes["Gene_type"] == "protein_coding")
+    genes["Start_codon_coordinate"] = (
+        genes["Systematic ID"]
+        .map(_start_codons(gff, "Systematic ID"))
+        .where(genes["Gene_type"] == "protein_coding")
+    )
     return (
         genes[TSS_COLUMNS]
         .sort_values(["Chr", "TSS_coordinate", "Systematic ID"], kind="stable")
@@ -144,11 +154,17 @@ def build_transcript_table(gff: pd.DataFrame) -> pd.DataFrame:
     transcripts = gff[gff["Feature"].isin(TRANSCRIPT_FEATURE_TYPES)].copy()
     transcripts["Transcript_ID"] = transcripts["Transcript"]
     transcripts["Transcript_type"] = transcripts["Feature"]
-    transcripts["Has_five_prime_UTR"] = transcripts["Transcript_ID"].isin(_five_prime_utr_parents(gff))
-    transcripts["TSS_coordinate"] = transcripts["Start"].where(transcripts["Strand"] == "+", transcripts["End"])
-    transcripts["Start_codon_coordinate"] = transcripts["Transcript_ID"].map(
-        _start_codons(gff, "Transcript")
-    ).where(transcripts["Transcript_type"] == "mRNA")
+    transcripts["Has_five_prime_UTR"] = transcripts["Transcript_ID"].isin(
+        _five_prime_utr_parents(gff)
+    )
+    transcripts["TSS_coordinate"] = transcripts["Start"].where(
+        transcripts["Strand"] == "+", transcripts["End"]
+    )
+    transcripts["Start_codon_coordinate"] = (
+        transcripts["Transcript_ID"]
+        .map(_start_codons(gff, "Transcript"))
+        .where(transcripts["Transcript_type"] == "mRNA")
+    )
     table = transcripts.merge(gene_metadata, on="Systematic ID", how="left")
     return (
         table[TRANSCRIPT_TSS_COLUMNS]

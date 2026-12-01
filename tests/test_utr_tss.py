@@ -1,13 +1,12 @@
 """Tests for workflow/src/utr/tss.py — GFF3 gene/transcript TSS extraction."""
 
-import sys
 from pathlib import Path
+import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pandas as pd
 import pytest
-
 from workflow.src.utr.tss import (
     TRANSCRIPT_TSS_COLUMNS,
     TSS_COLUMNS,
@@ -54,7 +53,11 @@ def test_parse_gff_has_systematic_id(tmp_path):
     assert len(gff) == 16
     assert gff["Systematic ID"].notna().all()
     assert gff.loc[gff["Feature"] == "gene", "Systematic ID"].tolist() == [
-        "SPAC001.01", "SPAC002.02c", "SPAC003.03", "SPB004.04", "SPB005.05c",
+        "SPAC001.01",
+        "SPAC002.02c",
+        "SPAC003.03",
+        "SPB004.04",
+        "SPB005.05c",
     ]
 
 
@@ -172,7 +175,9 @@ def test_real_pombase_release_counts():
     assert len(transcript_table) == 12_698
     assert transcript_table["Has_five_prime_UTR"].sum() == 4_531
     assert (transcript_table.groupby("Systematic ID").size() > 1).sum() == 13
-    assert (transcript_table.groupby("Systematic ID")["TSS_coordinate"].nunique() > 1).sum() == 8
+    tss_min = transcript_table.groupby("Systematic ID")["TSS_coordinate"].min()
+    tss_max = transcript_table.groupby("Systematic ID")["TSS_coordinate"].max()
+    assert (tss_min != tss_max).sum() == 8
 
     assert gene_table["Start_codon_coordinate"].notna().sum() == 5_126
     assert transcript_table["Start_codon_coordinate"].notna().sum() == 5_137

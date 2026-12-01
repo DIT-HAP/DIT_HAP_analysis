@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
 """
 Extract TSS Coordinates from a PomBase GFF3
@@ -28,7 +27,8 @@ Output
 Usage
 -----
     python workflow/scripts/utr/extract_tss_from_gff3.py \\
-        --gff3 resources/external/pombase/2026-06-01/genome_sequence_and_features/Schizosaccharomyces_pombe_all_chromosomes.gff3 \\
+        --gff3 resources/external/pombase/2026-06-01/genome_sequence_and_features/\\
+        Schizosaccharomyces_pombe_all_chromosomes.gff3 \\
         --output-gene results/4b_utr/reference/2026-06-01/tss_gene.tsv \\
         --output-transcript results/4b_utr/reference/2026-06-01/tss_transcript.tsv
 
@@ -42,19 +42,19 @@ Version:  3.1.0
 # =============================================================================
 # 1. Standard Library Imports
 import argparse
-import sys
 from dataclasses import dataclass
 from pathlib import Path
+import sys
 
 # 2. Project Path Setup & Imports
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
 
-from logging_setup import setup_logger  # noqa: E402
-from utr.tss import build_gene_table, build_transcript_table, parse_gff  # noqa: E402
-
 # 3. Third-party Imports
-from loguru import logger  # noqa: E402
+from loguru import logger
+
+from logging_setup import setup_logger
+from utr.tss import build_gene_table, build_transcript_table, parse_gff
 
 
 # =============================================================================
@@ -63,6 +63,7 @@ from loguru import logger  # noqa: E402
 @dataclass(kw_only=True, slots=True, frozen=True)
 class ExtractTSSConfig:
     """Input GFF3 and the gene- and transcript-level output tables."""
+
     gff3: Path
     output_gene: Path
     output_transcript: Path
@@ -100,11 +101,22 @@ def run(config: ExtractTSSConfig) -> None:
 # =============================================================================
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments and return the populated namespace."""
-    parser = argparse.ArgumentParser(description="Extract gene/transcript TSS coordinates from a PomBase GFF3")
-    parser.add_argument("--gff3", type=Path, required=True, help="PomBase Schizosaccharomyces_pombe_all_chromosomes.gff3")
+    parser = argparse.ArgumentParser(
+        description="Extract gene/transcript TSS coordinates from a PomBase GFF3"
+    )
+    parser.add_argument(
+        "--gff3",
+        type=Path,
+        required=True,
+        help="PomBase Schizosaccharomyces_pombe_all_chromosomes.gff3",
+    )
     parser.add_argument("--output-gene", type=Path, required=True, help="Output gene-level TSS TSV")
-    parser.add_argument("--output-transcript", type=Path, required=True, help="Output transcript-level TSS TSV")
-    parser.add_argument("-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging")
+    parser.add_argument(
+        "--output-transcript", type=Path, required=True, help="Output transcript-level TSS TSV"
+    )
+    parser.add_argument(
+        "-v", "--verbose", action="store_true", help="Enable verbose (DEBUG) logging"
+    )
     return parser.parse_args()
 
 
