@@ -648,7 +648,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ## Figure 5 — 基因内 DR 剖面与蛋白 domain 注释
 
-**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由单行面板推出（实测 116.4 pt）；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），其余留白。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 排出。
+**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由单行面板推出（实测 125.4 pt）；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），其余留白。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 排出。
 
 **当前只有 Panel A**。这张图钉死在一个示例基因 eso1（SPBC16A3.11；872 aa）上：14 个 in-gene 插入（7 个 TTAA 位点 × Forward/Reverse 两个方向）按受影响残基摆在共用的氨基酸坐标上，Pfam domain 注释画在点云下方的基因模型式轨道里。
 
@@ -663,7 +663,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 画法 | 每个插入一个点，两个方向都是圆点、只用颜色区分：Forward Cell palette 槽 1（青 `#2f7e8f`）、Reverse 槽 2（琥珀 `#e1a22e`）；`s=16` pt²、`alpha=0.60`、无描边——低透明度让两个方向重叠时互相透出。同一位点的两个方向共用一个残基，x 加 ±3 aa 的 dodge 只为让两个点可辨（872 aa 轴宽下远小于一个 marker） |
 | Domain 轨道 | 与 Figure 1F 的 cdc7 基因模型同一套画法：grey 基线（0.8 pt）上画 domain 盒，盒高 0.06 个 y 单位，填 palette 槽 3（靛 `#4e5a8a`）；盒上方 4.2 pt 黑字标短名（`Pol η` / `HhH` / `UBZ` / `zf-C2H2` / `AcTase`，全名见脚本 `DOMAIN_LABELS` 注释）。只画 PFAM 行（eso1 共 5 个：PF00817 / PF21704 / PF18439 / PF13878 / PF13880）；出现未命名的 Pfam 条目会 fail-fast |
 | 轴 | x 氨基酸位置 1…872（全长），刻度 1 / 200 / 400 / 600 / 800；y `DR` −0.98…0.12，刻度 −0.75 / −0.50 / −0.25 / 0。轨道基线在 y = −0.90，即数据下方的空带 |
-| 版式 | 标准单 panel：axes `120 × 80` pt（`margin_bottom=22`、`margin_right=0`）；左侧实测装饰约 36 pt，画布其余留白。panel title 为斜体加粗的基因名 `eso1`（7 pt，house 的基因名写法）；字母 A 在 axes 左上外；图例在 axes 右上角（无边框、6.5 pt、两色圆点，`markerscale=1.0` 抵消 cnsplots 默认的 0.5 缩小，圆点与图内一致） |
+| 版式 | 标准单 panel：axes `120 × 80` pt（`margin_bottom=22`、`margin_right=0`）；左侧实测装饰约 36 pt，画布其余留白。panel title 为斜体加粗的基因名 `eso1`（7 pt，house 的基因名写法），`pad=11` pt 抬高以让出图例行；字母 A 在 axes 左上外。图例不放进数据区（放右上角会被误读成实际插入）：在 axes 上缘上方排成一行两列（`Forward` / `Reverse`、无边框、6.5 pt、两色圆点、居中于标题下方），`markerscale=1.0` 抵消 cnsplots 默认的 0.5 缩小，圆点与图内一致 |
 | 产物 | 并入 `figure5.pdf` |
 
 **产物**：
@@ -672,9 +672,9 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 |---|---|
 | `results/7a_figures/figure5.pdf` | 最终矢量图：单页 A4，内容距左、上、右各 40 pt |
 | `results/7a_figures/figure5.review.png` | 360 dpi 评审位图，由最终 PDF 栅格化 |
-| `results/7a_figures/_work/figure5_canvas.pdf` | 贴 A4 前的内容画布（515.28 × 116.4 pt）；排查版式时看这个 |
+| `results/7a_figures/_work/figure5_canvas.pdf` | 贴 A4 前的内容画布（515.28 × 125.4 pt）；排查版式时看这个 |
 
-**可调旋钮（全部在 `workflow/scripts/figures/figure5.py` 顶部）**：`GENE_ID` / `GENE_NAME`（示例基因）、`DIRECTION_COLORS` / `DIRECTION_DODGE_AA`、`DOMAIN_LABELS` / `DOMAIN_TRACK_Y` / `DOMAIN_BOX_HEIGHT` / `DOMAIN_LABEL_FONT_PT`、`PANEL_WIDTH_PT` / `PANEL_HEIGHT_PT`、`Y_LIMITS` / `Y_TICKS` / `X_TICK_STEP`。
+**可调旋钮（全部在 `workflow/scripts/figures/figure5.py` 顶部）**：`GENE_ID` / `GENE_NAME`（示例基因）、`DIRECTION_COLORS` / `DIRECTION_DODGE_AA`、`DOMAIN_LABELS` / `DOMAIN_TRACK_Y` / `DOMAIN_BOX_HEIGHT` / `DOMAIN_LABEL_FONT_PT`、`PANEL_WIDTH_PT` / `PANEL_HEIGHT_PT`、`TITLE_PAD_PT`（标题与图例行的高度分配）、`Y_LIMITS` / `Y_TICKS` / `X_TICK_STEP`。
 
 ---
 

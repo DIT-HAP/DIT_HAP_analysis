@@ -159,6 +159,7 @@ DOMAIN_LABELS = {
 POINT_SIZE = 16.0
 POINT_ALPHA = 0.60  # low enough that overlapping directions show through each other
 GENE_TITLE_FONT_PT = 7.0
+TITLE_PAD_PT = 11.0  # title baseline sits above the one-row legend over the axes
 LEGEND_FONT_PT = 6.5
 DOMAIN_LABEL_FONT_PT = 4.2
 
@@ -327,7 +328,7 @@ def render_panel(ax: Axes, profile: Eso1Profile) -> None:
         fontsize=GENE_TITLE_FONT_PT,
         fontstyle="italic",
         fontweight="bold",
-        pad=2.0,
+        pad=TITLE_PAD_PT,  # clears the legend row, which sits just above the axes
     )
     add_direction_legend(ax)
 
@@ -368,7 +369,7 @@ def draw_domain_track(ax: Axes, domains: pd.DataFrame, protein_length: int) -> N
 
 
 def add_direction_legend(ax: Axes) -> None:
-    """Draw the Forward / Reverse key in the panel's empty upper-right corner."""
+    """Draw the Forward / Reverse key as one row above the axes, under the title."""
     handles = [
         Line2D(
             [],
@@ -385,11 +386,15 @@ def add_direction_legend(ax: Axes) -> None:
     ax.legend(
         handles,
         DIRECTIONS,
-        loc="upper right",
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.0),
+        ncol=len(DIRECTIONS),
         frameon=False,
-        borderaxespad=0.2,
+        borderaxespad=0.0,
+        borderpad=0.0,
         handlelength=0.8,
         handletextpad=0.3,
+        columnspacing=1.0,
         labelspacing=0.25,
         fontsize=LEGEND_FONT_PT,
         markerscale=1.0,  # cnsplots shrinks legend keys to 0.5; keep them at the plotted size

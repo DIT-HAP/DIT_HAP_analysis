@@ -861,6 +861,22 @@ def test_build_profile_rejects_an_unknown_insertion_direction():
         figure5.build_profile(insertions, domains, peptide)
 
 
+def test_direction_legend_is_one_row_above_the_axes():
+    """The Forward / Reverse key sits over the frame, where it cannot read as points."""
+    insertions, domains, peptide = _figure5_tables()
+    profile = figure5.build_profile(insertions, domains, peptide)
+    fig, ax = plt.subplots()
+
+    figure5.render_panel(ax, profile)
+
+    legend = ax.get_legend()
+    assert legend is not None
+    assert [text.get_text() for text in legend.get_texts()] == ["Forward", "Reverse"]
+    fig.canvas.draw()
+    assert legend.get_window_extent().y0 >= ax.get_window_extent().y1
+    plt.close(fig)
+
+
 def test_figure5_run_assembles_one_page(tmp_path: Path):
     """Figure 5 is one A4 page carrying the panel's gene and domain labels."""
     if shutil.which("pdftocairo") is None:
