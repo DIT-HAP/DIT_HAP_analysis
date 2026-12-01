@@ -209,14 +209,16 @@ ESSENTIAL_LABEL = "Essential"
 ESSENTIALITY_GROUP_LABELS = {"V": NON_ESSENTIAL_LABEL, "E": ESSENTIAL_LABEL}
 ESSENTIALITY_GROUPS = tuple(ESSENTIALITY_GROUP_LABELS)
 
-# DIT-HAP keeps the series colour Figure 1 gives it; the essentiality split
-# uses palette positions 2/3, the greyscale-separable pair the house style
-# reserves for two-series comparisons.
+# The essentiality split carries figure 1's class colours — viable teal (slot 1)
+# and inviable red (slot 0), panel E's inviable/viable pair — so essential
+# (deletion inviable) and non-essential (deletion viable) read the same colour
+# across figures. All genes takes the ochre slot 2 the split previously used: the
+# old green sat too close to the teal that non-essential now wears.
 ALL_GENES_LABEL = "All genes"
-ALL_GENE_BAR_COLOR = cns.get_hexcolors_from_apalette([4], HOUSE_PALETTE)[0]
+ALL_GENE_BAR_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
 GROUP_COLORS = {
-    NON_ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0],
-    ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([3], HOUSE_PALETTE)[0],
+    NON_ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([1], HOUSE_PALETTE)[0],
+    ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0],
 }
 HD_DIT_HAP_LABEL = "HD DIT-HAP"
 LD_DIT_HAP_LABEL = "LD DIT-HAP"
