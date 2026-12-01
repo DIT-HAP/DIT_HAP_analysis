@@ -250,9 +250,9 @@ LFC_LEGEND_HALF_HEIGHT_PT = 8.4
 DIT_HAP_SERIES = "DIT-HAP"
 FACS_SERIES_PREFIX = "FACS "
 # The workbook covers ten genes; panel F keeps only these four in a 2 x 2 grid
-# (user decision on 2026-11-13). The order on the page is alphabetical: cut8
-# and fal1 on the top row, leu1 and rpl3601 below.
-FACS_SHOWN_GENES = ("cut8", "fal1", "leu1", "rpl3601")
+# (user decision on 2026-11-13). The tuple is the page order, row-major: leu1
+# and cut8 on the top row, fal1 and rpl3601 below (user decision on 2026-12-01).
+FACS_SHOWN_GENES = ("leu1", "cut8", "fal1", "rpl3601")
 # The two FACS strains are independent isolates, not replicates, so both are
 # drawn and each gets its own Cell-palette colour.
 FACS_STRAIN_ORDER = ("Strain#1", "Strain#2")
@@ -986,7 +986,7 @@ def render_lfc_trajectory_panel(ax: Axes, frame: pd.DataFrame) -> None:
 
 def render_facs_panel(container: Axes, frame: pd.DataFrame) -> None:
     """Draw one mini axes per FACS gene plus the grid's shared labels and legend."""
-    genes = sorted(frame["gene"].unique())
+    genes = FACS_SHOWN_GENES
     n_rows = facs_gene_rows(frame)
     # One shared, outward-rounded scale lets the ten genes be compared directly.
     y_limits = floor(frame["lfc"].min()), ceil(frame["lfc"].max())

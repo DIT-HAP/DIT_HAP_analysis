@@ -517,9 +517,9 @@ def test_facs_panel_draws_one_mini_axes_per_gene_with_shared_limits():
     render_facs_panel(container, frame)
 
     mini_axes = container.child_axes
-    assert [ax.title.get_text() for ax in mini_axes] == ["cut8", "fal1", "leu1", "rpl3601"]
-    assert len(mini_axes[0].lines) == 4  # DIT-HAP, two FACS strains, zero line
-    assert len(mini_axes[1].lines) == 3  # fal1 has no Strain#2 block
+    assert [ax.title.get_text() for ax in mini_axes] == ["leu1", "cut8", "fal1", "rpl3601"]
+    assert len(mini_axes[0].lines) == 3  # leu1 has no Strain#2 block
+    assert len(mini_axes[1].lines) == 4  # cut8: DIT-HAP, two FACS strains, zero line
     assert mini_axes[0].get_ylim() == mini_axes[1].get_ylim()
     legend = container.get_legend()
     assert legend is not None
