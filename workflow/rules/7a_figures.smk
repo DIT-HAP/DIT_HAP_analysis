@@ -196,10 +196,12 @@ rule plot_figure3:
             f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/gene_level/"
             "fitting_results.tsv"
         ),
-        # Panel D: the grid variant's final clusters (raw DR/DL + the 9-cell id).
+        # Panels D-F: the grid variant's final clusters (A/DR/DL + the 9-cell
+        # id): D's grey all-gene cloud, E's nine-cell grid, and F's per-cluster
+        # Gompertz curves.
         grid_clusters=final_clusters_path("HD_DIT_HAP", "grid9"),
-        # Panel E: that same partition's GO slim enrichment (the script keeps the
-        # BP rows and each cluster's three most significant terms).
+        # Panel G: that same partition's GO slim enrichment (the script keeps
+        # the BP rows and each cluster's three most significant terms).
         go_slim=(
             f"results/3c_enrichment/HD_DIT_HAP/grid9/"
             f"{DATASETS['reference']['pombase_version']}/go_enrichment_slim.tsv"
