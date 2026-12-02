@@ -126,11 +126,9 @@ class _GridSpecification:
 # Panel-label offsets from the axes corner. cnsplots defaults both to 0, which
 # puts the letter on top of the y tick labels; measured over a 2x6 log grid,
 # 12.5 pt is the smallest offset with no overlap against either the tick labels
-# or the axes title. cnsplots stores these pads in display pixels, so the value
-# must be rescaled whenever HOUSE_FIGURE_DPI changes.
+# or the axes title. apply_house_style takes it as an override, so the final
+# figures (whose letters sit at the axes corner by design) pass 0.
 PANEL_LABEL_PAD_PT = 12.5
-PANEL_LABEL_PAD_LEFT_PX = PANEL_LABEL_PAD_PT * HOUSE_FIGURE_DPI / 72
-PANEL_LABEL_PAD_TOP_PX = PANEL_LABEL_PAD_PT * HOUSE_FIGURE_DPI / 72
 
 # Uppercase A-Z, then A1, A2, ... A bare chr(65 + i) emits '[', '\\', ']' past Z.
 _ALPHABET_SIZE = 26
@@ -291,7 +289,25 @@ def apply_symlog_scale(ax: Axes, *, x: bool = True, y: bool = True) -> None:
             ax.yaxis.set_minor_locator(plt.NullLocator())
 
 
-def apply_house_style() -> None:
+_SCATTER_MARKERS_UNCLIPPED = False
+
+
+def unclip_scatter_markers() -> None:
+    """Draw scatter markers whole: matplotlib clips their ink at the axes edge."""
+    global _SCATTER_MARKERS_UNCLIPPED
+    if _SCATTER_MARKERS_UNCLIPPED:
+        return
+    scatter = Axes.scatter
+
+    def unclipped_scatter(self: Axes, *args: Any, **kwargs: Any) -> Any:
+        kwargs.setdefault("clip_on", False)
+        return scatter(self, *args, **kwargs)
+
+    Axes.scatter = unclipped_scatter
+    _SCATTER_MARKERS_UNCLIPPED = True
+
+
+def apply_house_style(*, panel_label_pad_pt: float = PANEL_LABEL_PAD_PT) -> None:
     """Configure cnsplots with the project house style: Cell palette, viridis, Arial-first fonts."""
     cns.settings.font_sans_serif = FONT_SANS_SERIF
     cns.settings.panel_label_fontname = None  # inherit the resolved font stack
@@ -300,8 +316,10 @@ def apply_house_style() -> None:
     cns.settings.pdf_fonttype = 42
     cns.settings.svg_fonttype = "none"  # keep SVG text editable
 
-    cns.settings.panel_pad_left = PANEL_LABEL_PAD_LEFT_PX
-    cns.settings.panel_pad_top = PANEL_LABEL_PAD_TOP_PX
+    # cnsplots stores these pads in display pixels: rescale from the pt override.
+    panel_label_pad_px = panel_label_pad_pt * HOUSE_FIGURE_DPI / 72
+    cns.settings.panel_pad_left = panel_label_pad_px
+    cns.settings.panel_pad_top = panel_label_pad_px
 
     cns.settings.figure_dpi = HOUSE_FIGURE_DPI
     cns.settings.savefig_dpi = HOUSE_FIGURE_DPI
@@ -313,6 +331,16 @@ def apply_house_style() -> None:
     cns.settings.palette_qual = HOUSE_PALETTE
     cns.settings.palette_seq = DENSITY_CMAP
     cns.setup_matplotlib(color_cycle=HOUSE_PALETTE, color_map=DENSITY_CMAP)
+
+
+def apply_final_figure_style() -> None:
+    """House style for the final figures: letters at the axes corner, markers drawn whole.
+
+    Pipeline stage figures keep plain ``apply_house_style``: their axes truncate
+    outliers on purpose, and unclipped markers would draw those outside the frame.
+    """
+    apply_house_style(panel_label_pad_pt=0)
+    unclip_scatter_markers()
 
 
 def panel_labels(n: int) -> list[str]:

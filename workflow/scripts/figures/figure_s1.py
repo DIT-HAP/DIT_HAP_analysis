@@ -4,40 +4,59 @@
 Figure S1 — Library-prep reproducibility: PBL/PBR, technical and biological replicates
 ======================================================================================
 
-Three density scatter panels from the 1a_pcr_qc stage, plus the distribution of
-insertions per gene for HD_DIT_HAP:
+Three density scatter panels from the 1a_pcr_qc stage, plus four histograms of
+insertions per gene:
 
   A  PBL versus PBR reads of one library (the two primers agree);
   B  technical replicate — one sample processed in two upstream projects;
   C  biological replicate — two samples within one project;
-  D  how many insertions each coding gene carries (histogram of counts).
+  D  how many retained in-gene insertions each DIT-HAP gene carries;
+  E  the same DIT-HAP counts split by deletion-library essentiality:
+     non-essential genes above the zero line, essential genes below;
+  F  the same split for the LD_haploid library (Traditional Tn-Seq);
+  G  the same split for the Spore2YES6_1328 library, stacked under F so the
+     two libraries' distributions read as one vertical comparison.
 
 The 1a_pcr_qc stage first drew panels A-C inside its 2x2 QC figure. This script
 re-renders them on a publication canvas: it imports no stage module from
 ``workflow/src`` and carries its own copy of the density colouring, log axes
 and n/r/P annotation, so retuning Figure S1 cannot change another stage's
-output. Panel D is new here: it counts in-gene insertions per gene straight
-from the released insertion annotations. Genes with no in-gene insertion are
-absent from that table, so the distribution covers only the genes that carry at
-least one.
+output. Panels D-G are new here: they read each gene's ``total_insertions``
+straight from that library's upstream insertion-density report, which counts the
+in-gene insertion sites in the same filtered (and, where biological replicates
+exist, FR-imputed) table the density analysis uses. E-G split those counts by
+the 1c annotation reference's ``deletion_essentiality`` (E = essential, V =
+non-essential; Not_determined genes appear in D but in neither half). Genes with
+no in-gene insertion are absent from the report, so the distributions cover only
+the genes that carry at least one. Each count panel marks every series' median
+with a dashed guide in that series' colour and the median value.
 
 The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
 content-sized canvas and the assembly mounts it 40 pt in from the A4 page's
 top-left corner, leaving the rest of the page blank. Within the content, A-C fill
-the first row and ``mp.newline()`` puts D at the left of the second. Each
-panel's box is its axes size plus the
-y-axis decoration multipanel measures at render time, so a longer ylabel pushes
-its own panel right instead of overlapping the previous one; the panel letters
-are placed by multipanel at the left edge of each panel's column.
+the first row; D-F the second (all genes, then the DIT-HAP and Traditional Tn-Seq
+essentiality splits), and G sits directly below F so those two libraries can be
+compared up-down.
+Each panel's box is its axes size plus the y-axis and title decoration
+multipanel measures at render time, so a longer ylabel pushes its own panel
+right instead of overlapping the previous one, and the titled count panels
+keep their axes aligned; the panel letters are placed by multipanel at the left
+edge of each panel's column.
 
 Input
 -----
 - results/1a_pcr_qc/_work/pbl_pbr.parquet   Columns: PBL, PBR
 - results/1a_pcr_qc/_work/tech.parquet      Columns: Reads_1, Reads_2
 - results/1a_pcr_qc/_work/bio.parquet       Columns: Reads_1, Reads_2
-- <HD_DIT_HAP release>/insertion_level/annotations.tsv.gz
-  Columns: Type, Systematic ID (panel D)
+- projects/HD_DIT_HAP/reports/insertion_density_analysis/insertion_density_analysis.tsv
+  Columns: Systematic ID, total_insertions (panels D, E)
+- projects/LD_haploid/reports/insertion_density_analysis/insertion_density_analysis.tsv
+  Columns: Systematic ID, total_insertions (panel F)
+- projects/Spore2YES6_1328/reports/insertion_density_analysis/insertion_density_analysis.tsv
+  Columns: Systematic ID, total_insertions (panel G)
+- results/1c_annotation/<pombase>/<sgd>/gene_annotation_reference.<type>.parquet
+  Column: deletion_essentiality (panels E-G), indexed by systematic gene id
 
 Output
 ------
@@ -51,14 +70,17 @@ Usage
         --pbl-pbr results/1a_pcr_qc/_work/pbl_pbr.parquet \\
         --tech results/1a_pcr_qc/_work/tech.parquet \\
         --bio results/1a_pcr_qc/_work/bio.parquet \\
-        --annotations <release>/insertion_level/annotations.tsv.gz \\
+        --density <HD_DIT_HAP density report.tsv> \\
+        --density-traditional <LD_haploid density report.tsv> \\
+        --density-spore <Spore2YES6_1328 density report.tsv> \\
+        --annotation-reference <annotation reference parquet> \\
         --output-pdf results/7a_figures/figure_s1.pdf \\
         --output-review results/7a_figures/figure_s1.review.png \\
         --canvas results/7a_figures/_work/figure_s1_canvas.pdf
 
 Author:   Yusheng Yang (guidance) + Claude (implementation)
-Date:     2026-11-09
-Version:  1.0.0
+Date:     2026-11-30
+Version:  1.3.0
 """
 
 # =============================================================================
@@ -74,32 +96,27 @@ import cnsplots as cns
 from loguru import logger
 from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
-from matplotlib.colors import Normalize
+from matplotlib.colors import Normalize, to_rgb
 import matplotlib.pyplot as plt
-from matplotlib.ticker import NullLocator
+from matplotlib.ticker import FuncFormatter, NullLocator
 import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 from scipy.interpolate import RegularGridInterpolator
 from scipy.stats import gaussian_kde, pearsonr
 
+# Local imports: the shared house style lives in workflow/src
+SCRIPT_DIR = Path(__file__).parent.resolve()
+sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
+import figures
+
 # =============================================================================
 # 2. CONSTANTS (house style, layout, draw vocabulary)
 # =============================================================================
-# --- House style (self-contained copy; see docs/figures.md) -----------------
+# --- House style values this figure draws with (the style itself: workflow/src/figures.py)
 HOUSE_PALETTE = "Cell"
-DENSITY_CMAP = "viridis"
-FONT_SANS_SERIF = (
-    "Arial",
-    "Helvetica",
-    "Nimbus Sans",
-    "Liberation Sans",
-    "DejaVu Sans",
-)
 HOUSE_FIGURE_DPI = 360
 FURNITURE_COLOR = cns.GRAY  # guides and annotations, never data
-# Panel D has one bar series; palette position 2 is the greyscale-safe series slot.
-COUNT_BAR_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
 
 # --- Canvas and panel geometry, in points -----------------------------------
 # The manuscript page is A4 (210 x 297 mm). multipanel sizes the figure by
@@ -118,10 +135,10 @@ CANVAS_WIDTH_PT = A4_WIDTH_PT - 2 * PAGE_MARGIN_PT  # 515.28
 # right margin, so the three footprints total ~477 pt of the A4 page width.
 PANEL_SIZE_PT = 120.0
 BELOW_DECORATION_PT = 30.0  # x ticks + xlabel
-# Panel D sits on a second row, left-aligned under A, at the house SQUARE
+# Panels D-F share a second row, left-aligned under A, at the house SQUARE
 # footprint (100 pt is the panel contract's baseline).
 ROW_GAP_PT = 10.0
-PANEL_D_SIZE_PT = 100.0
+COUNT_PANEL_SIZE_PT = 100.0
 
 # --- Density scatter --------------------------------------------------------
 # Point size and alpha are the dense-cloud exception from the house style:
@@ -147,23 +164,62 @@ P_UNDERFLOW = 10.0**P_UNDERFLOW_EXPONENT
 P_UNDERFLOW_TEXT = rf"$P<1\mathrm{{E}}{{{P_UNDERFLOW_EXPONENT}}}$"
 MINOR_TICK_LENGTH_RATIO = 0.57  # minor vs major tick length
 
-# --- Panel D vocabulary -----------------------------------------------------
-# Counts are taken where the release annotation says the insertion lands in a
-# coding gene; a gene absent from that table has no in-gene insertion and is
-# therefore outside the distribution. The linear bins stop at COUNT_TAIL_START
+# --- Count-panel vocabulary (panels D-G) ------------------------------------
+# Counts come from each library's upstream insertion-density report, whose
+# total_insertions column keeps the in-gene sites retained by the shared hard
+# filter and the in-gene Distance_to_stop_codon cutoff. A gene absent from the
+# report has no retained in-gene insertion and is therefore outside the
+# distribution. Bins are COUNT_BIN_WIDTH insertions wide up to COUNT_TAIL_START,
 # and everything above shares one bar, labelled so the last bar is not read as
 # another bin-width.
-ANNOTATION_TYPE_COLUMN = "Type"
-ANNOTATION_GENE_COLUMN = "Systematic ID"
-ANNOTATION_COLUMNS = (ANNOTATION_TYPE_COLUMN, ANNOTATION_GENE_COLUMN)
-GENE_TYPE = "Coding gene"
-COUNT_BIN_WIDTH = 25
-COUNT_TAIL_START = 300  # the last linear bin edge
+DENSITY_GENE_COLUMN = "Systematic ID"
+DENSITY_COUNT_COLUMN = "total_insertions"
+DENSITY_COLUMNS = (DENSITY_GENE_COLUMN, DENSITY_COUNT_COLUMN)
+COUNT_BIN_WIDTH = 2
+COUNT_TAIL_START = 50  # the last linear bin edge
 COUNT_TAIL_LABEL = f"≥{COUNT_TAIL_START}"
-COUNT_LABEL_EVERY = 3  # 13 bin edges do not fit under a 100 pt axes
+COUNT_LINEAR_EDGES = list(range(0, COUNT_TAIL_START, COUNT_BIN_WIDTH))
+COUNT_BIN_EDGES = [*COUNT_LINEAR_EDGES, COUNT_TAIL_START, np.inf]
+COUNT_BIN_LABELS = [str(edge) for edge in COUNT_LINEAR_EDGES] + [COUNT_TAIL_LABEL]
+COUNT_LABEL_EVERY = 5  # 26 bin edges do not fit under a 100 pt axes
 COUNT_X_LABEL = "Insertions per gene"
 COUNT_Y_LABEL = "Number of genes"
-COUNT_PANEL_LETTER = "D"
+COUNT_BAR_WIDTH = 0.8
+COUNT_HEADROOM = 1.25  # tallest bar sits at 1 / COUNT_HEADROOM of the axes
+COUNT_ZERO_LINE_WIDTH_PT = 0.5
+COUNT_LEGEND_HANDLE_LENGTH = 1.0  # narrower swatch, so the key fits a 100 pt panel
+COUNT_LEGEND_LABEL_SPACING = 0.3
+
+# Median guide: a dashed line at each series' median, spanning that series' own
+# half of the panel, in a darker shade of the bar colour so it stays visible
+# over the bars it crosses. The value sits at the line's far end.
+MEDIAN_LINE_WIDTH_PT = 0.75
+MEDIAN_LINE_DARKEN_FACTOR = 0.6
+MEDIAN_TEXT_PAD_PT = 1.5
+
+# Essentiality groups. The two halves of E-G are the deletion library's called
+# genes only; Not_determined genes stay in D's all-gene histogram and in neither
+# half, so D is not the strict sum of E's two halves.
+ESSENTIALITY_COLUMN = "deletion_essentiality"
+NON_ESSENTIAL_LABEL = "Non-essential"
+ESSENTIAL_LABEL = "Essential"
+ESSENTIALITY_GROUP_LABELS = {"V": NON_ESSENTIAL_LABEL, "E": ESSENTIAL_LABEL}
+ESSENTIALITY_GROUPS = tuple(ESSENTIALITY_GROUP_LABELS)
+
+# The essentiality split carries figure 1's class colours — viable teal (slot 1)
+# and inviable red (slot 0), panel E's inviable/viable pair — so essential
+# (deletion inviable) and non-essential (deletion viable) read the same colour
+# across figures. All genes takes figure 1 panel B's DIT-HAP colour (Cell
+# slot 3), so the DIT-HAP library reads the same in both figures.
+ALL_GENES_LABEL = "All genes"
+ALL_GENE_BAR_COLOR = cns.get_hexcolors_from_apalette([3], HOUSE_PALETTE)[0]
+GROUP_COLORS = {
+    NON_ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([1], HOUSE_PALETTE)[0],
+    ESSENTIAL_LABEL: cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0],
+}
+DIT_HAP_LABEL = "DIT-HAP"
+TRADITIONAL_TNSEQ_LABEL = "Traditional Tn-Seq"
+SPORE_LABEL = "Spore-to-YES6 1328"
 
 
 # --- Panel vocabulary -------------------------------------------------------
@@ -195,6 +251,47 @@ PANEL_SPECS = (
 PANEL_LETTERS = ("A", "B", "C")
 
 
+@dataclass(kw_only=True, frozen=True)
+class CountSeries:
+    """One bar series in a count panel: column, colour, legend label and sign."""
+
+    column: str
+    label: str
+    color: str
+    sign: int
+
+
+ALL_GENE_SERIES = (
+    CountSeries(column=ALL_GENES_LABEL, label=ALL_GENES_LABEL, color=ALL_GENE_BAR_COLOR, sign=1),
+)
+GROUP_SERIES = (
+    CountSeries(
+        column=NON_ESSENTIAL_LABEL,
+        label=NON_ESSENTIAL_LABEL,
+        color=GROUP_COLORS[NON_ESSENTIAL_LABEL],
+        sign=1,
+    ),
+    CountSeries(
+        column=ESSENTIAL_LABEL,
+        label=ESSENTIAL_LABEL,
+        color=GROUP_COLORS[ESSENTIAL_LABEL],
+        sign=-1,
+    ),
+)
+
+
+@dataclass(kw_only=True, frozen=True)
+class CountPanel:
+    """One count panel: its letter, title, binned counts, medians, series and stack anchor."""
+
+    letter: str
+    title: str
+    frame: pd.DataFrame
+    medians: dict[str, float]  # series column -> median per-gene count
+    series: tuple[CountSeries, ...]
+    below: str | None = None
+
+
 # =============================================================================
 # 3. CONFIGURATION
 # =============================================================================
@@ -205,14 +302,25 @@ class FigureS1Config:
     pbl_pbr: Path
     tech: Path
     bio: Path
-    annotations: Path
+    density: Path
+    density_traditional: Path
+    density_spore: Path
+    annotation_reference: Path
     output_pdf: Path
     output_review: Path
     canvas_pdf: Path
 
     def validate(self) -> None:
         """Raise if a required input is missing, then create the output dirs."""
-        inputs = [self.pbl_pbr, self.tech, self.bio, self.annotations]
+        inputs = [
+            self.pbl_pbr,
+            self.tech,
+            self.bio,
+            self.density,
+            self.density_traditional,
+            self.density_spore,
+            self.annotation_reference,
+        ]
         for path in inputs:
             if not path.exists():
                 raise ValueError(f"Required input not found: {path}")
@@ -229,42 +337,48 @@ def build_scatter_frame(table: pd.DataFrame, spec: ScatterSpec) -> pd.DataFrame:
     return table.loc[is_positive, [spec.x, spec.y]]
 
 
-def build_insertion_counts(annotations: pd.DataFrame) -> pd.Series:
-    """Count in-gene insertions per gene."""
-    is_in_gene = annotations[ANNOTATION_TYPE_COLUMN] == GENE_TYPE
-    return annotations.loc[is_in_gene, ANNOTATION_GENE_COLUMN].value_counts()
+def build_insertion_counts(density: pd.DataFrame) -> pd.Series:
+    """Take each gene's retained in-gene insertion count from the density report."""
+    return density.set_index(DENSITY_GENE_COLUMN)[DENSITY_COUNT_COLUMN]
 
 
 def build_count_histogram(counts: pd.Series) -> pd.DataFrame:
-    """Bin per-gene insertion counts; the long tail shares one labelled bar."""
-    linear_edges = range(0, COUNT_TAIL_START, COUNT_BIN_WIDTH)
-    labels = [str(edge) for edge in linear_edges] + [COUNT_TAIL_LABEL]
-    edges = [*linear_edges, COUNT_TAIL_START, np.inf]
-    binned = pd.cut(counts, bins=edges, right=False, labels=labels)
-    return binned.value_counts(sort=False).rename_axis("bin_label").reset_index(name="n_genes")
+    """Bin one library's per-gene counts; the long tail shares one labelled bar."""
+    binned = pd.cut(counts, bins=COUNT_BIN_EDGES, right=False, labels=COUNT_BIN_LABELS)
+    return (
+        binned.value_counts(sort=False).rename_axis("bin_label").reset_index(name=ALL_GENES_LABEL)
+    )
+
+
+def build_group_histogram(counts: pd.Series, essentiality: pd.Series) -> pd.DataFrame:
+    """Cross-tabulate one library's count bins with the two called essentiality groups."""
+    groups = essentiality.reindex(counts.index)
+    is_called = groups.isin(ESSENTIALITY_GROUPS)
+    binned = pd.cut(counts[is_called], bins=COUNT_BIN_EDGES, right=False, labels=COUNT_BIN_LABELS)
+    table = pd.crosstab(binned, groups[is_called])
+    table = table.reindex(COUNT_BIN_LABELS, fill_value=0)
+    return table.rename(columns=ESSENTIALITY_GROUP_LABELS)
+
+
+def build_group_medians(counts: pd.Series, essentiality: pd.Series) -> dict[str, float]:
+    """Median per-gene count of each called group, over the same genes the histogram bins."""
+    groups = essentiality.reindex(counts.index)
+    return {
+        ESSENTIALITY_GROUP_LABELS[group]: float(counts[groups == group].median())
+        for group in ESSENTIALITY_GROUPS
+    }
 
 
 # =============================================================================
 # 5. RENDERING
 # =============================================================================
-def apply_house_style() -> None:
-    """Configure cnsplots with the project house style (Cell palette, Arial first)."""
-    cns.settings.font_sans_serif = FONT_SANS_SERIF
-    cns.settings.panel_label_fontname = None
-    cns.settings.pdf_fonttype = 42  # TrueType embedding, editable in Illustrator
-    cns.settings.svg_fonttype = "none"
-    cns.settings.figure_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_transparent = False
-    cns.settings.palette_qual = HOUSE_PALETTE
-    cns.settings.palette_seq = DENSITY_CMAP
-    cns.setup_matplotlib(color_cycle=HOUSE_PALETTE, color_map=DENSITY_CMAP)
+def draw_figure(
+    frames: tuple[pd.DataFrame, ...], count_panels: tuple[CountPanel, ...]
+) -> cns.multipanel:
+    """Draw the three replicate panels, the count panels in their rows, and every letter.
 
-
-def draw_figure(frames: tuple[pd.DataFrame, ...], count_histogram: pd.DataFrame) -> cns.multipanel:
-    """Draw the three replicate panels, panel D below them, and every panel letter.
-
-    Returns the multipanel itself, not just its figure: cnsplots keeps the
+    Count panels D-F flow along the second row, with G stacked under F. Returns
+    the multipanel itself, not just its figure: cnsplots keeps the
     measured-layout draw callback as a weak reference, so the caller must hold
     the object until the file is written or the panels stay unmeasured.
     """
@@ -277,16 +391,23 @@ def draw_figure(frames: tuple[pd.DataFrame, ...], count_histogram: pd.DataFrame)
         )
         render_replicate_panel(ax, frame, spec)
 
-    mp.newline()  # starts panel D's row at the page's left edge, under A
-    ax_d = mp.panel(
-        COUNT_PANEL_LETTER,
-        width=PANEL_D_SIZE_PT,
-        height=PANEL_D_SIZE_PT,
+    mp.newline()  # starts the count-panel row at the page's left edge, under A
+    for panel in count_panels:  # D-F flow left to right; G hangs below F on its own
+        draw_count_panel(mp, panel)
+    return mp
+
+
+def draw_count_panel(mp: cns.multipanel, panel: CountPanel) -> None:
+    """Add one count panel to the flow (or below its anchor) and draw its bars."""
+    ax = mp.panel(
+        panel.letter,
+        width=COUNT_PANEL_SIZE_PT,
+        height=COUNT_PANEL_SIZE_PT,
         margin_top=ROW_GAP_PT,
         margin_bottom=BELOW_DECORATION_PT,
+        below=panel.below,
     )
-    render_insertion_count_panel(ax_d, count_histogram)
-    return mp
+    render_count_panel(ax, panel)
 
 
 def render_replicate_panel(ax: Axes, frame: pd.DataFrame, spec: ScatterSpec) -> None:
@@ -305,13 +426,81 @@ def render_replicate_panel(ax: Axes, frame: pd.DataFrame, spec: ScatterSpec) -> 
     apply_log_scale(ax)
 
 
-def render_insertion_count_panel(ax: Axes, frame: pd.DataFrame) -> None:
-    """Draw the per-gene insertion count histogram, one bar per count bin."""
-    cns.barplot(data=frame, x="bin_label", y="n_genes", color=COUNT_BAR_COLOR, ax=ax)
-    # Keep every other bin edge, last one included, so the labels cannot collide.
-    ax.set_xticks(ax.get_xticks()[::COUNT_LABEL_EVERY])
+def render_count_panel(ax: Axes, panel: CountPanel) -> None:
+    """Draw one count histogram; a negative series mirrors its group below zero."""
+    positions = np.arange(len(panel.frame))
+    for spec in panel.series:
+        heights = spec.sign * panel.frame[spec.column].to_numpy()
+        ax.bar(
+            positions,
+            heights,
+            width=COUNT_BAR_WIDTH,
+            color=spec.color,
+            edgecolor="none",
+            label=spec.label,
+        )
+
+    positive = max(panel.frame[spec.column].max() for spec in panel.series if spec.sign > 0)
+    negative = max(
+        (panel.frame[spec.column].max() for spec in panel.series if spec.sign < 0), default=0
+    )
+    ax.set_ylim(-negative * COUNT_HEADROOM, positive * COUNT_HEADROOM)
+
+    if negative:
+        ax.axhline(0, color=FURNITURE_COLOR, linewidth=COUNT_ZERO_LINE_WIDTH_PT)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda value, _pos: f"{abs(value):g}"))
+
+    for spec in panel.series:
+        draw_median_guide(ax, panel.medians[spec.column], spec)
+
+    tick_positions = positions[::COUNT_LABEL_EVERY]
+    ax.set_xticks(tick_positions, [COUNT_BIN_LABELS[index] for index in tick_positions])
+    ax.set_xlim(-0.5, len(panel.frame) - 0.5)
     ax.set_xlabel(COUNT_X_LABEL)
     ax.set_ylabel(COUNT_Y_LABEL)
+    ax.set_title(panel.title)
+    ax.legend(
+        loc="upper right",
+        frameon=False,
+        borderpad=0,
+        borderaxespad=0,
+        labelspacing=COUNT_LEGEND_LABEL_SPACING,
+        handlelength=COUNT_LEGEND_HANDLE_LENGTH,
+    )
+
+
+def median_position(median: float) -> float:
+    """Bin-space x of a count: bins are right-open and the tail is one bar."""
+    return min(median, COUNT_TAIL_START) / COUNT_BIN_WIDTH - 0.5
+
+
+def draw_median_guide(ax: Axes, median: float, spec: CountSeries) -> None:
+    """Dashed median line over the series' half, its value at the line's end."""
+    color = tuple(channel * MEDIAN_LINE_DARKEN_FACTOR for channel in to_rgb(spec.color))
+    x = median_position(median)
+    is_upper = spec.sign > 0
+    bottom, top = ax.get_ylim()
+    anchor = top if is_upper else bottom
+    vertical_alignment = "top" if is_upper else "bottom"
+    offset = -MEDIAN_TEXT_PAD_PT if is_upper else MEDIAN_TEXT_PAD_PT
+
+    ax.vlines(
+        x,
+        min(0, anchor),
+        max(0, anchor),
+        color=color,
+        linestyle="--",
+        linewidth=MEDIAN_LINE_WIDTH_PT,
+    )
+    ax.annotate(
+        f"{median:g}",
+        xy=(x, anchor),
+        xytext=(MEDIAN_TEXT_PAD_PT, offset),
+        textcoords="offset points",
+        ha="left",
+        va=vertical_alignment,
+        color=color,
+    )
 
 
 def draw_density_scatter(ax: Axes, x: np.ndarray, y: np.ndarray, density: np.ndarray) -> None:
@@ -342,6 +531,8 @@ def add_density_colorbar(ax: Axes, mappable: PathCollection) -> None:
     """Inset a thin vertical colorbar labelled low/high inside the panel's bottom-right corner."""
     cax = ax.inset_axes(DENSITY_CBAR_BOUNDS)
     colorbar = ax.figure.colorbar(mappable, cax=cax, ticks=[0, 1])
+    # Keep the low/high labels but drop the tick marks beside them.
+    colorbar.ax.tick_params(length=0)
 
     labels = colorbar.ax.set_yticklabels(["low", "high"])
     # End ticks anchor their label on the tick centre, pushing half the text
@@ -482,20 +673,65 @@ def read_tsv_columns(path: Path, required: tuple[str, ...]) -> pd.DataFrame:
     return table
 
 
+def read_essentiality(path: Path) -> pd.Series:
+    """Read the deletion-library essentiality column, indexed by systematic gene id."""
+    table = pd.read_parquet(path)
+    missing_columns = {ESSENTIALITY_COLUMN} - set(table.columns)
+    if missing_columns:
+        raise ValueError(f"{path} is missing required columns: {sorted(missing_columns)}")
+    return table[ESSENTIALITY_COLUMN]
+
+
 def run(config: FigureS1Config) -> tuple[float, float]:
     """Build Figure S1 end to end and return the page's (width, height) in points."""
     config.validate()
-    apply_house_style()
+    figures.apply_final_figure_style()
 
     tables = read_panel_tables(config)
     frames = tuple(
         build_scatter_frame(table, spec) for table, spec in zip(tables, PANEL_SPECS, strict=True)
     )
-    annotations = read_tsv_columns(config.annotations, ANNOTATION_COLUMNS)
-    gene_counts = build_insertion_counts(annotations)
-    count_histogram = build_count_histogram(gene_counts)
+    density = read_tsv_columns(config.density, DENSITY_COLUMNS)
+    traditional_density = read_tsv_columns(config.density_traditional, DENSITY_COLUMNS)
+    spore_density = read_tsv_columns(config.density_spore, DENSITY_COLUMNS)
+    gene_counts = build_insertion_counts(density)
+    traditional_counts = build_insertion_counts(traditional_density)
+    spore_counts = build_insertion_counts(spore_density)
+    essentiality = read_essentiality(config.annotation_reference)
 
-    mp = draw_figure(frames, count_histogram)
+    count_panels = (
+        CountPanel(
+            letter="D",
+            title=DIT_HAP_LABEL,
+            frame=build_count_histogram(gene_counts),
+            medians={ALL_GENES_LABEL: float(gene_counts.median())},
+            series=ALL_GENE_SERIES,
+        ),
+        CountPanel(
+            letter="E",
+            title=DIT_HAP_LABEL,
+            frame=build_group_histogram(gene_counts, essentiality),
+            medians=build_group_medians(gene_counts, essentiality),
+            series=GROUP_SERIES,
+        ),
+        CountPanel(
+            letter="F",
+            title=TRADITIONAL_TNSEQ_LABEL,
+            frame=build_group_histogram(traditional_counts, essentiality),
+            medians=build_group_medians(traditional_counts, essentiality),
+            series=GROUP_SERIES,
+        ),
+        CountPanel(
+            letter="G",
+            title=SPORE_LABEL,
+            frame=build_group_histogram(spore_counts, essentiality),
+            medians=build_group_medians(spore_counts, essentiality),
+            series=GROUP_SERIES,
+            below="F",
+        ),
+    )
+
+    mp = draw_figure(frames, count_panels)
     assert mp.fig is not None
     # cnsplots sets savefig.bbox to "tight"; pass bbox_inches=None so the page
     # keeps the multipanel canvas instead of cropping to the drawn artists.
@@ -517,7 +753,25 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--tech", type=Path, required=True, help="Technical replicate parquet")
     parser.add_argument("--bio", type=Path, required=True, help="Biological replicate parquet")
     parser.add_argument(
-        "--annotations", type=Path, required=True, help="Panel D insertion annotations TSV"
+        "--density", type=Path, required=True, help="HD_DIT_HAP insertion-density report TSV"
+    )
+    parser.add_argument(
+        "--density-traditional",
+        type=Path,
+        required=True,
+        help="LD_haploid (Traditional Tn-Seq) insertion-density report TSV",
+    )
+    parser.add_argument(
+        "--density-spore",
+        type=Path,
+        required=True,
+        help="Spore2YES6_1328 insertion-density report TSV",
+    )
+    parser.add_argument(
+        "--annotation-reference",
+        type=Path,
+        required=True,
+        help="1c annotation reference parquet with deletion_essentiality",
     )
     parser.add_argument("--output-pdf", type=Path, required=True, help="Final figure PDF")
     parser.add_argument("--output-review", type=Path, required=True, help="Review PNG")
@@ -542,7 +796,10 @@ def main() -> int:
         pbl_pbr=args.pbl_pbr,
         tech=args.tech,
         bio=args.bio,
-        annotations=args.annotations,
+        density=args.density,
+        density_traditional=args.density_traditional,
+        density_spore=args.density_spore,
+        annotation_reference=args.annotation_reference,
         output_pdf=args.output_pdf,
         output_review=args.output_review,
         canvas_pdf=args.canvas,

@@ -160,19 +160,16 @@ import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 from scipy.stats import mannwhitneyu
 
+# Local imports: the shared house style lives in workflow/src
+SCRIPT_DIR = Path(__file__).parent.resolve()
+sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
+import figures
+
 # =============================================================================
 # 2. CONSTANTS (house style, layout, draw vocabulary)
 # =============================================================================
-# --- House style (self-contained copy; see docs/figures.md) -----------------
+# --- House style values this figure draws with (the style itself: workflow/src/figures.py)
 HOUSE_PALETTE = "Cell"
-SEQUENTIAL_CMAP = "viridis"
-FONT_SANS_SERIF = (
-    "Arial",
-    "Helvetica",
-    "Nimbus Sans",
-    "Liberation Sans",
-    "DejaVu Sans",
-)
 HOUSE_FIGURE_DPI = 360
 FURNITURE_COLOR = cns.GRAY  # box edges, arrows, guides that carry no parameter
 
@@ -776,20 +773,6 @@ def equation_lines() -> tuple[tuple[FormulaPiece, ...], tuple[FormulaPiece, ...]
 # =============================================================================
 # 5. RENDERING
 # =============================================================================
-def apply_house_style() -> None:
-    """Configure cnsplots with the project house style (Cell palette, Arial first)."""
-    cns.settings.font_sans_serif = FONT_SANS_SERIF
-    cns.settings.panel_label_fontname = None
-    cns.settings.pdf_fonttype = 42  # TrueType embedding, editable in Illustrator
-    cns.settings.svg_fonttype = "none"
-    cns.settings.figure_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_dpi = HOUSE_FIGURE_DPI
-    cns.settings.savefig_transparent = False
-    cns.settings.palette_qual = HOUSE_PALETTE
-    cns.settings.palette_seq = SEQUENTIAL_CMAP
-    cns.setup_matplotlib(color_cycle=HOUSE_PALETTE, color_map=SEQUENTIAL_CMAP)
-
-
 def draw_figure(
     panel_a_fit: GeneFit,
     panel_b_fits: tuple[GeneFit, ...],
@@ -1785,7 +1768,7 @@ def read_parquet_columns(path: Path, required: tuple[str, ...]) -> pd.DataFrame:
 def run(config: Figure2Config) -> tuple[float, float]:
     """Build Figure 2 end to end and return the page's (width, height) in points."""
     config.validate()
-    apply_house_style()
+    figures.apply_final_figure_style()
 
     fitting = read_tsv_columns(config.gene_fitting, GENE_FIT_COLUMNS)
     distributions = build_parameter_distributions(

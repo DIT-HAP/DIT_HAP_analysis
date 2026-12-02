@@ -33,8 +33,9 @@ def test_apply_house_style_sets_cnsplots_palette():
     assert cns.settings.panel_label_fontname is None
 
     # 验证面板标签偏移 (display px, 随 figure_dpi 换算)
-    assert cns.settings.panel_pad_left == figures.PANEL_LABEL_PAD_LEFT_PX
-    assert cns.settings.panel_pad_top == figures.PANEL_LABEL_PAD_TOP_PX
+    panel_pad_px = figures.PANEL_LABEL_PAD_PT * figures.HOUSE_FIGURE_DPI / 72
+    assert cns.settings.panel_pad_left == panel_pad_px
+    assert cns.settings.panel_pad_top == panel_pad_px
 
     # 验证导出契约
     assert cns.settings.figure_dpi == figures.HOUSE_FIGURE_DPI

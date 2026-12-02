@@ -47,8 +47,12 @@
 # (eso1), split by insertion direction, with the gene's Pfam domains drawn as a
 # gene-model-style track above the data.
 # Figure S1: a PBL vs PBR + b technical replicate + c biological replicate, the
-# first three panels of the 1a_pcr_qc QC figure re-rendered for print, plus
-# d the per-gene insertion count distribution of HD_DIT_HAP.
+# first three panels of the 1a_pcr_qc QC figure re-rendered for print; d the
+# per-gene insertion count distribution of DIT-HAP (all genes); e that
+# distribution split by deletion essentiality (non-essential above, essential
+# below); f the split for LD_haploid (Traditional Tn-Seq); g the split for
+# Spore2YES6_1328, stacked under f for a vertical comparison of the two
+# libraries.
 
 _FIGURES = "results/7a_figures"
 
@@ -297,6 +301,15 @@ rule plot_figure5:
         """
 
 
+def _density_report(name: str) -> str:
+    """Upstream per-gene insertion-density report; its total_insertions column is plotted."""
+    project_dir = DATASETS["datasets"][name]["release_dir"].removesuffix("/release")
+    return (
+        f"{DATASETS['snakemake_repo']}/{project_dir}/reports/"
+        "insertion_density_analysis/insertion_density_analysis.tsv"
+    )
+
+
 rule plot_figure_s1:
     input:
         # The 1a_pcr_qc stage publishes no table for panels a-c, only its 2x2
@@ -305,12 +318,14 @@ rule plot_figure_s1:
         pbl_pbr="results/1a_pcr_qc/_work/pbl_pbr.parquet",
         tech="results/1a_pcr_qc/_work/tech.parquet",
         bio="results/1a_pcr_qc/_work/bio.parquet",
-        # Panel D: the HD_DIT_HAP release's per-insertion annotations (only the
-        # Type and Systematic ID columns are read).
-        annotations=(
-            f"{DATASETS['snakemake_repo']}/"
-            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/annotations.tsv.gz"
-        ),
+        # Panels D-G: each library's upstream insertion-density report, whose
+        # total_insertions column is the per-gene count the figure plots.
+        density=_density_report("HD_DIT_HAP"),
+        density_traditional=_density_report("LD_haploid"),
+        density_spore=_density_report("Spore2YES6_1328"),
+        # Panels E-G: the deletion library's essential/non-essential calls,
+        # one column of the 1c annotation reference indexed by systematic gene id.
+        annotation_reference=_ANNOT_REF,
     output:
         pdf=f"{_FIGURES}/figure_s1.pdf",
         review=f"{_FIGURES}/figure_s1.review.png",
@@ -328,7 +343,10 @@ rule plot_figure_s1:
             --pbl-pbr {input.pbl_pbr} \
             --tech {input.tech} \
             --bio {input.bio} \
-            --annotations {input.annotations} \
+            --density {input.density} \
+            --density-traditional {input.density_traditional} \
+            --density-spore {input.density_spore} \
+            --annotation-reference {input.annotation_reference} \
             --output-pdf {output.pdf} \
             --output-review {output.review} \
             --canvas {output.canvas} &> {log}
