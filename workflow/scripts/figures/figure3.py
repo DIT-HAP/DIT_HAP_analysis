@@ -25,9 +25,9 @@ computed here from the release's per-gene DR/DL table over exactly the members
 listed in the term's ``scored_member_names`` cell; this is the term-level
 centre of the same gene set whose median pairwise distance panel B scores, not
 the geometric median the coherence stage publishes (that statistic weights
-genes differently, and the panel asks for a plain mean). The axes span the
-all-gene DR/DL range shared by panels D-F, so each term can be read against the
-full fitted-gene cloud.
+genes differently, and the panel asks for a plain mean). The axes use the
+figure-wide DR/DL limits (``figure_limits.py``) shared by panels D and E, so
+each term can be read against the full fitted-gene cloud.
 
 Panel D makes the cohort concrete with eight examples: four coherent and four
 incoherent terms, each mini panel scattering the term's scored members over the
@@ -145,9 +145,14 @@ import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 
-# Local imports: the shared house style lives in workflow/src
+# Local imports: the shared house style lives in workflow/src; the DR/DL axis
+# ranges live beside this script (direct execution and package import differ in
+# what they put on sys.path, so add this directory explicitly).
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
+sys.path.append(str(SCRIPT_DIR))
+from figure_limits import DL_AXIS_LIMITS, DR_AXIS_LIMITS, inside_limits
+
 import figures
 
 # =============================================================================
@@ -224,7 +229,7 @@ EXAMPLE_OVERLAP_MAX = 0.5
 EXAMPLE_SOURCE_PREFIX = "go_"
 
 # Panel D is the examples panel: 2 x 4 mini scatters (coherent on top,
-# incoherent below) over the same all-gene DR/DL limits as C, E and F. The
+# incoherent below) over the figure-wide DR/DL limits (figure_limits.py). The
 # left strip carries DL, the two coloured row labels and the first column's y
 # tick labels; the bottom strip carries the x ticks and DR.
 PANEL_D_WIDTH_PT = 301.0  # = A+B columns (317) - label - right margin
@@ -351,7 +356,6 @@ X_PADDING = 0.03
 FDR_HEADROOM = 1.03
 COHERENCE_TICK_STEP = 2.0
 FDR_TICK_STEP = 0.2
-DL_HEADROOM = 1.06
 PANEL_B_X_LABEL = "Coherence z-score"
 PANEL_B_Y_LABEL = r"FDR (BH-adjusted $p$)"
 PANEL_C_X_LABEL = "Mean DR"
@@ -784,13 +788,6 @@ def padded_limits(low: float, high: float, padding: float) -> tuple[float, float
     return low - padding * span, high + padding * span
 
 
-def gene_limits(genes: GeneCloud) -> tuple[tuple[float, float], tuple[float, float]]:
-    """Return the all-gene DR/DL limits shared by panels C, D and E."""
-    x_limits = padded_limits(float(genes.dr.min()), float(genes.dr.max()), X_PADDING)
-    y_limits = (0.0, float(genes.dl.max()) * DL_HEADROOM)
-    return x_limits, y_limits
-
-
 def tick_values(low: float, high: float, step: float) -> np.ndarray:
     """Tick the fixed grid that falls inside the plotted range."""
     first = np.ceil(low / step) * step
@@ -859,7 +856,7 @@ def draw_figure(
         margin_bottom=0,
     )
     blank_container(container_c)
-    render_panel_c(container_c, terms, genes, PANEL_C_HEIGHT_PT)
+    render_panel_c(container_c, terms, PANEL_C_HEIGHT_PT)
 
     mp.newline()
 
@@ -1144,9 +1141,7 @@ def hide_frame(ax: Axes) -> None:
         spine.set_visible(False)
 
 
-def render_panel_c(
-    container: Axes, terms: tuple[CoherentTerm, ...], genes: GeneCloud, height_pt: float
-) -> None:
+def render_panel_c(container: Axes, terms: tuple[CoherentTerm, ...], height_pt: float) -> None:
     """Draw one mean-DR/mean-DL bubble per coherent term."""
     container.set_xlim(0, PANEL_C_WIDTH_PT)
     container.set_ylim(0, height_pt)
@@ -1162,12 +1157,13 @@ def render_panel_c(
     mean_dr = np.array([term.mean_dr for term in terms])
     mean_dl = np.array([term.mean_dl for term in terms])
     sizes = np.array([term.n_scored for term in terms], dtype=float)
-    x_limits, y_limits = gene_limits(genes)
+    x_limits, y_limits = DR_AXIS_LIMITS, DL_AXIS_LIMITS
+    inside = inside_limits(mean_dr, mean_dl)
 
     ax.scatter(
-        mean_dr,
-        mean_dl,
-        s=sizes * TERM_SIZE_SCALE,
+        mean_dr[inside],
+        mean_dl[inside],
+        s=sizes[inside] * TERM_SIZE_SCALE,
         color=COHERENT_COLOR,
         alpha=TERM_POINT_ALPHA,
         edgecolors=TERM_POINT_EDGE_COLOR,
@@ -1221,7 +1217,7 @@ def render_panel_d(container: Axes, examples: tuple[ExampleGroup, ...], genes: G
     """Draw the coherent/incoherent examples as 2 x 4 mini scatters."""
     container.set_xlim(0, PANEL_D_WIDTH_PT)
     container.set_ylim(0, PANEL_D_HEIGHT_PT)
-    x_limits, y_limits = gene_limits(genes)
+    x_limits, y_limits = DR_AXIS_LIMITS, DL_AXIS_LIMITS
     rows = (
         ("Coherent", COHERENT_COLOR, tuple(group for group in examples if group.coherent)),
         ("Incoherent", INCOHERENT_COLOR, tuple(group for group in examples if not group.coherent)),
@@ -1289,9 +1285,10 @@ def draw_example_scatter(
     column: int,
 ) -> None:
     """Scatter one example's members over the shared grey all-gene cloud."""
+    inside = inside_limits(genes.dr, genes.dl)
     ax.scatter(
-        genes.dr,
-        genes.dl,
+        genes.dr[inside],
+        genes.dl[inside],
         s=EXAMPLE_CLOUD_SIZE,
         color=BACKGROUND_COLOR,
         alpha=EXAMPLE_CLOUD_ALPHA,
@@ -1300,9 +1297,10 @@ def draw_example_scatter(
         # 8 x 4,521 vector markers would add ~3 MB of decorative paths.
         rasterized=True,
     )
+    member_inside = inside_limits(group.member_dr, group.member_dl)
     ax.scatter(
-        group.member_dr,
-        group.member_dl,
+        group.member_dr[member_inside],
+        group.member_dl[member_inside],
         s=EXAMPLE_MEMBER_SIZE,
         color=color,
         alpha=EXAMPLE_MEMBER_ALPHA,
@@ -1351,11 +1349,12 @@ def render_panel_e(container: Axes, genes: GeneCloud, cells: tuple[GridCell, ...
             PANEL_E_PLOT_HEIGHT_PT / PANEL_E_HEIGHT_PT,
         )
     )
-    x_limits, y_limits = gene_limits(genes)
+    x_limits, y_limits = DR_AXIS_LIMITS, DL_AXIS_LIMITS
 
+    inside = inside_limits(genes.dr, genes.dl)
     ax.scatter(
-        genes.dr,
-        genes.dl,
+        genes.dr[inside],
+        genes.dl[inside],
         s=GENE_POINT_SIZE,
         color=BACKGROUND_COLOR,
         alpha=GENE_POINT_ALPHA,

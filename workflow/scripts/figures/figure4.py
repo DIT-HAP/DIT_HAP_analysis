@@ -20,9 +20,10 @@ legend's n reports the genes actually drawn, and the full lists stay in the log)
 
 The input is the release's per-gene fitting table — the same table Figure 3
 panel C uses — so every panel shows raw DR and DL as the upstream pipeline
-publishes them. The three panels share one pair of axis limits: a module whose
-genes sit in a tight corner and one that sprawls must be compared on the same
-space, or the panels would hide exactly the difference they exist to show.
+publishes them. The three panels use the figure-wide DR/DL limits
+(``figure_limits.py``): a module whose genes sit in a tight corner and one that
+sprawls must be compared on the same space, or the panels would hide exactly
+the difference they exist to show.
 
 Each panel is a 120 x 120 pt square with its legend above the axes. Legends
 are padded to the longest module's entry count, because cnsplots aligns panel
@@ -74,9 +75,14 @@ import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 
-# Local imports: the shared house style lives in workflow/src
+# Local imports: the shared house style lives in workflow/src; the DR/DL axis
+# ranges live beside this script (direct execution and package import differ in
+# what they put on sys.path, so add this directory explicitly).
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
+sys.path.append(str(SCRIPT_DIR))
+from figure_limits import DL_AXIS_LIMITS, DR_AXIS_LIMITS, inside_limits
+
 import figures
 
 # =============================================================================
@@ -117,7 +123,6 @@ Y_LABEL = "DL"
 POINT_SIZE = 7.0  # cnsplots scatterplot default, shared by the cloud and the subgroups
 BACKGROUND_POINT_ALPHA = 0.45
 SUBGROUP_POINT_ALPHA = 0.90
-X_PADDING = 0.03
 DR_TICK_STEP = 0.5
 DL_TICK_STEP = 2.0
 LEGEND_HANDLE_LENGTH = 0.8
@@ -581,24 +586,11 @@ def build_gene_cloud(fitting: pd.DataFrame) -> GeneCloud:
     return GeneCloud(dr=dr, dl=dl)
 
 
-def padded_limits(low: float, high: float, padding: float) -> tuple[float, float]:
-    """Pad a data range by a fraction of its span."""
-    span = high - low
-    return low - padding * span, high + padding * span
-
-
 def tick_values(low: float, high: float, step: float) -> np.ndarray:
     """Tick the fixed grid that falls inside the plotted range."""
     first = np.ceil(low / step) * step
     last = np.floor(high / step) * step
     return np.arange(first, last + step / 2, step)
-
-
-def axes_limits(cloud: GeneCloud) -> tuple[tuple[float, float], tuple[float, float]]:
-    """Return the shared x and y limits every panel draws on."""
-    x_limits = padded_limits(float(cloud.dr.min()), float(cloud.dr.max()), X_PADDING)
-    y_top = np.ceil(float(cloud.dl.max()) / DL_TICK_STEP) * DL_TICK_STEP
-    return x_limits, (0.0, float(y_top))
 
 
 # =============================================================================
@@ -611,7 +603,7 @@ def draw_figure(cloud: GeneCloud, modules: tuple[ModulePoints, ...]) -> cns.mult
     measured-layout draw callback as a weak reference, so the caller must hold
     the object until the file is written or the panels stay unmeasured.
     """
-    x_limits, y_limits = axes_limits(cloud)
+    x_limits, y_limits = DR_AXIS_LIMITS, DL_AXIS_LIMITS
     colors = cns.get_hexcolors_from_apalette(list(range(MAX_LEGEND_ENTRIES)), HOUSE_PALETTE)
     mp = cns.multipanel(max_width=CANVAS_WIDTH_PT, unit="pt")
     for letter, module in zip(PANEL_LETTERS, modules, strict=True):
@@ -635,9 +627,10 @@ def render_module_panel(
     y_limits: tuple[float, float],
 ) -> None:
     """Draw the genome cloud, one colour per subgroup, and the legend above the axes."""
+    inside = inside_limits(cloud.dr, cloud.dl)
     ax.scatter(
-        cloud.dr,
-        cloud.dl,
+        cloud.dr[inside],
+        cloud.dl[inside],
         s=POINT_SIZE,
         color=FURNITURE_COLOR,
         alpha=BACKGROUND_POINT_ALPHA,
@@ -645,9 +638,10 @@ def render_module_panel(
         zorder=1,
     )
     for color, subgroup in zip(colors, module.subgroups, strict=False):
+        subgroup_inside = inside_limits(subgroup.dr, subgroup.dl)
         ax.scatter(
-            subgroup.dr,
-            subgroup.dl,
+            subgroup.dr[subgroup_inside],
+            subgroup.dl[subgroup_inside],
             s=POINT_SIZE,
             color=color,
             alpha=SUBGROUP_POINT_ALPHA,

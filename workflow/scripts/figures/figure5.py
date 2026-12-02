@@ -71,6 +71,12 @@ import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 
+# Shared DR/DL axis ranges live beside this script; direct execution puts this
+# directory on sys.path, the tests' package import does not.
+SCRIPT_DIR = Path(__file__).parent.resolve()
+sys.path.append(str(SCRIPT_DIR))
+from figure_limits import DR_AXIS_LIMITS
+
 # =============================================================================
 # 2. CONSTANTS (house style, gene vocabulary, layout, draw vocabulary)
 # =============================================================================
@@ -163,10 +169,10 @@ TITLE_PAD_PT = 14.0  # title baseline sits above the one-row legend over the axe
 LEGEND_FONT_PT = 6.5
 DOMAIN_LABEL_FONT_PT = 4.2
 
-# The floor clears the lowest point (-0.75); the ceiling sits just above the
-# domain labels, which ride the axis top.
-Y_LIMITS = (-0.80, 0.25)
-Y_TICKS = (-0.75, -0.50, -0.25, 0.00)
+# The figure-wide DR window (figure_limits.py); the domain labels ride the axis
+# top, and the data sit well inside the floor.
+Y_LIMITS = DR_AXIS_LIMITS
+Y_TICKS = (-1.50, -1.00, -0.50, 0.00)
 X_TICK_STEP = 200
 X_LABEL = "Amino acid position"
 Y_LABEL = "DR"

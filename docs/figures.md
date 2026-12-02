@@ -10,7 +10,8 @@
 - 脚本：`workflow/scripts/figures/`，每个 figure 一个独立脚本。
 - 产物：`results/7a_figures/`（**真实目录**，不是软链；worktree 里写这里不会污染主仓库）。
 - 环境：`workflow/envs/final_figures.yml`（cnsplots 0.8.0 + pypdf + poppler）。
-- 脚本**不 import 任何 stage renderer**，只读上游已产出的表，改图不会触发其它 stage 的重算；唯一共享依赖是 house-style 库 `workflow/src/figures.py` 里的纯绘图 helper。
+- 脚本**不 import 任何 stage renderer**，只读上游已产出的表，改图不会触发其它 stage 的重算；唯一共享依赖是 house-style 库 `workflow/src/figures.py` 里的纯绘图 helper，以及 `workflow/scripts/figures/figure_limits.py` 里的 DR/DL 轴范围常量。
+- DR/DL 轴范围：所有图的 DR / DL 轴统一取 `figure_limits.py` 的 `DR_AXIS_LIMITS = (−1.5, 0.3)` 与 `DL_AXIS_LIMITS = (0, 10)`（数值来自 Figure 2 panel C）。超出窗口的点不画——最终图关闭了 scatter 裁剪，画出去会落到坐标区外；新增 DR/DL 面板时导入这两个常量与 `inside_limits()`，不要再按各图数据极值推导。
 - 圆点裁剪：`unclip_scatter_markers()` 把 `Axes.scatter` 的默认 `clip_on` 改为 `False`。matplotlib 默认按坐标区矩形裁剪，贴在轴限上的圆点（如 Figure 1 D 权重轴顶、ORF 两端，Figure 3 D 与 Figure 4 的 DL=0 底边）会被削成半圆；改为不裁剪后圆心在框内的点整圆绘制，拟合线/轨迹线仍照常裁剪。五个最终图统一调用 `figures.apply_final_figure_style()`（= `apply_house_style(panel_label_pad_pt=0)` + 该补丁）；pipeline 的 stage 图仍只调 `apply_house_style()`，因为它们的坐标轴会故意截断离群点，不裁剪会把点画到框外。
 
 **重建单张图**（worktree 里必须带 `--directory`）：
@@ -279,8 +280,8 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 要素 | 内容 |
 |---|---|
 | 输入 | 与 A/B 同一张 release 表，只读 `Status`、`FYPOviability`、`DR`、`DL` |
-| 筛选 | `Status == "Success"`（4,513 行）画主图；按 `FYPOviability` 再取 `viable`（3,161）与 `inviable`（1,082）画嵌入小图；`condition-dependent`（159）与 `unknown`（111）不进图 |
-| 分箱 | DR：`−1.5…0.3`，宽 0.1（18 箱）；范围外另有 3 个基因（均为 viable，最小 −2.091），不进柱。DL：`0…10`，宽 0.5（20 箱） |
+| 筛选 | `Status == "Success"`（4,521 行）画主图；按 `FYPOviability` 再取 `viable`（3,171）与 `inviable`（1,082）画嵌入小图；`condition-dependent`（159）与 `unknown`（109）不进图 |
+| 分箱 | DR：`−1.5…0.3`，宽 0.1（18 箱）；范围外另有 4 个基因（均为 viable，最小 −2.091），不进柱。DL：`0…10`，宽 0.5（20 箱） |
 | 主图计数轴 | 每图独立：上限 = 最大 bin × 1.08 后向上取到 `1 / 1.5 / 2 / 2.5 / 3 / 3.5 / 4 / 5 / 8` × 10^k（DR 1,500 / DL 3,500），只标 `0` 与上限两个刻度；y 刻度**不画短横线**（正数旁的短横线会被读成负号）。两图的计数标签都在各自 y 轴左侧——右图的标签放在 27 pt 的列距里，读两个直方图时视线落在同一侧 |
 | 嵌入小图 | 每格两行：`viable` 在上、`inviable` 在下，各 `52 × 20` pt、`set_axis_off()`；与主图共享 x 范围，y 各自按峰值取整（viable 1,500 / 3,000，inviable 300 / 500），标签 5.5 pt 斜体写在各自小图上方并带上该上限（如 `viable (max 3,000)`），读者不必假设两组同尺度。**柱子不用参数色**，而用 Figure 1 的类别色：viable = Cell 槽 1 青 `#2f7e8f`、inviable = 槽 0 红 `#c84c3a`（`VIABILITY_COLORS`），所以小图里颜色表达的是分组，主图里颜色表达的是参数 |
 | 画法 | `cns.histplot(x=values, bins=edges, color=参数色, legend=False)`；DR 用紫（槽 6）、DL 用绿（槽 4）；柱间无描边 |
@@ -319,7 +320,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 检验 | 相邻两类（spores–germinated、germinated–microcolonies、microcolonies–small colonies、small colonies–WT-like）做双侧 Mann–Whitney U，报告未校正 p——这四对是预设的相邻严重度比较，不是探索性全排列 |
 | 左侧分组 | 行标签左侧一条竖线括号把五类按 essentiality 分成两组：`spores` / `germinated` / `microcolonies` 为 `Essential`，`small colonies` / `WT-like` 为 `Non-essential`。括号沿用 p 值梯的样式（竖线 + 3 pt 横齿、端点从行心内缩 2 pt），但用家具灰 `#A3A3A3`——它表示类别分组而非显著性；分组名旋转 90°、写在竖线左侧、垂直居中于各组 |
 | p 值标注 | 四条相邻对的括号共用绘图区右缘外 3 pt 的同一条竖线；每对括号的上下横齿（各 3 pt）从行心向对内侧缩 2 pt，因此相邻括号在共享行处的端点上下分开 4 pt、不再重叠，悬空在行心之间。四个标签 `$p$=9.2E-6`（6 pt，p 为 mathtext 斜体、其余保持原样）全部从同一 x 起排、垂直居中在各对中点，数值列对齐。用 accent 红（槽 0）表示显著性；spores 小提琴也取同一红，所以红色在此面板兼指最严重类别与显著性 |
-| 轴 | x `Depletion rate (DR)`，范围 = 数据极值 ± 5% 跨度，1 单位刻度（−2 / −1 / 0）；y 无标题，类别已在行标签里 |
+| 轴 | x `Depletion rate (DR)`，范围 = `DR_AXIS_LIMITS`（−1.5…0.3），0.5 单位刻度（−1.5 / −1 / −0.5 / 0）；y 无标题，类别已在行标签里 |
 | 产物 | 并入 `figure2.pdf` |
 
 数据口径：当前 release 的计数为 143 / 352 / 464 / 271 / 2,927；`small colonies` 是原始 curated `Category` 一档（含 65 个 E 与 206 个 V），不按 essentiality 拆分。左侧分组是表型类别层面的归类（`small colonies` 整档记为 Non-essential），不是逐基因的 essentiality 判定。相邻对比的 p 值：9.2e-6 / 4.1e-30 / 7.5e-46 / 5.3e-90。
@@ -381,8 +382,8 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `C_INSET_TOP_PT` / `C_INSET_MINI_HEIGHT_PT` / `C_INSET_LABEL_BAND_PT` | 74 / 20 / 6 | 小图组顶部、每个小图高度、组名占的高度 |
 | `C_INSET_LABEL_FONT_PT` | 5.5 | 小图标签（组名 + 计数上限）字号 |
 | `VIABILITY_GROUPS` / `ALL_GENES` | viable, inviable / all | 小图的两行（自上而下）与主图的分组键 |
-| `DR_HIST_RANGE` / `DR_BIN_WIDTH` | −1.5…0.3 / 0.1 | DR 直方图范围与箱宽 |
-| `DL_HIST_RANGE` / `DL_BIN_WIDTH` | 0…10 / 0.5 | DL 直方图范围与箱宽 |
+| `DR_AXIS_LIMITS` / `DR_BIN_WIDTH` | −1.5…0.3（`figure_limits.py`）/ 0.1 | DR 直方图范围（共用常量）与箱宽 |
+| `DL_AXIS_LIMITS` / `DL_BIN_WIDTH` | 0…10（`figure_limits.py`）/ 0.5 | DL 直方图范围（共用常量）与箱宽 |
 | `ROW_GAP_PT` | 10 | 面板行间距（A/C 行与 B、B 与 D） |
 | `PANEL_D_WIDTH_PT` | 265（= `PANEL_C_WIDTH_PT`） | D 面板预留框宽；高由示意图页面长宽比推出 |
 | `--schematic` | `resources/figures/figure2d.pdf` | D 面板示意图 PDF；面板框取其页面框，换图后尺寸自动跟随 |
@@ -395,7 +396,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `E_GROUP_LINE_X_PT` / `E_GROUP_LABEL_X_PT` | 17 / 9 | 左侧分组竖线与旋转组名的容器 x 坐标 |
 | `E_GROUP_TICK_PT` / `E_GROUP_ROW_GAP_PT` / `E_GROUP_LINE_WIDTH_PT` / `E_GROUP_FONT_PT` | 3 / 2 / 0.6 / 6 | 分组括号的横齿长度、端点从行心的内缩、线宽、组名字号 |
 | `E_BRACKET_OFFSET_PT` / `E_BRACKET_ROW_GAP_PT` / `E_BRACKET_TICK_PT` | 3 / 2 / 3 | p 值竖线距绘图区右缘的距离、每对括号端点从行心的垂直内缩、横齿长度（pt） |
-| `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_X_PADDING` | 0.65 / 0.5 / 0.05 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、x 两侧留白 |
+| `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_TICK_STEP` | 0.65 / 0.5 / 0.5 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、共享 DR 范围上的刻度间隔 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / 与 D 分类色块一致的严重度渐变（同时决定检验的相邻链） |
 | `G_DONUT_SIZE_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` | 80 / 10 / 170 | G 的两个方形 donut 边长、间距与容器宽（标题为组名，图例标题为 `Verification results`） |
 | `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G 的验证桶顺序与颜色（`E` 玫瑰、very small colonies 紫、small colonies 青、WT 绿、Not verified 灰） |
@@ -416,7 +417,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 **画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高为 426.6 pt（= 第 1 行 142.2 + 下方两行块 284.4，每行 = 7.2 字母带 + 135 面板）。组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处，页面其余部分留白。
 
-**当前是 A–F 六个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 F；E 挂在 D 下方，落在 A 的列里。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `150 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `150 × 277.2` pt。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 把 coherent 的 term 放回 DR-DL 适应度空间，点面积是该 term 参与 coherence 计算的成员数；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用全基因 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格标注 cluster id 与基因数；F 把同样的 9 个 cluster 排成 GO BP slim 的 term × cluster 点阵（颜色 = −log10 FDR，面积 = gene ratio），term 名按 60 pt 行宽折行，左/下轴与刻度保留，右侧是紧凑的 dot-size legend + 短色条。
+**当前是 A–F 六个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 F；E 挂在 D 下方，落在 A 的列里。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `150 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `150 × 277.2` pt。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 把 coherent 的 term 放回 DR-DL 适应度空间，点面积是该 term 参与 coherence 计算的成员数；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用图版级 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格标注 cluster id 与基因数；F 把同样的 9 个 cluster 排成 GO BP slim 的 term × cluster 点阵（颜色 = −log10 FDR，面积 = gene ratio），term 名按 60 pt 行宽折行，左/下轴与刻度保留，右侧是紧凑的 dot-size legend + 短色条。
 
 **产物**：
 
@@ -478,7 +479,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 变换 | 每个 term 对成员求 `mean(DR)` 与 `mean(DL)`。这是**算术平均**，不是 coherence stage 发布的 `geom_median_DR/DL`：后者是 Weiszfeld 几何中位数、按空间位置加权，而本图问的是"这组基因的平均适应度在哪里" |
 | 画法 | `ax.scatter(s = n_scored_members × 0.35, color=蓝灰, alpha=0.80, edgecolor=white, linewidth=0.4)`；点面积与成员数成正比（n=5 时约 1.8 pt²、n=207 时约 72 pt²） |
 | 尺寸图例 | 绘图区右侧、`loc="upper left", bbox_to_anchor=(1.043, 1.0)`：5 / 20 / 50 / 100 / 200 五个圆 + 数字，标题 `Genes`，无边框、5 pt（标题 5.5 pt） |
-| 轴 | 与 D 相同的全基因范围：x `Mean DR` = 全部拟合基因 DR 的 3% 留白范围（−2.16…0.24，0.5 单位刻度）；y `Mean DL` = 0 到全部基因 DL 最大值 ×1.06（0…10.08，2 单位刻度）；均隐藏上、右 spine |
+| 轴 | 与 D 相同的图版级范围（`figure_limits.py`）：x `Mean DR` = `DR_AXIS_LIMITS`（−1.5…0.3，0.5 单位刻度）；y `Mean DL` = `DL_AXIS_LIMITS`（0…10，2 单位刻度）；均隐藏上、右 spine |
 | 产物 | 并入 `figure3.pdf` |
 
 数据口径：131 个 coherent term 的 `mean DR` 范围 −1.078…−0.486（中位 −0.914），`mean DL` 范围 0…4.153（中位 0.836）；成员数范围 4…207（中位 22）。平均 DR 与几何中位 DR 的相关系数 0.954，平均 DL 与几何中位 DL 为 0.976——两种统计量给出一致的 term 排序，但平均值把长尾成员也算进去，且本面板的成员集合严格等于 coherence 打分集合。
@@ -497,7 +498,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 选例（incoherent） | 非 cohort（q > 0.05 或 z ≥ −2）且 `n_scored_members >= 20` 的 term 按 z 降序取前 4 个：transmembrane transport（+2.84, 47）、organelle inner membrane（+2.76, 35）、Transfer RNA biogenesis（+2.27, 79）、regulation of reproductive process（+2.16, 25） |
 | 成员集合 | 每个例子的 `scored_member_names` 展开后与 fit 表按 `Name` join；解析出的成员数必须等于 `n_scored_members`，缺失直接报错 |
 | 画法 | 每个小图先画全部 4,521 个拟合基因（house 灰 `#A3A3A3`、`s=0.8`、alpha 0.14；`rasterized=True`，避免 8 × 4,521 条装饰性矢量路径把 PDF 撑大），再画该 term 的成员（coherent 蓝灰 `#4e5a8a`、incoherent Cell 槽 1 青 `#2f7e8f`、`s=4`、alpha 0.90、无描边） |
-| 轴 | 所有小图共用与 C、E 相同的全基因范围（x −2.16…0.24，y 0…10.08）；x 刻度只标在下排（间隔 1），y 刻度只标在第一列（间隔 5）；隐藏上、右 spine |
+| 轴 | 所有小图共用与 C、E 相同的图版级范围（`DR_AXIS_LIMITS` −1.5…0.3 / `DL_AXIS_LIMITS` 0…10）；x 刻度只标在下排（间隔 1），y 刻度只标在第一列（间隔 5）；隐藏上、右 spine |
 | 标注 | 小图上方是 term 名（4.6 pt，按 61 pt 行宽贪心折行）；右上角 `z=...`（3.6 pt 灰字 + 白描边）；两行左侧分别是 `Coherent` / `Incoherent`（5.5 pt，行色） |
 | 产物 | 并入 `figure3.pdf` |
 
@@ -518,7 +519,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 画法 | 全部基因散点：house 灰 `#A3A3A3`、`s=2`、alpha 0.45、无描边；两条 DR 竖线 + 两条 DL 横线（house 灰、0.6 pt、zorder 在点之上）；每条切线旁 4 pt 灰色数字（DR 标在顶边、DL 标在右边） |
 | 格内标注 | 每格在左缘写 `<id>: <n>`（4.2 pt、`#4D4D4D`、白色 1.2 pt 描边光晕以免被点云淹没）。135 pt 宽下中带只有 18.9 pt，故不加 `C` 前缀、只留 `4: 270` 这类紧凑形式。DL < 0.5 的三格因只有 6 pt 高、且 DL = 0 处有 2,600+ 个点堆成一条线，标签改锚在格子上缘（`va="top"`）；其余格子取垂直中线 |
 | 计数 | 1: 440、2: 332、3: 75、4: 270、5: 106、6: 207、7: 226、8: 290、9: 2,567（9 = WT 格） |
-| 轴 | x `DR`（−2.0…0.0，0.5 单位刻度）；y `DL`（0…10.08，2 单位刻度）；隐藏上、右 spine |
+| 轴 | x `DR`（`DR_AXIS_LIMITS` −1.5…0.3，0.5 单位刻度）；y `DL`（`DL_AXIS_LIMITS` 0…10，2 单位刻度）；隐藏上、右 spine |
 | 产物 | 并入 `figure3.pdf` |
 
 数据口径：`final_clusters.tsv` 的 `DR/DL` 是 release 的原始值（未 clamp、未缩放），`cluster` 是 `renumber_by_dr()` 之后的 1…9。因此格内 cluster id 不是简单的行主序：同一 DR 带内按格内平均 DR 排号（如中带自左至右是 C5、C4、C6，右带自左至右是 C9、C8、C7）。
@@ -583,7 +584,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `GRID_LINE_WIDTH_PT` / `GRID_CELL_FONT_PT` / `GRID_CUT_FONT_PT` | 0.6 / 4.2 / 4.0 | E 的网格线宽、格内标注字号、切线数值字号 |
 | `GRID_LABEL_STROKE_PT` | 1.2 | E 的格内标注白色描边光晕宽度 |
 | `GRID_LABEL_X_INSET_PT` / `GRID_LABEL_Y_INSET_PT` | 1.5 / 0.6 | E 的格内标注距格子左缘/上缘的间距（pt） |
-| `GENE_DR_TICK_STEP` / `GENE_DL_TICK_STEP` | 0.5 / 2 | C、E 的 x/y 刻度间隔（两面板共用全基因范围） |
+| `GENE_DR_TICK_STEP` / `GENE_DL_TICK_STEP` | 0.5 / 2 | C、E 的 x/y 刻度间隔（两面板共用图版级 DR/DL 范围） |
 | `PANEL_F_WIDTH_PT` / `PANEL_F_HEIGHT_PT` | 150 / 277.2 | F 容器宽、高（277.2 = 2 × 135 + 7.2，跨第 2–3 行） |
 | `PANEL_F_LEFT_LABEL_PT` / `PANEL_F_PLOT_WIDTH_PT` / `PANEL_F_PLOT_HEIGHT_PT` | 62 / 66 / 246.2 | F 的 term 标签列、矩阵宽、矩阵高 |
 | `PANEL_F_TOP_TITLE_PT` / `PANEL_F_BOTTOM_DECORATION_PT` | 9 / 22 | F 的标题带、底部装饰带 |
@@ -606,8 +607,8 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `TERM_SIZE_SCALE` | 0.35 | C 的标记面积（pt²）/ 成员数 |
 | `TERM_SIZE_LEGEND_VALUES` | 5, 20, 50, 100, 200 | C 的尺寸图例档位 |
 | `TERM_POINT_ALPHA` / `TERM_POINT_EDGE_PT` | 0.80 / 0.4 | C 的点的透明度与白边宽度 |
-| `X_PADDING` / `FDR_HEADROOM` | 0.03 / 1.03 | B 的 z 两侧留白与 FDR 上留白；`X_PADDING` 同时用于 D/E 的 DR 留白 |
-| `DL_HEADROOM` | 1.06 | C、D、E 的 y 轴上留白（0 到最大值 ×1.06） |
+| `X_PADDING` / `FDR_HEADROOM` | 0.03 / 1.03 | B 的 z 两侧留白与 FDR 上留白（DR/DL 面板不再按数据留白，改用 `figure_limits.py`） |
+| `DR_AXIS_LIMITS` / `DL_AXIS_LIMITS` | −1.5…0.3 / 0…10 | C、D、E 的图版级 DR/DL 范围（`figure_limits.py`，与 Figure 2 panel C 一致） |
 | `COHERENCE_TICK_STEP` / `FDR_TICK_STEP` | 2 / 0.2 | B 的刻度间隔 |
 | `PLOT_TICK_FONT_PT` / `PLOT_LABEL_FONT_PT` | 6 / 6.5 | 刻度与轴标题字号 |
 | `LEGEND_FONT_PT` / `LEGEND_TITLE_FONT_PT` | 5 / 5.5 | 图例字号 |
@@ -620,7 +621,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 **画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由一行面板推出（实测 203.56 pt）；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），页面其余部分留白。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 一行排出 A–C。
 
-**当前是 A–C 三个面板**：A 为 Kinetochore（5 个亚复合物）、B 为 Vesicle trafficking（3 个）、C 为 Mitochondrion（4 个）。每个面板都把该模块的基因画在全基因组拟合云之上，一个亚复合物一种 Cell 调色板颜色；三块 axes 共用同一对 DR/DL 范围与刻度，所以“紧凑的模块”和“散开的模块”可以在同一尺度上直接比较。
+**当前是 A–C 三个面板**：A 为 Kinetochore（5 个亚复合物）、B 为 Vesicle trafficking（3 个）、C 为 Mitochondrion（4 个）。每个面板都把该模块的基因画在全基因组拟合云之上，一个亚复合物一种 Cell 调色板颜色；三块 axes 共用 `figure_limits.py` 的图版级 DR/DL 范围与刻度，所以“紧凑的模块”和“散开的模块”可以在同一尺度上直接比较。
 
 **基因集来源**：三个模块的基因名单是论文期 `DIT_HAP_pipeline/workflow/notebooks/complex_analysis.ipynb` 里三张 `plot_complexes` 图（cell 19 / 22 / 25）的策展名单，逐字搬进 `figure4.py` 的 `MODULES`。匹配时大小写不敏感，先按 `Name`（基因名）再按 `Systematic ID`；名单里写系统 ID 的条目（如 `SPAC29E6.06c`）同样能命中。
 
@@ -644,7 +645,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 亚复合物 | CENP-A（`cnp1`，1）、mis6-sim4 (inner)（12）、CENP-T-W-S-X (inner)（3；`mhf2` 未拟合）、KMN (outer)（10）、DASH (outer)（6；`ask1` / `dad1` / `dad5` / `spc34` 未拟合） |
 | 画法 | 全基因组云与亚复合物都用 cnsplots 默认面积 `s=7` pt²（原生 `ax.scatter` 需显式传入）：云 `color=#A3A3A3, alpha=0.45`，亚复合物按 palette 槽 0–4 依次取色、`alpha=0.90`，两者均无描边；点按字典顺序绘制，后面的亚复合物压在前面的上面 |
 | 图例 | 上方偏左（`bbox_to_anchor=(-0.12, 1.05)`）、左对齐、无边框，标题 `Kinetochore`（8 pt）；条目单行 `名称, n = 实际画出数`（6.5 pt）；图例圆点 `markersize=√7`，与散点 `s=7` pt² 一致 |
-| 轴 | x `DR`（−2.16…0.24，0.5 刻度）、y `DL`（0…10，2 刻度）；隐藏上、右 spine |
+| 轴 | x `DR`（`DR_AXIS_LIMITS` −1.5…0.3，0.5 刻度）、y `DL`（`DL_AXIS_LIMITS` 0…10，2 刻度）；隐藏上、右 spine |
 | 版式 | axes `120 × 120` pt，`margin_bottom=26`（x 刻度 + xlabel），行首；字母 A 在列外框左缘 |
 | 产物 | 并入 `figure4.pdf` |
 
@@ -692,7 +693,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 数据口径 | 插入点沿用 4a 的 in-gene 定义（`Type == "Coding gene" and Distance_to_stop_codon > 4`），`Residue_affected` 是拼接后 CDS 上的残基序号；eso1 无内含子，故与蛋白坐标一致。Forward / Reverse 是同一 TTAA 位点的两个插入方向，DR 用 release 原始值，不做基因内聚合 |
 | 画法 | 每个插入一个点，两个方向都是圆点、只用颜色区分：Forward Cell palette 槽 1（青 `#2f7e8f`）、Reverse 槽 2（琥珀 `#e1a22e`）；`s=16` pt²、`alpha=0.60`、无描边——低透明度让两个方向重叠时互相透出。同一位点的两个方向共用一个残基，x 加 ±3 aa 的 dodge 只为让两个点可辨（872 aa 轴宽下远小于一个 marker） |
 | Domain 轨道 | 与 Figure 1F 的 cdc7 基因模型同一套画法：grey 基线（0.8 pt）上画 domain 盒，盒高 0.06 个 y 单位，填 palette 槽 3（靛 `#4e5a8a`）；盒上方 4.2 pt 黑字标短名（`Pol η` / `HhH` / `UBZ` / `zf-C2H2` / `AcTase`，全名见脚本 `DOMAIN_LABELS` 注释）。只画 PFAM 行（eso1 共 5 个：PF00817 / PF21704 / PF18439 / PF13878 / PF13880）；出现未命名的 Pfam 条目会 fail-fast |
-| 轴 | x 氨基酸位置 1…872（全长），刻度 1 / 200 / 400 / 600 / 800；y `DR` −0.80…0.25，刻度 −0.75 / −0.50 / −0.25 / 0。轨道基线在 y = 0.15，即坐标区顶部的空带（domain 标签朝上，字顶离轴顶约 0.8 pt）；下限 −0.80 只比最低点 −0.75 多 0.05 |
+| 轴 | x 氨基酸位置 1…872（全长），刻度 1 / 200 / 400 / 600 / 800；y `DR` 取 `DR_AXIS_LIMITS`（−1.5…0.3），刻度 −1.5 / −1.0 / −0.5 / 0（与其它图的 DR 轴统一，数据只占中段）。轨道基线在 y = 0.15，仍在坐标区顶部的空带里 |
 | 版式 | 标准单 panel：axes `120 × 80` pt（`margin_bottom=22`、`margin_right=0`）；左侧实测装饰约 36 pt，画布其余留白。panel title 为斜体加粗的基因名 `eso1`（7 pt，house 的基因名写法），`pad=14` pt 抬高以让出图例行；字母 A 在 axes 左上外。图例不放进数据区（放右上角会被误读成实际插入）：在 axes 上缘上方排成一行两列（`Forward` / `Reverse`、无边框、6.5 pt、两色圆点、居中于标题下方），`borderpad=0.25`、`borderaxespad=0.25` 控制与坐标区的留白，`markerscale=1.0` 抵消 cnsplots 默认的 0.5 缩小，圆点与图内一致 |
 | 产物 | 并入 `figure5.pdf` |
 
@@ -704,7 +705,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `results/7a_figures/figure5.review.png` | 360 dpi 评审位图，由最终 PDF 栅格化 |
 | `results/7a_figures/_work/figure5_canvas.pdf` | 贴 A4 前的内容画布（515.28 × 128.4 pt）；排查版式时看这个 |
 
-**可调旋钮（全部在 `workflow/scripts/figures/figure5.py` 顶部）**：`GENE_ID` / `GENE_NAME`（示例基因）、`DIRECTION_COLORS` / `DIRECTION_DODGE_AA`、`DOMAIN_LABELS` / `DOMAIN_TRACK_Y` / `DOMAIN_BOX_HEIGHT` / `DOMAIN_LABEL_FONT_PT`、`PANEL_WIDTH_PT` / `PANEL_HEIGHT_PT`、`TITLE_PAD_PT`（标题与图例行的高度分配）、`Y_LIMITS` / `Y_TICKS` / `X_TICK_STEP`。
+**可调旋钮（全部在 `workflow/scripts/figures/figure5.py` 顶部）**：`GENE_ID` / `GENE_NAME`（示例基因）、`DIRECTION_COLORS` / `DIRECTION_DODGE_AA`、`DOMAIN_LABELS` / `DOMAIN_TRACK_Y` / `DOMAIN_BOX_HEIGHT` / `DOMAIN_LABEL_FONT_PT`、`PANEL_WIDTH_PT` / `PANEL_HEIGHT_PT`、`TITLE_PAD_PT`（标题与图例行的高度分配）、`Y_TICKS` / `X_TICK_STEP`；y 范围 `Y_LIMITS` 固定导入 `figure_limits.py` 的 `DR_AXIS_LIMITS`。
 
 ---
 
