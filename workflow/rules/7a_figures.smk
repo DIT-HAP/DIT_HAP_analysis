@@ -45,7 +45,7 @@
 # phosphorylation), all panels on one shared scale.
 # Figure 5: one gene's insertion-level DR profile along the amino-acid axis
 # (eso1), split by insertion direction, with the gene's Pfam domains drawn as a
-# gene-model-style track underneath.
+# gene-model-style track above the data.
 # Figure S1: a PBL vs PBR + b technical replicate + c biological replicate, the
 # first three panels of the 1a_pcr_qc QC figure re-rendered for print, plus
 # d the per-gene insertion count distribution of HD_DIT_HAP.
