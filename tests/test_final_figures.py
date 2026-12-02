@@ -14,7 +14,7 @@ import cnsplots as cns
 from matplotlib import pyplot as plt
 from matplotlib.transforms import Bbox
 from pypdf import PdfReader
-from workflow.scripts.figures import figure4, figure5, figure_s1
+from workflow.scripts.figures import figure4, figure5, figure_limits, figure_s1
 from workflow.scripts.figures.figure1 import (
     A4_HEIGHT_PT,
     A4_WIDTH_PT,
@@ -839,15 +839,25 @@ def test_resolve_subgroup_rejects_a_list_with_no_fitted_genes():
         figure4.resolve_subgroup(fitting, lookup, spec)
 
 
-def test_axes_limits_share_one_scale_across_panels():
-    """DR is padded symmetrically; the DL ceiling rounds up to the tick grid."""
+def test_axes_limits_share_the_figure_wide_dr_dl_window():
+    """A-C take their limits from the shared figure_limits constants."""
     cloud = figure4.GeneCloud(dr=np.array([-2.0, 0.1]), dl=np.array([0.0, 9.5]))
 
-    x_limits, y_limits = figure4.axes_limits(cloud)
+    mp = figure4.draw_figure(cloud, _figure4_modules())
 
-    assert x_limits[0] < -2.0
-    assert x_limits[1] > 0.1
-    assert y_limits == (0.0, 10.0)
+    for label in ("A", "B", "C"):
+        ax = mp.get_axes(label)
+        assert ax is not None
+        assert ax.get_xlim() == pytest.approx(figure_limits.DR_AXIS_LIMITS)
+        assert ax.get_ylim() == pytest.approx(figure_limits.DL_AXIS_LIMITS)
+
+
+def test_inside_limits_keeps_only_the_shared_window():
+    """Points at either edge stay; points beyond either range are dropped."""
+    dr = np.array([-2.0, -1.5, 0.3, 0.4])
+    dl = np.array([0.0, 9.5, 10.0, 10.1])
+
+    assert figure_limits.inside_limits(dr, dl).tolist() == [False, True, True, False]
 
 
 def test_draw_figure_puts_the_three_modules_on_one_aligned_row():

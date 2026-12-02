@@ -160,9 +160,14 @@ import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 from scipy.stats import mannwhitneyu
 
-# Local imports: the shared house style lives in workflow/src
+# Local imports: the shared house style lives in workflow/src; the DR/DL axis
+# ranges live beside this script (direct execution and package import differ in
+# what they put on sys.path, so add this directory explicitly).
 SCRIPT_DIR = Path(__file__).parent.resolve()
 sys.path.append(str((SCRIPT_DIR / "../../src").resolve()))
+sys.path.append(str(SCRIPT_DIR))
+from figure_limits import DL_AXIS_LIMITS, DR_AXIS_LIMITS
+
 import figures
 
 # =============================================================================
@@ -311,8 +316,7 @@ E_PLOT_WIDTH_PT = 125.0
 E_PLOT_HEIGHT_PT = PANEL_E_HEIGHT_PT - E_PLOT_Y_PT - 2.0
 E_VIOLIN_WIDTH = 0.65  # body thickness as a share of the row pitch
 E_ROW_PAD = 0.5  # half a row above the first row and below the last, so no body is clipped
-E_X_PADDING = 0.05  # x headroom past the most extreme DR, as a share of the span
-E_TICK_STEP = 1.0
+E_TICK_STEP = 0.5  # on the shared DR_AXIS_LIMITS
 # All four brackets share one vertical line, but each is inset from the shared
 # row centres by E_BRACKET_ROW_GAP_PT: adjacent brackets' end ticks then sit
 # 2 x gap apart instead of landing on the same point. The ticks no longer mark
@@ -368,9 +372,8 @@ SUCCESS_STATUS = "Success"
 VIABILITY_COLUMN = "FYPOviability"
 VIABILITY_GROUPS = ("viable", "inviable")  # inset row order, top first
 ALL_GENES = "all"  # key for the main histograms, which pool every successful fit
-DR_HIST_RANGE = (-1.5, 0.3)
+# DR_AXIS_LIMITS / DL_AXIS_LIMITS (figure_limits.py) are the figure-wide ranges.
 DR_BIN_WIDTH = 0.1
-DL_HIST_RANGE = (0.0, 10.0)
 DL_BIN_WIDTH = 0.5
 DR_X_LABEL = "Depletion rate (DR)"
 DL_X_LABEL = "Depletion lag (DL)"
@@ -451,8 +454,8 @@ VIABILITY_COLORS = dict(
 
 # Panel C's two histogram recipes: column, range, bin width, colour, x label.
 PARAMETER_HISTOGRAMS = (
-    (RATE_COLUMN, DR_HIST_RANGE, DR_BIN_WIDTH, RATE_COLOR, DR_X_LABEL),
-    (LAG_COLUMN, DL_HIST_RANGE, DL_BIN_WIDTH, LAG_COLOR, DL_X_LABEL),
+    (RATE_COLUMN, DR_AXIS_LIMITS, DR_BIN_WIDTH, RATE_COLOR, DR_X_LABEL),
+    (LAG_COLUMN, DL_AXIS_LIMITS, DL_BIN_WIDTH, LAG_COLOR, DL_X_LABEL),
 )
 
 # --- Panel A drawing sizes --------------------------------------------------
@@ -691,16 +694,8 @@ def category_frame(categories: tuple[CategoryDr, ...]) -> pd.DataFrame:
     )
 
 
-def category_dr_limits(categories: tuple[CategoryDr, ...]) -> tuple[float, float]:
-    """Return the shared x limits, with a little headroom past the extremes."""
-    pooled = np.concatenate([category.dr for category in categories])
-    low, high = float(pooled.min()), float(pooled.max())
-    padding = E_X_PADDING * (high - low)
-    return low - padding, high + padding
-
-
 def category_dr_ticks(limits: tuple[float, float]) -> np.ndarray:
-    """Tick the 1-unit DR grid that falls inside the plotted range."""
+    """Tick the E_TICK_STEP DR grid that falls inside the plotted range."""
     first = np.ceil(limits[0] / E_TICK_STEP) * E_TICK_STEP
     last = np.floor(limits[1] / E_TICK_STEP) * E_TICK_STEP
     return np.arange(first, last + E_TICK_STEP / 2, E_TICK_STEP)
@@ -1209,9 +1204,8 @@ def render_panel_e(container: Axes, categories: tuple[CategoryDr, ...]) -> None:
     )
     ax.set_ylim(-E_ROW_PAD, len(categories) - 1 + E_ROW_PAD)
     ax.invert_yaxis()
-    x_limits = category_dr_limits(categories)
-    ax.set_xlim(*x_limits)
-    ax.set_xticks(category_dr_ticks(x_limits))
+    ax.set_xlim(*DR_AXIS_LIMITS)
+    ax.set_xticks(category_dr_ticks(DR_AXIS_LIMITS))
     ax.set_xlabel(DR_X_LABEL, fontsize=PLOT_LABEL_FONT_PT)
     ax.set_ylabel("")
     ax.tick_params(axis="both", labelsize=PLOT_TICK_FONT_PT)
