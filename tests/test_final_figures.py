@@ -14,7 +14,7 @@ import cnsplots as cns
 from matplotlib import pyplot as plt
 from matplotlib.transforms import Bbox
 from pypdf import PdfReader
-from workflow.scripts.figures import figure4, figure_s1
+from workflow.scripts.figures import figure4, figure5, figure_s1
 from workflow.scripts.figures.figure1 import (
     A4_HEIGHT_PT,
     A4_WIDTH_PT,
@@ -798,5 +798,115 @@ def test_figure4_run_assembles_one_page(tmp_path: Path):
     assert "Kinetochore" in text
     assert "SNARE" in text
     assert "Mitochondrion" in text
+    assert config.canvas_pdf.exists()
+    assert config.output_review.exists()
+
+
+# =============================================================================
+# Figure 5
+# =============================================================================
+def _figure5_tables() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """eso1's insertions, Pfam domains and protein length, in the upstream shapes."""
+    insertions = pd.DataFrame(
+        {
+            "Systematic ID": [figure5.GENE_ID, figure5.GENE_ID, figure5.GENE_ID, "SPAC999"],
+            "Insertion_direction": ["Forward", "Reverse", "Forward", "Forward"],
+            "Residue_affected": [26.0, 26.0, 823.0, 10.0],
+            "DR": [-0.14, -0.17, -0.66, -1.0],
+        }
+    )
+    domains = pd.DataFrame(
+        {
+            "systematic_id": [figure5.GENE_ID, figure5.GENE_ID],
+            "database": ["PFAM", "PFAM"],
+            "domain_id": ["PF00817", "PF13880"],
+            "seq_start": [32, 796],
+            "seq_end": [253, 856],
+        }
+    )
+    peptide = pd.DataFrame({"Systematic_ID": [figure5.GENE_ID], "Residues": [872]})
+    return insertions, domains, peptide
+
+
+def test_build_profile_keeps_only_the_worked_gene_and_labels_its_domains():
+    """The profile carries eso1's own insertions and the Pfam display labels."""
+    insertions, domains, peptide = _figure5_tables()
+
+    profile = figure5.build_profile(insertions, domains, peptide)
+
+    assert len(profile.insertions) == 3
+    assert set(profile.insertions[figure5.InsertionCol.DIRECTION]) == {"Forward", "Reverse"}
+    assert profile.domains[figure5.DOMAIN_LABEL_COLUMN].tolist() == [
+        "Pol η",
+        "AcTase",
+    ]
+    assert profile.protein_length == 872
+
+
+def test_build_profile_rejects_an_unlabelled_pfam_domain():
+    """A new Pfam entry must be named before the track can draw it."""
+    insertions, domains, peptide = _figure5_tables()
+    domains.loc[0, figure5.DomainCol.DOMAIN_ID] = "PF00000"
+
+    with pytest.raises(ValueError, match="unlabelled Pfam"):
+        figure5.build_profile(insertions, domains, peptide)
+
+
+def test_build_profile_rejects_an_unknown_insertion_direction():
+    """Only the two release directions have a colour and marker."""
+    insertions, domains, peptide = _figure5_tables()
+    insertions.loc[0, figure5.InsertionCol.DIRECTION] = "Sideways"
+
+    with pytest.raises(ValueError, match="unknown insertion directions"):
+        figure5.build_profile(insertions, domains, peptide)
+
+
+def test_direction_legend_is_one_row_above_the_axes():
+    """The Forward / Reverse key sits over the frame, where it cannot read as points."""
+    insertions, domains, peptide = _figure5_tables()
+    profile = figure5.build_profile(insertions, domains, peptide)
+    fig, ax = plt.subplots()
+
+    figure5.render_panel(ax, profile)
+
+    legend = ax.get_legend()
+    assert legend is not None
+    assert [text.get_text() for text in legend.get_texts()] == ["Forward", "Reverse"]
+    fig.canvas.draw()
+    assert legend.get_window_extent().y0 >= ax.get_window_extent().y1
+    plt.close(fig)
+
+
+def test_figure5_run_assembles_one_page(tmp_path: Path):
+    """Figure 5 is one A4 page carrying the panel's gene and domain labels."""
+    if shutil.which("pdftocairo") is None:
+        pytest.skip("pdftocairo (poppler) is not installed")
+    insertions, domains, peptide = _figure5_tables()
+    insertions_path = tmp_path / "insertions.parquet"
+    insertions.to_parquet(insertions_path)
+    domains.to_csv(tmp_path / "domains.tsv", sep="\t", index=False)
+    peptide.to_csv(tmp_path / "peptide.tsv", sep="\t", index=False)
+    config = figure5.Figure5Config(
+        insertions=insertions_path,
+        protein_domains=tmp_path / "domains.tsv",
+        peptide_stats=tmp_path / "peptide.tsv",
+        output_pdf=tmp_path / "out" / "figure5.pdf",
+        output_review=tmp_path / "out" / "figure5.review.png",
+        canvas_pdf=tmp_path / "out" / "_work" / "figure5_canvas.pdf",
+    )
+
+    width_pt, height_pt = figure5.run(config)
+
+    reader = PdfReader(str(config.output_pdf))
+    assert len(reader.pages) == 1
+    page = reader.pages[0]
+    assert width_pt == pytest.approx(figure5.A4_WIDTH_PT, abs=0.01)
+    assert height_pt == pytest.approx(figure5.A4_HEIGHT_PT, abs=0.01)
+    assert float(page.mediabox.width) == pytest.approx(width_pt, abs=0.01)
+    assert float(page.mediabox.height) == pytest.approx(height_pt, abs=0.01)
+    text = page.extract_text() or ""
+    assert "eso1" in text
+    assert "Pol η" in text
+    assert "AcTase" in text
     assert config.canvas_pdf.exists()
     assert config.output_review.exists()
