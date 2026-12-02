@@ -62,7 +62,7 @@ def test_parse_gff_has_systematic_id(tmp_path):
 
 
 def test_gene_table_columns_and_rows(tmp_path):
-    """Exactly the six requested columns, one row per gene."""
+    """Exactly the expected columns, one row per gene."""
     table = build_gene_table(_parse(tmp_path))
     assert list(table.columns) == TSS_COLUMNS
     assert len(table) == 5
@@ -108,6 +108,15 @@ def test_gene_start_codon(tmp_path):
     assert pd.isna(table.loc["SPB004.04", "Start_codon_coordinate"])
 
 
+def test_gene_stop_codon(tmp_path):
+    """Stop codon is the last CDS base; non-coding genes and pseudogenes stay blank."""
+    table = build_gene_table(_parse(tmp_path)).set_index("Systematic ID")
+    assert table.loc["SPAC001.01", "Stop_codon_coordinate"] == 500
+    assert table.loc["SPAC003.03", "Stop_codon_coordinate"] == 3600
+    assert pd.isna(table.loc["SPAC002.02c", "Stop_codon_coordinate"])
+    assert pd.isna(table.loc["SPB004.04", "Stop_codon_coordinate"])
+
+
 def test_gene_sort_order(tmp_path):
     """Chromosomes follow CHR_ORDER, then TSS, then systematic ID."""
     table = build_gene_table(_parse(tmp_path))
@@ -148,6 +157,16 @@ def test_transcript_start_codon(tmp_path):
     assert pd.isna(table.loc["SPB004.04.1", "Start_codon_coordinate"])
 
 
+def test_transcript_stop_codon(tmp_path):
+    """Each mRNA gets its own CDS end; non-coding transcripts stay blank."""
+    table = build_transcript_table(_parse(tmp_path)).set_index("Transcript_ID")
+    assert table.loc["SPAC001.01.1", "Stop_codon_coordinate"] == 500
+    assert table.loc["SPAC003.03.1", "Stop_codon_coordinate"] == 3600
+    assert table.loc["SPAC003.03.2", "Stop_codon_coordinate"] == 3600
+    assert pd.isna(table.loc["SPAC002.02c.1", "Stop_codon_coordinate"])
+    assert pd.isna(table.loc["SPB004.04.1", "Stop_codon_coordinate"])
+
+
 def test_transcript_has_five_prime_utr(tmp_path):
     """Only transcripts named by a five_prime_UTR feature are flagged True."""
     table = build_transcript_table(_parse(tmp_path)).set_index("Transcript_ID")
@@ -180,7 +199,9 @@ def test_real_pombase_release_counts():
     assert (tss_min != tss_max).sum() == 8
 
     assert gene_table["Start_codon_coordinate"].notna().sum() == 5_126
+    assert gene_table["Stop_codon_coordinate"].notna().sum() == 5_126
     assert transcript_table["Start_codon_coordinate"].notna().sum() == 5_137
+    assert transcript_table["Stop_codon_coordinate"].notna().sum() == 5_137
 
     genes = gene_table.set_index("Systematic ID")
     assert genes.loc["SPAC1002.01", "TSS_coordinate"] == 1_798_347

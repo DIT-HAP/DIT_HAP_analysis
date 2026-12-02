@@ -5,8 +5,9 @@ Anchor Boxplots — Altair explorer
 =================================
 
 An interactive version of the static anchor-boxplot grid: seven 5' UTR-length
-strata x four panels (TSS - 30 bp, TSS, start codon, in-gene control), one box
-per 25 bp bin with every box point drawn on top, plus a detail card.
+strata x five panels (TSS - 30 bp, TSS, start codon, stop-codon downstream,
+in-gene control), one box per 25 bp bin with every box point drawn on top, plus
+a detail card.
 
 What the page adds over the static figure:
 
@@ -27,8 +28,10 @@ Input
 -----
 - anchor_points.tsv — windowed per-site table.
 - anchor_control.tsv — in-gene control sites.
+- anchor_stop_points.tsv — sites 1-100 bp downstream of each gene's stop codon.
 - anchor_stratum_counts.tsv — genes with a site per stratum.
 - anchor_bin_values[_gene_mean|_gene_median].tsv — box points.
+- anchor_stop_bin_values[_gene_mean|_gene_median].tsv — stop-downstream box points.
 - anchor_control_values[_gene_mean|_gene_median].tsv — control box points.
 
 Output
@@ -87,6 +90,10 @@ ANCHORS = (
     ("TSS", "x_tss", "TSS"),
     ("ATG", "x_atg", "Start codon"),
 )
+STOP_KEY = "Stop"
+STOP_LABEL = "Stop codon"
+STOP_ANCHORS = ((STOP_KEY, "x_stop", STOP_LABEL),)
+PANEL_LABELS = {**{anchor: label for anchor, _, label in ANCHORS}, STOP_KEY: STOP_LABEL}
 CONTROL_KEY = "control"
 CONTROL_LABEL = "In-gene control"
 MODES = ("none", "gene_mean", "gene_median")
@@ -111,6 +118,8 @@ ROW_LABEL_W = 74
 DETAIL_W = 350
 DETAIL_H = len(STRATA) * PANEL_H + 40
 ANCHOR_X_DOMAIN = [-105.0, 105.0]
+STOP_X_DOMAIN = [0.0, 100.0]
+STOP_AXIS_VALUES = [0, 25, 50, 75, 100]
 CONTROL_X_DOMAIN = [-0.6, 0.6]
 DEFAULT_ANCHOR_JITTER = 5.0
 DEFAULT_CONTROL_JITTER = 0.10
@@ -210,8 +219,10 @@ class AnchorPageConfig:
         for path in [
             self.points_path,
             self.control_path,
+            self.stop_points_path,
             self.stratum_counts_path,
             *[self.bin_values_path(mode) for mode in MODES],
+            *[self.stop_values_path(mode) for mode in MODES],
             *[self.control_values_path(mode) for mode in MODES],
         ]:
             if not path.exists():
@@ -232,6 +243,11 @@ class AnchorPageConfig:
         return self.input_dir / "anchor_control.tsv"
 
     @property
+    def stop_points_path(self) -> Path:
+        """Sites 1-100 bp downstream of each gene's stop codon."""
+        return self.input_dir / "anchor_stop_points.tsv"
+
+    @property
     def stratum_counts_path(self) -> Path:
         """Genes with at least one assigned site per stratum."""
         return self.input_dir / "anchor_stratum_counts.tsv"
@@ -239,6 +255,10 @@ class AnchorPageConfig:
     def bin_values_path(self, mode: str) -> Path:
         """Box-point values for one aggregation mode."""
         return self.input_dir / f"anchor_bin_values{aggregation_suffix(mode)}.tsv"
+
+    def stop_values_path(self, mode: str) -> Path:
+        """Stop-downstream box-point values for one aggregation mode."""
+        return self.input_dir / f"anchor_stop_bin_values{aggregation_suffix(mode)}.tsv"
 
     def control_values_path(self, mode: str) -> Path:
         """In-gene control box-point values for one aggregation mode."""
@@ -264,10 +284,12 @@ def assign_stratum(frame: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
-def site_bin_long(points: pd.DataFrame) -> pd.DataFrame:
+def site_bin_long(
+    points: pd.DataFrame, anchors: tuple[tuple[str, str, str], ...] = ANCHORS
+) -> pd.DataFrame:
     """One row per site x anchor inside [-WINDOW, WINDOW), with the left-closed bin."""
     frames: list[pd.DataFrame] = []
-    for anchor, column, anchor_label in ANCHORS:
+    for anchor, column, anchor_label in anchors:
         x = points[column].to_numpy()
         inside = (x >= -WINDOW) & (x < WINDOW)
         block = points[inside].copy()
@@ -294,23 +316,10 @@ def site_text(frame: pd.DataFrame) -> pd.Series:
     return frame["Chr"].astype(str) + ":" + frame["Coordinate"].astype(int).astype(str)
 
 
-def site_lists(
-    site_long: pd.DataFrame, control: pd.DataFrame
-) -> tuple[dict[tuple, list[str]], dict[tuple, list[str]]]:
-    """Build (gene, stratum, point_key) -> site text for anchors and the control."""
-    anchor_lists = (
-        site_long.assign(site_text=site_text(site_long))
-        .groupby(["gene", "stratum_low", "point_key"], observed=True)["site_text"]
-        .agg(list)
-        .to_dict()
-    )
-    control_lists = (
-        control.assign(site_text=site_text(control))
-        .groupby(["gene", "stratum_low"], observed=True)["site_text"]
-        .agg(list)
-        .to_dict()
-    )
-    return anchor_lists, control_lists
+def site_group_lists(frame: pd.DataFrame, keys: list[str]) -> dict[tuple, list[str]]:
+    """Map each group key to the Chr:Coordinate text of its insertions."""
+    grouped = frame.assign(site_text=site_text(frame)).groupby(keys, observed=True)
+    return grouped["site_text"].agg(list).to_dict()
 
 
 def gene_meta(points: pd.DataFrame) -> pd.DataFrame:
@@ -526,7 +535,7 @@ def aggregated_points(
         frame["bin_label"] = "whole stratum"
     else:
         frame["panel_key"] = frame["anchor"]
-        frame["panel_label"] = frame["anchor"].map({anchor: label for anchor, _, label in ANCHORS})
+        frame["panel_label"] = frame["anchor"].map(PANEL_LABELS)
         frame["point_key"] = frame["anchor"] + "|" + frame["bin_left"].astype(int).astype(str)
         frame["bin_label"] = (
             "["
@@ -590,33 +599,55 @@ def control_rows(control: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
+def build_mode_frames(
+    config: AnchorPageConfig,
+    meta: pd.DataFrame,
+    anchor_lists: dict[tuple, list[str]],
+    control_lists: dict[tuple, list[str]],
+) -> tuple[list[pd.DataFrame], list[pd.DataFrame]]:
+    """Chart and card frames for the two gene-level point definitions."""
+    chart_frames: list[pd.DataFrame] = []
+    detail_frames: list[pd.DataFrame] = []
+    for mode in ("gene_mean", "gene_median"):
+        for values_path, lists, control in (
+            (config.bin_values_path(mode), anchor_lists, False),
+            (config.stop_values_path(mode), anchor_lists, False),
+            (config.control_values_path(mode), control_lists, True),
+        ):
+            values = pd.read_csv(values_path, sep="\t")
+            frame = aggregated_points(values, meta, lists, mode, control=control)
+            detail_frames.append(frame[list(DETAIL_COLUMNS)].copy())
+            chart_frames.append(frame.drop(columns=["detail_text"]))
+    return chart_frames, detail_frames
+
+
 def load_points(
     config: AnchorPageConfig,
 ) -> tuple[pd.DataFrame, pd.DataFrame, dict[tuple[int, int], int], float, float]:
     """Load the per-site and value tables and build the chart and card tables."""
     points = assign_stratum(pd.read_csv(config.points_path, sep="\t"))
     control = assign_stratum(pd.read_csv(config.control_path, sep="\t"))
+    stop = assign_stratum(pd.read_csv(config.stop_points_path, sep="\t"))
     if points.empty:
         raise ValueError(f"No plotted sites in {config.points_path}")
     # The plotted per-site table only carries genes with a site in some window;
-    # the in-gene control table covers every analysed gene (it is the super-set),
-    # so the union supplies the record for control-only genes too.
-    meta = gene_meta(pd.concat([points, control], ignore_index=True))
+    # the in-gene control and stop tables also carry genes with no windowed site,
+    # so the union supplies the record for every card.
+    meta = gene_meta(pd.concat([points, control, stop], ignore_index=True))
     site_long = site_bin_long(points)
-    anchor_lists, control_lists = site_lists(site_long, control)
+    stop_long = site_bin_long(stop, STOP_ANCHORS)
+    # The per-site TSS-ambiguity flag only exists on the assignment-based tables.
+    stop_long["ambiguous_tss"] = False
+    group_keys = ["gene", "stratum_low", "point_key"]
+    anchor_lists = site_group_lists(site_long, group_keys)
+    anchor_lists.update(site_group_lists(stop_long, group_keys))
+    control_lists = site_group_lists(control, ["gene", "stratum_low"])
 
-    chart_frames = [raw_points(site_long)]
-    detail_frames = [anchor_detail_frame(site_long)]
-    for mode in ("gene_mean", "gene_median"):
-        values = pd.read_csv(config.bin_values_path(mode), sep="\t")
-        frame = aggregated_points(values, meta, anchor_lists, mode, control=False)
-        detail_frames.append(frame[list(DETAIL_COLUMNS)].copy())
-        chart_frames.append(frame.drop(columns=["detail_text"]))
-        control_values = pd.read_csv(config.control_values_path(mode), sep="\t")
-        frame = aggregated_points(control_values, meta, control_lists, mode, control=True)
-        detail_frames.append(frame[list(DETAIL_COLUMNS)].copy())
-        chart_frames.append(frame.drop(columns=["detail_text"]))
-
+    chart_frames = [raw_points(site_long), raw_points(stop_long)]
+    detail_frames = [anchor_detail_frame(site_long), anchor_detail_frame(stop_long)]
+    mode_chart, mode_detail = build_mode_frames(config, meta, anchor_lists, control_lists)
+    chart_frames.extend(mode_chart)
+    detail_frames.extend(mode_detail)
     chart_frames.append(control_rows(control))
     detail_frames.append(control_detail_frame(control))
 
@@ -694,9 +725,13 @@ def build_panel(
         size = 44
     else:
         panel_expression = f"datum.panel === '{anchor}'"
+        axis_values = STOP_AXIS_VALUES if anchor == STOP_KEY else [-100, -50, 0, 50, 100]
+        axis_title = (
+            "Distance downstream (bp)" if anchor == STOP_KEY else "Distance to landmark (bp)"
+        )
         axis = alt.Axis(
-            values=[-100, -50, 0, 50, 100],
-            title="Distance to landmark (bp)" if bottom_row else None,
+            values=axis_values,
+            title=axis_title if bottom_row else None,
             labelFontSize=10,
         )
         title = anchor_label if top_row else None
@@ -888,6 +923,19 @@ def build_page(
                 )
                 for anchor, _, anchor_label in ANCHORS
             ],
+            build_panel(
+                points,
+                low,
+                STOP_KEY,
+                STOP_LABEL,
+                STOP_X_DOMAIN,
+                y_domain,
+                Y_TITLE_BLANK,
+                control=False,
+                top_row=top,
+                bottom_row=bottom,
+                selections=selections,
+            ),
             build_panel(
                 points,
                 low,

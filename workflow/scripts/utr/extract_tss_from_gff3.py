@@ -10,10 +10,11 @@ strand (``start`` on ``+``, ``end`` on ``-``), in 1-based, inclusive GFF3
 coordinates.
 
 The gene table has: Systematic ID, Gene, Chr, Strand, TSS_coordinate,
-Start_codon_coordinate, Gene_type. The transcript table adds Transcript_ID,
-Transcript_type, and Has_five_prime_UTR. Start_codon_coordinate follows
-DIT_HAP_snakemake's CDS-boundary method (min CDS start on ``+``, max CDS end
-on ``-``) and is filled only for protein-coding genes / mRNA transcripts.
+Start_codon_coordinate, Stop_codon_coordinate, Gene_type. The transcript table
+adds Transcript_ID, Transcript_type, and Has_five_prime_UTR. Both codon columns
+follow DIT_HAP_snakemake's CDS-boundary method (start: min CDS start on ``+``,
+max CDS end on ``-``; stop: max CDS end on ``+``, min CDS start on ``-``) and
+are filled only for protein-coding genes / mRNA transcripts.
 
 Input
 -----

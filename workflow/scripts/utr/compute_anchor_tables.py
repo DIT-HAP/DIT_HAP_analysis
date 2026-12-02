@@ -13,8 +13,9 @@ nearest TSS within 500 bp.
 
 Each assigned site is re-indexed against three landmarks (TSS - 30 bp, TSS, and
 the start codon) and binned in 25 bp bins over +/-100 bp inside every 5' UTR-length
-stratum. Box points are written under three point definitions: per insertion,
-gene mean, and gene median.
+stratum. A fourth, gene-centred panel bins the sites 1-100 bp downstream of each
+gene's stop codon. Box points are written under three point definitions: per
+insertion, gene mean, and gene median.
 
 Input
 -----
@@ -27,10 +28,13 @@ Output
 ------
 - anchor_points.tsv — windowed site table behind the figures.
 - anchor_control.tsv — in-gene control sites.
+- anchor_stop_points.tsv — sites 1-100 bp downstream of each gene's stop codon.
 - anchor_stratum_counts.tsv — genes with a site per stratum.
 - anchor_bin_values[_gene_mean|_gene_median].tsv — box points.
+- anchor_stop_bin_values[_gene_mean|_gene_median].tsv — stop-downstream box points.
 - anchor_control_values[_gene_mean|_gene_median].tsv — control box points.
 - anchor_bin_summary[_gene_mean|_gene_median].tsv — bin counts and quantiles.
+- anchor_stop_summary[_gene_mean|_gene_median].tsv — stop-downstream counts and quantiles.
 - anchor_control_summary[_gene_mean|_gene_median].tsv — control counts and quantiles.
 
 Usage
@@ -71,6 +75,7 @@ from logging_setup import setup_logger
 from utr.anchor import (
     AGGREGATIONS,
     POINT_COLUMNS,
+    STOP_ANCHORS,
     STRATA,
     aggregate_bins,
     aggregation_suffix,
@@ -84,6 +89,8 @@ from utr.anchor import (
     make_bin_table,
     prepare_annotations,
     select_control,
+    select_genes,
+    stop_points,
     stratum_gene_counts,
     summarise_bins,
     summarise_control,
@@ -100,6 +107,7 @@ REQUIRED_TSS_COLUMNS = (
     "Strand",
     "TSS_coordinate",
     "Start_codon_coordinate",
+    "Stop_codon_coordinate",
     "Gene_type",
 )
 REQUIRED_FITTING_COLUMNS = ("Chr", "Coordinate", "DR")
@@ -186,12 +194,16 @@ def run(config: AnchorTableConfig) -> None:
 
     genes = build_genes(tss)
     sites = collapse_sites(fitting)
-    assigned = assign_sites(sites, genes, prepare_annotations(annotations))
-    points = filter_points(build_points(assigned, genes, gene_dr_table(gene_result)))
+    prepared = prepare_annotations(annotations)
+    gene_dr = gene_dr_table(gene_result)
+    assigned = assign_sites(sites, genes, prepared)
+    points = filter_points(build_points(assigned, genes, gene_dr))
+    stop = stop_points(sites, select_genes(genes, gene_dr), prepared)
     logger.info(
         f"Genes: {len(genes):,}; sites with DR: {len(sites):,}; "
         f"assigned sites in DR-passing genes: {len(points):,} "
-        f"({points['gene'].nunique():,} genes)"
+        f"({points['gene'].nunique():,} genes); "
+        f"stop-downstream sites: {len(stop):,} ({stop['gene'].nunique():,} genes)"
     )
 
     control = select_control(points)
@@ -201,19 +213,29 @@ def run(config: AnchorTableConfig) -> None:
 
     windowed[POINT_COLUMNS].to_csv(output / "anchor_points.tsv", sep="\t", index=False)
     control[POINT_COLUMNS].to_csv(output / "anchor_control.tsv", sep="\t", index=False)
+    stop.to_csv(output / "anchor_stop_points.tsv", sep="\t", index=False)
     write_stratum_counts(counts, output / "anchor_stratum_counts.tsv")
 
     raw_bins = pd.concat(
         [make_bin_table(points, low, high) for low, high in STRATA], ignore_index=True
     )
+    stop_bins = pd.concat(
+        [make_bin_table(stop, low, high, STOP_ANCHORS) for low, high in STRATA],
+        ignore_index=True,
+    )
     for aggregation in AGGREGATIONS:
         suffix = aggregation_suffix(aggregation)
         bins = aggregate_bins(raw_bins, aggregation)
+        stop_values = aggregate_bins(stop_bins, aggregation)
         control_values = build_control_values(control, aggregation)
         bins.to_csv(output / f"anchor_bin_values{suffix}.tsv", sep="\t", index=False)
+        stop_values.to_csv(output / f"anchor_stop_bin_values{suffix}.tsv", sep="\t", index=False)
         control_values.to_csv(output / f"anchor_control_values{suffix}.tsv", sep="\t", index=False)
         summarise_bins(bins).to_csv(
             output / f"anchor_bin_summary{suffix}.tsv", sep="\t", index=False
+        )
+        summarise_bins(stop_values).to_csv(
+            output / f"anchor_stop_summary{suffix}.tsv", sep="\t", index=False
         )
         summarise_control(control_values).to_csv(
             output / f"anchor_control_summary{suffix}.tsv", sep="\t", index=False

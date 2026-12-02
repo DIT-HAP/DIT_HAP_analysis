@@ -12,7 +12,9 @@ The three landmarks are TSS - 30 bp (a TATA-box proxy; DeepCAGE puts the
 TATA-enriched region at -25 to -37 bp from the TSS), the TSS, and the start
 codon. Within a narrow UTR-length stratum their offsets are fixed, so the three
 alignments of the same sites show which landmark organises the severity profile.
-In-gene coding insertions from the same genes form the control.
+In-gene coding insertions from the same genes form the control. A fourth,
+gene-centred panel bins the sites 1-100 bp downstream of each gene's stop codon;
+those sites are assigned by position, not by the three-rule assignment above.
 
 Input frames carry the columns referenced by each function; this module performs
 no file I/O. The shell scripts are ``workflow/scripts/utr/compute_anchor_tables.py``
@@ -64,6 +66,9 @@ STRATUM_LABELS = {
 # Landmark name -> signed-distance column; the same sites are re-indexed three times.
 ANCHOR_COLUMNS = (("TSS-30", "x_tata"), ("TSS", "x_tss"), ("ATG", "x_atg"))
 
+# The stop-codon panel is gene-centred: sites 1-100 bp past each gene's stop.
+STOP_ANCHORS = (("Stop", "x_stop"),)
+
 AGGREGATIONS = ("none", "gene_mean", "gene_median")
 AGGREGATION_UNITS = {"none": "insertions", "gene_mean": "genes", "gene_median": "genes"}
 AGGREGATION_LABELS = {
@@ -95,6 +100,26 @@ POINT_COLUMNS = [
     "ambiguous_tss",
 ]
 
+# Per-site columns of the gene-centred stop-downstream table.
+STOP_COLUMNS = [
+    "gene",
+    "gene_name",
+    "Chr",
+    "strand",
+    "sign",
+    "TSS",
+    "ATG",
+    "STOP",
+    "L",
+    "Coordinate",
+    "x_stop",
+    "DR",
+    "DR_gene",
+    "ratio",
+    "annot_type",
+    "assign_source",
+]
+
 
 # =============================================================================
 # CORE LOGIC — input frames
@@ -109,6 +134,7 @@ def build_genes(tss: pd.DataFrame) -> pd.DataFrame:
             "Strand": "strand",
             "TSS_coordinate": "TSS",
             "Start_codon_coordinate": "ATG",
+            "Stop_codon_coordinate": "STOP",
         }
     )
     genes = genes.dropna(subset=["TSS", "ATG"]).copy()
@@ -123,7 +149,19 @@ def build_genes(tss: pd.DataFrame) -> pd.DataFrame:
     genes["utr_lo"] = np.minimum(genes["TSS"], genes["ATG"])
     genes["utr_hi"] = np.maximum(genes["TSS"], genes["ATG"])
     return genes[
-        ["gene", "gene_name", "Chr", "strand", "TSS", "ATG", "sign", "L", "utr_lo", "utr_hi"]
+        [
+            "gene",
+            "gene_name",
+            "Chr",
+            "strand",
+            "TSS",
+            "ATG",
+            "STOP",
+            "sign",
+            "L",
+            "utr_lo",
+            "utr_hi",
+        ]
     ].reset_index(drop=True)
 
 
@@ -286,6 +324,51 @@ def select_control(points: pd.DataFrame) -> pd.DataFrame:
     return points[is_coding & same_gene & past_stop].copy()
 
 
+def select_genes(genes: pd.DataFrame, gene_dr: pd.DataFrame) -> pd.DataFrame:
+    """Genes passing the gene-DR and 5' UTR filters, with their gene DR."""
+    frame = genes.merge(gene_dr, on="gene", how="inner")
+    is_depleted = frame["DR_gene"] < GENE_DR_CUTOFF
+    has_utr = (frame["L"] > 0) & (frame["L"] < MAX_UTR_LENGTH)
+    return frame[is_depleted & has_utr].copy()
+
+
+def stop_points(
+    sites: pd.DataFrame, genes: pd.DataFrame, annotations: pd.DataFrame, *, window: int = WINDOW
+) -> pd.DataFrame:
+    """Sites 1..window bp downstream of each gene's stop codon, with its DR ratio."""
+    frames: list[pd.DataFrame] = []
+    for chrom, block in sites.groupby("Chr", sort=False):
+        block = block.sort_values("Coordinate").reset_index(drop=True)
+        positions = block["Coordinate"].to_numpy(dtype=np.int64)
+        for row in genes[genes["Chr"] == chrom].itertuples(index=False):
+            stop = int(row.STOP)
+            if row.sign == 1:
+                low, high = stop + 1, stop + window - 1
+            else:
+                low, high = stop - window + 1, stop - 1
+            start = np.searchsorted(positions, low, side="left")
+            end = np.searchsorted(positions, high, side="right")
+            if start == end:
+                continue
+            hits = block.iloc[start:end].copy()
+            hits["gene"] = row.gene
+            hits["gene_name"] = row.gene_name
+            hits["strand"] = row.strand
+            hits["sign"] = row.sign
+            hits["TSS"] = row.TSS
+            hits["ATG"] = row.ATG
+            hits["STOP"] = stop
+            hits["L"] = row.L
+            hits["DR_gene"] = row.DR_gene
+            frames.append(hits)
+    points = pd.concat(frames, ignore_index=True)
+    points = points.merge(annotations, on=["Chr", "Coordinate"], how="left")
+    points["x_stop"] = (points["Coordinate"] - points["STOP"]) * points["sign"]
+    points["ratio"] = points["DR"] / points["DR_gene"]
+    points["assign_source"] = "stop_downstream"
+    return points[STOP_COLUMNS]
+
+
 def window_points(points: pd.DataFrame) -> pd.DataFrame:
     """Rows with a site inside at least one landmark's +/-WINDOW."""
     in_tss = (points["x_tss"] >= -WINDOW) & (points["x_tss"] < WINDOW)
@@ -310,12 +393,17 @@ def stratum_gene_counts(points: pd.DataFrame) -> dict[tuple[int, int], int]:
     }
 
 
-def make_bin_table(points: pd.DataFrame, low: int, high: int) -> pd.DataFrame:
+def make_bin_table(
+    points: pd.DataFrame,
+    low: int,
+    high: int,
+    anchors: tuple[tuple[str, str], ...] = ANCHOR_COLUMNS,
+) -> pd.DataFrame:
     """One row per site x anchor with its left-closed 25 bp bin inside one stratum."""
     edges = np.arange(-WINDOW, WINDOW + BIN_WIDTH, BIN_WIDTH)
     stratum = select_stratum(points, low, high)
     frames: list[pd.DataFrame] = []
-    for anchor, column in ANCHOR_COLUMNS:
+    for anchor, column in anchors:
         block = stratum[(stratum[column] >= -WINDOW) & (stratum[column] < WINDOW)].copy()
         block["bin"] = pd.cut(block[column], bins=edges, right=False)
         block["bin_left"] = edges[block["bin"].cat.codes.to_numpy()]

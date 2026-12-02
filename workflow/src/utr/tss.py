@@ -14,8 +14,10 @@ attribute. ``Gene`` is ``Name``, blank when absent.
 
 ``Start_codon_coordinate`` follows DIT_HAP_snakemake's CDS-boundary method: the
 first CDS base in transcript orientation (``min`` CDS start on ``+``, ``max``
-CDS end on ``-``). It is filled only for coding genes/transcripts (protein-coding
-genes / ``mRNA``); non-coding rows and pseudogenes stay blank.
+CDS end on ``-``). ``Stop_codon_coordinate`` is the last CDS base (``max`` CDS
+end on ``+``, ``min`` CDS start on ``-``). Both are filled only for coding
+genes/transcripts (protein-coding genes / ``mRNA``); non-coding rows and
+pseudogenes stay blank.
 
 Input
 -----
@@ -23,14 +25,14 @@ Input
 
 Output
 ------
-- A gene-level frame with seven columns: Systematic ID, Gene, Chr, Strand,
-  TSS_coordinate, Start_codon_coordinate, Gene_type.
-- A transcript-level frame with those seven plus Transcript_ID, Transcript_type,
-  and Has_five_prime_UTR.
+- A gene-level frame with eight columns: Systematic ID, Gene, Chr, Strand,
+  TSS_coordinate, Start_codon_coordinate, Stop_codon_coordinate, Gene_type.
+- A transcript-level frame with those eight plus Transcript_ID,
+  Transcript_type, and Has_five_prime_UTR.
 
 Author:   Yusheng Yang (guidance) + Claude (implementation)
 Date:     2026-10-22
-Version:  3.0.0
+Version:  3.1.0
 """
 
 # =============================================================================
@@ -55,6 +57,7 @@ TSS_COLUMNS = [
     "Strand",
     "TSS_coordinate",
     "Start_codon_coordinate",
+    "Stop_codon_coordinate",
     "Gene_type",
 ]
 TRANSCRIPT_TSS_COLUMNS = [*TSS_COLUMNS, "Transcript_ID", "Transcript_type", "Has_five_prime_UTR"]
@@ -113,6 +116,11 @@ def build_gene_table(gff: pd.DataFrame) -> pd.DataFrame:
         .map(_start_codons(gff, "Systematic ID"))
         .where(genes["Gene_type"] == "protein_coding")
     )
+    genes["Stop_codon_coordinate"] = (
+        genes["Systematic ID"]
+        .map(_stop_codons(gff, "Systematic ID"))
+        .where(genes["Gene_type"] == "protein_coding")
+    )
     return (
         genes[TSS_COLUMNS]
         .sort_values(["Chr", "TSS_coordinate", "Systematic ID"], kind="stable")
@@ -134,6 +142,16 @@ def _start_codons(gff: pd.DataFrame, group_key: str) -> pd.Series:
     cds["Start_codon"] = cds["Start"].where(cds["Strand"] == "+", cds["End"])
     plus = cds.loc[cds["Strand"] == "+"].groupby(group_key)["Start_codon"].min()
     minus = cds.loc[cds["Strand"] == "-"].groupby(group_key)["Start_codon"].max()
+    combined = pd.concat([plus, minus])
+    return combined.groupby(level=0).first() if not combined.empty else combined
+
+
+def _stop_codons(gff: pd.DataFrame, group_key: str) -> pd.Series:
+    """Last CDS base per gene/transcript: max CDS end on +, min CDS start on -."""
+    cds = gff[gff["Feature"] == "CDS"].copy()
+    cds["Stop_codon"] = cds["End"].where(cds["Strand"] == "+", cds["Start"])
+    plus = cds.loc[cds["Strand"] == "+"].groupby(group_key)["Stop_codon"].max()
+    minus = cds.loc[cds["Strand"] == "-"].groupby(group_key)["Stop_codon"].min()
     combined = pd.concat([plus, minus])
     return combined.groupby(level=0).first() if not combined.empty else combined
 
@@ -163,6 +181,11 @@ def build_transcript_table(gff: pd.DataFrame) -> pd.DataFrame:
     transcripts["Start_codon_coordinate"] = (
         transcripts["Transcript_ID"]
         .map(_start_codons(gff, "Transcript"))
+        .where(transcripts["Transcript_type"] == "mRNA")
+    )
+    transcripts["Stop_codon_coordinate"] = (
+        transcripts["Transcript_ID"]
+        .map(_stop_codons(gff, "Transcript"))
         .where(transcripts["Transcript_type"] == "mRNA")
     )
     table = transcripts.merge(gene_metadata, on="Systematic ID", how="left")

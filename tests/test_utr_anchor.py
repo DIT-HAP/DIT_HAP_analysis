@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pandas as pd
 from workflow.src.utr.anchor import (
+    STOP_ANCHORS,
     aggregate_bins,
     assign_sites,
     build_control_values,
@@ -17,7 +18,9 @@ from workflow.src.utr.anchor import (
     gene_dr_table,
     make_bin_table,
     select_control,
+    select_genes,
     select_stratum,
+    stop_points,
     summarise_bins,
     window_points,
 )
@@ -33,6 +36,7 @@ def _tss_frame() -> pd.DataFrame:
             "Strand": ["+", "+", "-", "+", "+"],
             "TSS_coordinate": [1000, 3000, 9000, 3060, 5000],
             "Start_codon_coordinate": [1200, 3000, 8800, 3060, 5000],
+            "Stop_codon_coordinate": [1500, 3300, 8500, 3360, np.nan],
             "Gene_type": ["protein_coding"] * 4 + ["lncRNA"],
         }
     )
@@ -84,6 +88,7 @@ def test_build_genes_keeps_protein_coding_and_signs_utr() -> None:
     assert list(genes["sign"]) == [1, 1, -1, 1]
     assert genes.loc[genes["gene"] == "SPAC1.03", "utr_lo"].iloc[0] == 8800
     assert genes.loc[genes["gene"] == "SPAC1.03", "utr_hi"].iloc[0] == 9000
+    assert genes.loc[genes["gene"] == "SPAC1.03", "STOP"].iloc[0] == 8500
 
 
 def test_assign_sites_priority_and_ambiguity() -> None:
@@ -149,6 +154,47 @@ def test_select_control_requires_same_gene_coding_annotation() -> None:
     assert control["gene"].iloc[0] == "A"
 
 
+def test_select_genes_applies_dr_and_utr_filters() -> None:
+    selected = select_genes(build_genes(_tss_frame()), _gene_dr())
+
+    assert list(selected["gene"]) == ["SPAC1.01", "SPAC1.03"]
+    assert list(selected["DR_gene"]) == [-1.0, -0.6]
+
+
+def test_stop_points_uses_the_downstream_window_on_both_strands() -> None:
+    analysed = select_genes(build_genes(_tss_frame()), _gene_dr())
+    sites = pd.DataFrame(
+        {
+            "Chr": ["I", "I", "I", "II", "II", "II"],
+            "Coordinate": [1501, 1400, 1599, 8401, 8499, 8501],
+            "DR": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
+        }
+    )
+    annotations = pd.DataFrame(
+        {
+            "Chr": ["I", "I", "I", "II", "II", "II"],
+            "Coordinate": [1501, 1400, 1599, 8401, 8499, 8501],
+            "annot_type": ["Intergenic region"] * 6,
+            "annot_id": [np.nan] * 6,
+            "dist_stop": [np.nan] * 6,
+        }
+    )
+
+    stop = stop_points(sites, analysed, annotations).set_index("Coordinate")
+
+    # SPAC1.01 stops at 1500 on +; SPAC1.03 stops at 8500 on -.
+    assert stop.loc[1501, "x_stop"] == 1
+    assert stop.loc[1599, "x_stop"] == 99
+    assert stop.loc[8401, "x_stop"] == 99
+    assert stop.loc[8499, "x_stop"] == 1
+    assert stop.loc[8401, "gene"] == "SPAC1.03"
+    assert stop.loc[1501, "ratio"] == -0.1
+    assert stop["assign_source"].unique().tolist() == ["stop_downstream"]
+    # 1400 is upstream of the stop; 8501 is beyond the 100 bp window.
+    assert 1400 not in stop.index
+    assert 8501 not in stop.index
+
+
 def _points_for_bins() -> pd.DataFrame:
     return pd.DataFrame(
         {
@@ -172,6 +218,15 @@ def test_make_bin_table_uses_left_closed_25bp_bins() -> None:
 
     assert tss["bin_left"].tolist() == [-100, -25, 0, 0, 25]
     assert len(tss) == 5  # x_tss == 100 is outside [-100, 100)
+
+
+def test_make_bin_table_accepts_a_single_anchor() -> None:
+    points = _points_for_bins().assign(x_stop=[10.0, 30.0, 50.0, 74.0, 90.0, 99.0])
+
+    bins = make_bin_table(points, 0, 25, STOP_ANCHORS)
+
+    assert bins["anchor"].unique().tolist() == ["Stop"]
+    assert bins["bin_left"].tolist() == [0, 25, 50, 50, 75, 75]
 
 
 def test_select_stratum_is_left_closed() -> None:
