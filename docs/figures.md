@@ -455,7 +455,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 必需列 | `source`、`group_id`、`group_name`、`n_scored_members`、`scored_member_names`、`median_pairwise_distance_z`、`q_value_coherent`（缺列在 I/O 边界直接报错） |
 | 筛选 | 全部 1,183 个去冗余代表 term；其中 coherent = `q_value_coherent <= 0.05` 且 `median_pairwise_distance_z < −2`，共 143 个（go_bp 49 / go_cc 38 / kegg_brite 30 / go_macrocomplex 14 / kegg_pathway 12） |
 | 坐标 | x = `median_pairwise_distance_z`（−7.54…5.71，两侧各 3% 留白）；y = `q_value_coherent`（FDR，0…0.99999，上限 ×1.03 留白） |
-| 画法 | 先画非 coherent（house 灰 `#A3A3A3`、`s=4`、alpha 0.50），再画 coherent（Cell 槽 3 蓝灰 `#4e5a8a`、`s=6`、alpha 0.80），两点列都不描边；y 轴 `FDR = 0.05` 与 x 轴 `z = −2` 画灰色虚线；两个 4.5 pt 灰字标注都用点的偏移量摆放：`FDR = 0.05` 右缘对齐右 spine 内侧 1.5 pt、底边在水平虚线上方 1.5 pt，`z = −2` 右缘对齐竖线左侧 1.5 pt、顶边在 top spine 下方 1.5 pt；上、右 spine 与左、下一样显示 |
+| 画法 | 先画非 coherent（house 灰 `#A3A3A3`、`s=10`、alpha 0.50），再画 coherent（Cell 槽 3 蓝灰 `#4e5a8a`、`s=10`、alpha 0.80），两点列都不描边；y 轴 `FDR = 0.05` 与 x 轴 `z = −2` 画灰色虚线；两个 4.5 pt 灰字标注都用点的偏移量摆放：`FDR = 0.05` 右缘对齐右 spine 内侧 1.5 pt、底边在水平虚线上方 1.5 pt，`z = −2` 右缘对齐竖线左侧 1.5 pt、顶边在 top spine 下方 1.5 pt；上、右 spine 与左、下一样显示 |
 | 边缘直方图 | 与主图共享 x（上）/ y（右），40 个等宽 bin；每个 bin 先画非 coherent 的灰色柱、再叠 coherent 的蓝灰柱（堆叠）；计数轴各自独立、不显示刻度与框线；空 bin 跳过（零高柱会留下基线假线）；两条直方图也分别画出 `z = −2` / `FDR = 0.05` 的虚线延长；基线紧贴主图的上/右 spine |
 | 图例 | 主图上方、上直方图顶上方的角部：图例块顶缘对齐上直方图顶边（= 容器顶边）、左缘对齐 `z = 1`（该处起柱高都在图例两行文字下方）；灰点 `All terms (n = 1,183)`、蓝点 `Coherent (n = 143)` 各占一行；无边框、无内边距、5 pt |
 | 轴 | x `Coherence z-score`（6.5 pt），刻度间隔 2（−8…6）；y `FDR (BH-adjusted p)`（6.5 pt），刻度间隔 0.2（0…1） |
@@ -598,8 +598,8 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `SLIM_X_TICK_PAD_PT` | 2 | F 的 cluster 刻度 pad |
 | `COHERENT_Q_MAX` / `COHERENT_Z_CUT` | 0.05 / −2.0 | 与 `config/analysis.yaml` 的 coherence cohort 定义一致，同时决定 B 的虚线和蓝色高亮 |
 | `COHERENT_COLOR` / `INCOHERENT_COLOR` / `BACKGROUND_COLOR` | Cell 槽 3 `#4e5a8a` / Cell 槽 1 `#2f7e8f` / house 灰 `#A3A3A3` | B/C 的 coherent 蓝灰、D 的 incoherent 行色、B/E/D 的背景灰 |
-| `PANEL_B_POINT_SIZE` / `PANEL_B_COHERENT_SIZE` | 4 / 6 | B 两类点面积（pt²） |
-| `PANEL_B_POINT_ALPHA` / `PANEL_B_COHERENT_ALPHA` | 0.50 / 0.80 | B 两类点透明度 |
+| `PANEL_B_POINT_SIZE` | 10 | B 两类点面积（pt²，直径 ≈ 3.2 pt） |
+| `PANEL_B_POINT_ALPHA` / `PANEL_B_COHERENT_ALPHA` | 0.50 / 0.80 | B 两类点的透明度 |
 | `PANEL_B_X_LABEL` / `PANEL_B_Y_LABEL` | `Coherence z-score` / `−log10(BH-adjusted p)` | B 轴标题 |
 | `PANEL_C_X_LABEL` / `PANEL_C_Y_LABEL` | `Mean DR` / `Mean DL` | C 轴标题 |
 | `TERM_SIZE_SCALE` | 0.35 | C 的标记面积（pt²）/ 成员数 |

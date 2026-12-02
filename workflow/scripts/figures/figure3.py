@@ -336,8 +336,7 @@ PLOT_TICK_FONT_PT = 6.0
 PLOT_LABEL_FONT_PT = 6.5
 LEGEND_FONT_PT = 5.0
 LEGEND_TITLE_FONT_PT = 5.5
-PANEL_B_POINT_SIZE = 4.0
-PANEL_B_COHERENT_SIZE = 6.0
+PANEL_B_POINT_SIZE = 10.0
 PANEL_B_POINT_ALPHA = 0.50
 PANEL_B_COHERENT_ALPHA = 0.80
 CUTOFF_LINE_WIDTH_PT = 0.5
@@ -970,7 +969,7 @@ def render_panel_b_plot(
     ax.scatter(
         cloud.z[cloud.coherent],
         cloud.fdr[cloud.coherent],
-        s=PANEL_B_COHERENT_SIZE,
+        s=PANEL_B_POINT_SIZE,
         color=COHERENT_COLOR,
         alpha=PANEL_B_COHERENT_ALPHA,
         linewidths=0,
@@ -1027,8 +1026,22 @@ def add_panel_b_legend(
 ) -> None:
     """Name the two point styles above the top histogram, starting at z = 1."""
     handles = [
-        Line2D([], [], marker="o", linestyle="", markersize=3.0, color=BACKGROUND_COLOR),
-        Line2D([], [], marker="o", linestyle="", markersize=3.5, color=COHERENT_COLOR),
+        Line2D(
+            [],
+            [],
+            marker="o",
+            linestyle="",
+            markersize=float(np.sqrt(PANEL_B_POINT_SIZE)),
+            color=BACKGROUND_COLOR,
+        ),
+        Line2D(
+            [],
+            [],
+            marker="o",
+            linestyle="",
+            markersize=float(np.sqrt(PANEL_B_POINT_SIZE)),
+            color=COHERENT_COLOR,
+        ),
     ]
     labels = [
         f"All terms (n = {len(cloud.z):,})",
