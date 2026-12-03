@@ -317,6 +317,11 @@ E_PLOT_HEIGHT_PT = PANEL_E_HEIGHT_PT - E_PLOT_Y_PT - 2.0
 E_VIOLIN_WIDTH = 0.65  # body thickness as a share of the row pitch
 E_ROW_PAD = 0.5  # half a row above the first row and below the last, so no body is clipped
 E_TICK_STEP = 0.5  # on the shared DR_AXIS_LIMITS
+# Points past the embedded box's whiskers draw as hollow circles in the row's
+# category colour, like the measured-point markers elsewhere on the figure.
+E_OUTLIER_MARKER_SIZE_PT = 2.0
+E_OUTLIER_EDGE_WIDTH_PT = 0.4
+E_OUTLIER_ALPHA = 0.25
 # All four brackets share one vertical line, but each is inset from the shared
 # row centres by E_BRACKET_ROW_GAP_PT: adjacent brackets' end ticks then sit
 # 2 x gap apart instead of landing on the same point. The ticks no longer mark
@@ -1186,6 +1191,18 @@ def render_panel_e(container: Axes, categories: tuple[CategoryDr, ...]) -> None:
         # thinner than a sparse one; every violin gets the same maximum width
         # instead, and the rows read as one comparable set.
         density_norm="width",
+        # cnsplots turns the embedded box's fliers off; show them as hollow
+        # circles, one Line2D per row.
+        box_kws={
+            "showfliers": True,
+            "flierprops": {
+                "marker": "o",
+                "markerfacecolor": "none",
+                "markersize": E_OUTLIER_MARKER_SIZE_PT,
+                "markeredgewidth": E_OUTLIER_EDGE_WIDTH_PT,
+                "alpha": E_OUTLIER_ALPHA,
+            },
+        },
     )
     # The violin bodies are the collections, one per category in `order`; the
     # embedded box is a patch and keeps its white fill.
@@ -1194,6 +1211,11 @@ def render_panel_e(container: Axes, categories: tuple[CategoryDr, ...]) -> None:
     ):
         body.set_facecolor(color)
         body.set_edgecolor(color)
+    # The fliers are the marker-only lines, one per category in `order`; ring
+    # each row's outliers in that row's colour.
+    fliers = [line for line in ax.lines if line.get_marker() == "o"]
+    for flier, label in zip(fliers, labels, strict=True):
+        flier.set_markeredgecolor(CATEGORY_COLORS[label])
     ax.set_yticks(
         range(len(categories)),
         [

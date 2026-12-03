@@ -315,7 +315,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 输入 | `results/2b_verification/HD_DIT_HAP/_work/merged.parquet`（2b 的每基因中间表，只读 `Category`、`DR`；2b 只发布汇总表，没有每基因的公开产物，取法与 figure_s1 读 `_work` 相同） |
 | 类顺序 | `spores → germinated → microcolonies → small colonies → WT-like`（最严重在上），`CATEGORY_ORDER` 同时是检验的相邻链 |
 | 行标签 | `类别 (n = 计数)`，计数为该类在拟合成功基因中的行数：143 / 352 / 464 / 271 / 2,927 |
-| 画法 | `cns.violinplot(x="dr", y="category", order=..., width=0.65, add_box=True, density_norm="width")`——seaborn 默认按面积归一，密集行（WT-like）会画得更细；按宽度归一后每行的最大体厚一致（实测均约 13.6 pt），五行可横向比较。violin 体是 collections、按 `order` 一一对应，画完后按 `CATEGORY_COLORS` 上色，嵌入的白色箱线保持原样 |
+| 画法 | `cns.violinplot(x="dr", y="category", order=..., width=0.65, add_box=True, density_norm="width")`——seaborn 默认按面积归一，密集行（WT-like）会画得更细；按宽度归一后每行的最大体厚一致（实测均约 13.6 pt），五行可横向比较。violin 体是 collections、按 `order` 一一对应，画完后按 `CATEGORY_COLORS` 上色，嵌入的白色箱线保持原样。箱须之外的离群点经 `box_kws` 打开（cnsplots 默认关闭）：空心圆点（2 pt、0.4 pt 描边、透明度 0.25），画完后按行涂成该行的类别色；`ax.lines` 里 marker 为 `o` 的那条就是该行的 fliers，一行一条 |
 | 配色 | 与 D 的分类色块同色（Cell 槽 0/5/2/1/4）：spores 红、germinated 浅红、microcolonies 赭黄、small colonies 青、WT-like 绿，五类连成从红到绿的严重度渐变 |
 | 检验 | 相邻两类（spores–germinated、germinated–microcolonies、microcolonies–small colonies、small colonies–WT-like）做双侧 Mann–Whitney U，报告未校正 p——这四对是预设的相邻严重度比较，不是探索性全排列 |
 | 左侧分组 | 行标签左侧一条竖线括号把五类按 essentiality 分成两组：`spores` / `germinated` / `microcolonies` 为 `Essential`，`small colonies` / `WT-like` 为 `Non-essential`。括号沿用 p 值梯的样式（竖线 + 3 pt 横齿、端点从行心内缩 2 pt），但用家具灰 `#A3A3A3`——它表示类别分组而非显著性；分组名旋转 90°、写在竖线左侧、垂直居中于各组 |
@@ -397,6 +397,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `E_GROUP_TICK_PT` / `E_GROUP_ROW_GAP_PT` / `E_GROUP_LINE_WIDTH_PT` / `E_GROUP_FONT_PT` | 3 / 2 / 0.6 / 7 | 分组括号的横齿长度、端点从行心的内缩、线宽、组名字号（加粗） |
 | `E_BRACKET_OFFSET_PT` / `E_BRACKET_ROW_GAP_PT` / `E_BRACKET_TICK_PT` | 3 / 2 / 3 | p 值竖线距绘图区右缘的距离、每对括号端点从行心的垂直内缩、横齿长度（pt） |
 | `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_TICK_STEP` | 0.65 / 0.5 / 0.5 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、共享 DR 范围上的刻度间隔 |
+| `E_OUTLIER_MARKER_SIZE_PT` / `E_OUTLIER_EDGE_WIDTH_PT` / `E_OUTLIER_ALPHA` | 2 / 0.4 / 0.25 | 离群点空心圆的直径、描边宽度与透明度 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / 与 D 分类色块一致的严重度渐变（同时决定检验的相邻链） |
 | `G_DONUT_SIZE_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` | 80 / 10 / 170 | G 的两个方形 donut 边长、间距与容器宽（标题为组名，图例标题为 `Verification results`） |
 | `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G 的验证桶顺序与颜色（`E` 玫瑰、very small colonies 紫、small colonies 青、WT 绿、Not verified 灰） |
