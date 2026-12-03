@@ -488,16 +488,21 @@ PARAMETER_TITLE_NAMES_SPACING_PT = 8.5
 X_LABEL = "Generations"
 Y_LABEL = r"LFC ($\log_2$)"
 ASYMPTOTE_LABEL = r"$A$ (asymptote)"
+# The asymptote label sits on the line's right stretch, clear of the delay
+# line and the early-time curve.
+ASYMPTOTE_LABEL_X = 6.0
 RATE_LABEL = r"$DR$ (slope)"
 LAG_LABEL = r"$DL$ (intercept)"
 # One decimal is the display precision the release's generation grid needs
 # (2.352 -> 2.4); a trailing ".0" is dropped so the first tick reads 0.
 TICK_DECIMALS = 1
 Y_TICK_STEP = 2.0
-# The data fill the middle band; the top is left for the tangent/labels and the
-# bottom for the asymptote label and the delay line's lower dot.
+# The data fill the middle band; the bottom is left for the asymptote label and
+# the delay line's lower dot.
 Y_PADDING_BOTTOM = 0.28
-Y_PADDING_TOP = 0.31
+# Panel A's axes stop at this height: the top band only holds the tangent and
+# its labels, so one unit above zero is enough headroom.
+ANATOMY_Y_TOP = 1.0
 X_PADDING = 0.03
 # Panel B needs more room on the left than A: three of its four genes have
 # DL = 0, and the delay guide must stay visibly inside the axes instead of
@@ -731,12 +736,6 @@ def y_data_bounds(fit: GeneFit, curve: np.ndarray) -> tuple[float, float]:
     low = min(float(fit.observed.min()), float(curve.min()), fit.amplitude)
     high = max(float(fit.observed.max()), float(curve.max()))
     return low, high
-
-
-def padded_y_limits(low: float, high: float) -> tuple[float, float]:
-    """Pad the data bounds, leaving the wider band on top for the tangent."""
-    span = high - low
-    return low - Y_PADDING_BOTTOM * span, high + Y_PADDING_TOP * span
 
 
 def y_tick_values(low: float, high: float) -> np.ndarray:
@@ -1065,7 +1064,7 @@ def render_example_axes(
     draw_fit_series(ax, fit, curve_x, curve_y)
     ax.set_xlim(*x_limits)
     ax.set_ylim(*y_limits)
-    draw_asymptote_guide(ax, fit, x_limits[0], x_limits[1], with_label=False)
+    draw_asymptote_guide(ax, fit, x_limits[1], with_label=False)
     draw_rate_guide(ax, fit, x_limits[0], x_limits[1], y_limits[1], y_limits[0], with_label=False)
     draw_delay_guide(ax, fit, y_limits[0], with_label=False)
     ax.set_xticks(fit.generations, display_ticks(fit.generations))
@@ -1530,14 +1529,15 @@ def render_anatomy_plot(ax: Axes, fit: GeneFit) -> None:
     """Draw the example fit with A, DR and DL written onto their geometry."""
     curve_x, curve_y = fit_curve(fit)
     low, high = y_data_bounds(fit, curve_y)
-    y_bottom, y_top = padded_y_limits(low, high)
+    y_bottom = low - Y_PADDING_BOTTOM * (high - low)
+    y_top = ANATOMY_Y_TOP
     x_left, x_right = panel_x_limits(fit)
 
     draw_fit_series(ax, fit, curve_x, curve_y)
 
     ax.set_xlim(x_left, x_right)
     ax.set_ylim(y_bottom, y_top)
-    draw_asymptote_guide(ax, fit, x_left, x_right)
+    draw_asymptote_guide(ax, fit, x_right)
     draw_rate_guide(ax, fit, x_left, x_right, y_top, y_bottom)
     draw_delay_guide(ax, fit, y_bottom)
     ax.set_xticks(fit.generations, display_ticks(fit.generations))
@@ -1563,7 +1563,6 @@ def render_anatomy_plot(ax: Axes, fit: GeneFit) -> None:
 def draw_asymptote_guide(
     ax: Axes,
     fit: GeneFit,
-    x_left: float,
     x_right: float,
     *,
     with_label: bool = True,
@@ -1575,10 +1574,10 @@ def draw_asymptote_guide(
     ax.scatter([x_right - 0.3], [fit.amplitude], s=dot_size, color=AMPLITUDE_COLOR, zorder=5)
     if not with_label:
         return
-    # Above the line on the left: the tangent and the late-time curve occupy the
-    # line's right half, and the delay line sits far enough right of this label.
+    # Above the asymptote on its right stretch: left of it the early-time curve
+    # and the delay line run through the band this label needs.
     ax.text(
-        x_left + 0.3,
+        ASYMPTOTE_LABEL_X,
         fit.amplitude + 0.12,
         ASYMPTOTE_LABEL,
         color=AMPLITUDE_COLOR,
@@ -1613,9 +1612,11 @@ def draw_rate_guide(
     ax.scatter([fit.t_inflection], [fit.y_inflection], s=dot_size, color=RATE_COLOR, zorder=5)
     if not with_label:
         return
+    # Just right of the inflection dot and above the tangent, which keeps
+    # descending through that band.
     ax.text(
-        3.3,
-        1.15,
+        fit.t_inflection + 0.35,
+        fit.y_inflection + 0.3,
         RATE_LABEL,
         color=RATE_COLOR,
         ha="left",

@@ -242,9 +242,9 @@ x 226–236 右边距（给最右 x 刻度标签留位）
 | 流程框 | 圆角框 `78 × 17 / 33.5 / 19.5` pt，浅灰底 `#f7f7f7`、灰色 0.6 pt 描边；框间竖箭头（灰色 0.8 pt，`mutation_scale=6`）；顶部框文字 `Time-series LFC data` 6.5 pt；底部框 `Extracted parameters` 6.5 pt + 彩色参数名 `DR / DL / A` 7 pt 加粗。每个框的内容块都按框的几何中心水平、垂直居中：顶部框单行居中；公式框两行以 9 pt 行距对称落在框中心上下；底部框的标题与参数名行以 8.5 pt 间距对称居中 |
 | 公式 | 放在中间框，两行 6.5 pt、行距 9 pt、各自水平居中，整个两行块在框内垂直居中：① `LFC(t) = A·exp(−exp[`；② `(DR·e/A)(DL−t) + 1])`。参数名 `A / DR / DL / A` 带同色 25% alpha 圆角底（`FancyBboxPatch`）。**实现注意**：matplotlib 的 mathtext 不支持 `\colorbox`，所以公式被拆成若干 `FormulaPiece`，用 Agg renderer 逐段量宽后在框内左→右排，参数段再按实测 bbox 画圆角底；全程矢量、可进 Illustrator 编辑 |
 | 参数配色 | `A` = Cell 槽 2 赭黄 `#e1a22e`；`DR` = 槽 6 紫 `#8b6fa8`；`DL` = 槽 4 绿 `#5f9862`。数据与拟合线用中性色：曲线 = 槽 3 蓝灰 `#4e5a8a`（1.5 pt），实测点 = 槽 9 灰 `#6b6b6b`（`s=12`、白边 0.4 pt）。DR/DL 特意避开红与青：这两个色在 Figure 1 里是 inviable / viable 的类别色，Panel C 的嵌入小图沿用它们 |
-| 解剖图 | 实测 5 点 + 拟合曲线；灰色点线 `y=0` 基线。三条 guide 全部用参数色：① **A**：`y=A` 横虚线（4,2），右端圆点，标签 `A (asymptote)` 在线的左端上方；② **DR**：拐点切线 `y=DR·(x−DL)`（点划线 5,1.4,0.8,1.4），在交点处画圆点 `(t_inflection, y_inflection)`，标签 `DR (slope)` 在切线上方；③ **DL**：`x=DL` 竖点线（1,1.6）从 `y=0` 到轴底，两端各一个圆点，标签 `DL (intercept)` 在顶端右侧。所有 guide 线宽 1 pt、圆点 `s=16`。拟合优度 `R² = 0.999` 画在坐标区右下角（axes 坐标 0.97 / 0.02，右对齐、底对齐，6.5 pt 灰字）：该处位于渐近线下方、曲线终点之下，是图内唯一不会被数据或 guide 标签占用的空区 |
+| 解剖图 | 实测 5 点 + 拟合曲线；灰色点线 `y=0` 基线。三条 guide 全部用参数色：① **A**：`y=A` 横虚线（4,2），右端圆点，标签 `A (asymptote)` 在渐近线右段上方（x = 6）；② **DR**：拐点切线 `y=DR·(x−DL)`（点划线 5,1.4,0.8,1.4），在交点处画圆点 `(t_inflection, y_inflection)`，标签 `DR (slope)` 在拐点圆点右上方；③ **DL**：`x=DL` 竖点线（1,1.6）从 `y=0` 到轴底，两端各一个圆点，标签 `DL (intercept)` 在顶端右侧。所有 guide 线宽 1 pt、圆点 `s=16`。拟合优度 `R² = 0.999` 画在坐标区右下角（axes 坐标 0.97 / 0.02，右对齐、底对齐，6.5 pt 灰字）：该处位于渐近线下方、曲线终点之下，是图内唯一不会被数据或 guide 标签占用的空区 |
 | 轴 | x `Generations`，刻度为五个世代值（一位小数，`2.352 → 2.4`、`12.48 → 12.5`，末尾 `.0` 去掉），6.5 pt；y `LFC (log₂)`，7 pt，刻度只取数据范围内的 2 单位网格（mtf1 为 −4/−2/0），6.5 pt |
-| 比例 | y 轴数据下限**包含 A**（即使曲线在观测窗口内还没接近 A，否则渐近线会贴到轴上）；下留白 28%、上留白 31%（上方给切线和标签）；x 两侧各 3% |
+| 比例 | y 轴数据下限**包含 A**（即使曲线在观测窗口内还没接近 A，否则渐近线会贴到轴上）；下留白 28%，上侧固定在 1（上方只需容纳切线与标签）；x 两侧各 3% |
 | 字体 | 流程/公式/刻度 6.5 pt；参数名与轴标题 7 pt；全部 Arial（TrueType 嵌入） |
 | 产物 | 并入 `figure2.pdf` |
 
@@ -401,7 +401,8 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `G_DONUT_SIZE_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` | 80 / 10 / 170 | G 的两个方形 donut 边长、间距与容器宽（标题为组名，图例标题为 `Verification results`） |
 | `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G 的验证桶顺序与颜色（`E` 玫瑰、very small colonies 紫、small colonies 青、WT 绿、Not verified 灰） |
 | `CHIP_ALPHA` | 0.25 | 公式参数底色透明度 |
-| `Y_PADDING_BOTTOM` / `Y_PADDING_TOP` | 0.28 / 0.31 | A 面板 y 轴上下留白占数据跨度的比例；下限包含 A |
+| `Y_PADDING_BOTTOM` / `ANATOMY_Y_TOP` | 0.28 / 1.0 | A 面板 y 轴下留白占数据跨度的比例（下限包含 A）/ 固定的 y 轴上限 |
+| `ASYMPTOTE_LABEL_X` | 6.0 | `A (asymptote)` 标签所在的世代坐标 |
 | `Y_TICK_STEP` | 2 | y 刻度间隔（只在数据范围内取刻度） |
 | `X_PADDING` | 0.03 | x 两侧留白占跨度比例 |
 | `FLOW_TEXT_FONT_PT` / `EQUATION_FONT_PT` | 6.5 | 流程文字与公式字号 |
