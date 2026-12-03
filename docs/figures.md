@@ -394,7 +394,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `E_PLOT_X_PT` / `E_PLOT_Y_PT` / `E_PLOT_WIDTH_PT` | 99 / 20 / 125 | E 的 inset 绘图区（高 = 容器高 − 20 − 2）；右缘固定 224 pt，左缘比原先右移 14 pt 给左侧分组让位 |
 | `E_ESSENTIALITY_SPLIT` / `E_ESSENTIALITY_LABELS` | 3 / Essential, Non-essential | 左侧分组的切分位置（`CATEGORY_ORDER` 前 3 类）与两个组名 |
 | `E_GROUP_LINE_X_PT` / `E_GROUP_LABEL_X_PT` | 17 / 9 | 左侧分组竖线与旋转组名的容器 x 坐标 |
-| `E_GROUP_TICK_PT` / `E_GROUP_ROW_GAP_PT` / `E_GROUP_LINE_WIDTH_PT` / `E_GROUP_FONT_PT` | 3 / 2 / 0.6 / 6 | 分组括号的横齿长度、端点从行心的内缩、线宽、组名字号 |
+| `E_GROUP_TICK_PT` / `E_GROUP_ROW_GAP_PT` / `E_GROUP_LINE_WIDTH_PT` / `E_GROUP_FONT_PT` | 3 / 2 / 0.6 / 7 | 分组括号的横齿长度、端点从行心的内缩、线宽、组名字号（加粗） |
 | `E_BRACKET_OFFSET_PT` / `E_BRACKET_ROW_GAP_PT` / `E_BRACKET_TICK_PT` | 3 / 2 / 3 | p 值竖线距绘图区右缘的距离、每对括号端点从行心的垂直内缩、横齿长度（pt） |
 | `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_TICK_STEP` | 0.65 / 0.5 / 0.5 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、共享 DR 范围上的刻度间隔 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / 与 D 分类色块一致的严重度渐变（同时决定检验的相邻链） |

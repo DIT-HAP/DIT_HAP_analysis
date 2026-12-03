@@ -344,7 +344,7 @@ E_GROUP_LABEL_X_PT = 9.0
 E_GROUP_TICK_PT = 3.0
 E_GROUP_ROW_GAP_PT = 2.0
 E_GROUP_LINE_WIDTH_PT = 0.6
-E_GROUP_FONT_PT = 6.0
+E_GROUP_FONT_PT = 7.0
 
 # Panel F is the colony-plate strip, a second externally drawn schematic. Its
 # page is 566.93 pt wide — wider than the canvas — so it takes a row of its
@@ -1248,6 +1248,7 @@ def draw_essentiality_brackets(ax: Axes, categories: tuple[CategoryDr, ...]) -> 
             va="center",
             rotation=90,
             fontsize=E_GROUP_FONT_PT,
+            fontweight="bold",
             clip_on=False,
         )
 
