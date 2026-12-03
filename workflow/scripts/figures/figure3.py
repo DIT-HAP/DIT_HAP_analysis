@@ -19,8 +19,9 @@ hugs the bottom left.
 
 Panel C sits to the right of B and drops the coherent terms onto the fitness
 axes themselves: one point per term at the mean DR and mean DL of the genes
-that were scored for its coherence test. Marker area is the term's scored size,
-so a small term and a 200-gene complex can be told apart. The means are
+that were scored for its coherence test. Marker area encodes the term's scored
+size on a log10 scale, so a small term and a 200-gene complex can be told
+apart. The means are
 computed here from the release's per-gene DR/DL table over exactly the members
 listed in the term's ``scored_member_names`` cell; this is the term-level
 centre of the same gene set whose median pairwise distance panel B scores, not
@@ -402,9 +403,9 @@ PANEL_B_X_LABEL = "Coherence z-score"
 PANEL_B_Y_LABEL = r"FDR (BH-adjusted $p$)"
 PANEL_C_X_LABEL = "Mean DR"
 PANEL_C_Y_LABEL = "Mean DL"
-TERM_SIZE_LEGEND_TITLE = "Genes"
+TERM_SIZE_LEGEND_TITLE = "Scored genes (n)"
 TERM_SIZE_LEGEND_VALUES = (5, 20, 50, 100, 200)
-TERM_SIZE_SCALE = 0.35  # marker area in pt^2 per scored gene
+TERM_SIZE_SCALE = 30.0  # marker area in pt^2 per log10(scored gene)
 TERM_POINT_ALPHA = 0.80
 TERM_POINT_EDGE_PT = 0.4
 TERM_POINT_EDGE_COLOR = "white"
@@ -1210,32 +1211,33 @@ def render_panel_b_marginals(
     q_background, q_coherent = stacked_counts(cloud.fdr, cloud.coherent, fdr_edges)
 
     # Empty bins are skipped: a zero-height bar still renders as a hairline at
-    # the baseline, which would draw a false rule across the histogram.
-    z_occupied = (z_background + z_coherent) > 0
+    # its baseline, which would draw a false rule across the histogram.
     z_highlighted = z_coherent > 0
-    top_ax.bar(
-        z_edges[:-1][z_occupied],
-        z_background[z_occupied],
-        width=np.diff(z_edges)[z_occupied],
-        align="edge",
-        color=BACKGROUND_COLOR,
-        linewidth=0,
-    )
+    z_shaded = z_background > 0
     top_ax.bar(
         z_edges[:-1][z_highlighted],
         z_coherent[z_highlighted],
-        bottom=z_background[z_highlighted],
         width=np.diff(z_edges)[z_highlighted],
         align="edge",
         color=COHERENT_COLOR,
         linewidth=0,
     )
-    q_occupied = (q_background + q_coherent) > 0
+    top_ax.bar(
+        z_edges[:-1][z_shaded],
+        z_background[z_shaded],
+        bottom=z_coherent[z_shaded],
+        width=np.diff(z_edges)[z_shaded],
+        align="edge",
+        color=BACKGROUND_COLOR,
+        linewidth=0,
+    )
     q_highlighted = q_coherent > 0
+    q_shaded = q_background > 0
     right_ax.barh(
-        fdr_edges[:-1][q_occupied],
-        q_background[q_occupied],
-        height=np.diff(fdr_edges)[q_occupied],
+        fdr_edges[:-1][q_shaded],
+        q_background[q_shaded],
+        left=q_coherent[q_shaded],
+        height=np.diff(fdr_edges)[q_shaded],
         align="edge",
         color=BACKGROUND_COLOR,
         linewidth=0,
@@ -1243,7 +1245,6 @@ def render_panel_b_marginals(
     right_ax.barh(
         fdr_edges[:-1][q_highlighted],
         q_coherent[q_highlighted],
-        left=q_background[q_highlighted],
         height=np.diff(fdr_edges)[q_highlighted],
         align="edge",
         color=COHERENT_COLOR,
@@ -1301,7 +1302,7 @@ def render_panel_c(container: Axes, terms: tuple[CoherentTerm, ...], height_pt: 
     ax.scatter(
         mean_dr[inside],
         mean_dl[inside],
-        s=sizes[inside] * TERM_SIZE_SCALE,
+        s=TERM_SIZE_SCALE * np.log10(sizes[inside]),
         color=COHERENT_COLOR,
         alpha=TERM_POINT_ALPHA,
         edgecolors=TERM_POINT_EDGE_COLOR,
@@ -1330,7 +1331,7 @@ def add_panel_c_size_legend(ax: Axes) -> None:
             markerfacecolor=COHERENT_COLOR,
             markeredgecolor=TERM_POINT_EDGE_COLOR,
             markeredgewidth=TERM_POINT_EDGE_PT,
-            markersize=np.sqrt(size * TERM_SIZE_SCALE),
+            markersize=np.sqrt(TERM_SIZE_SCALE * np.log10(size)),
         )
         for size in TERM_SIZE_LEGEND_VALUES
     ]

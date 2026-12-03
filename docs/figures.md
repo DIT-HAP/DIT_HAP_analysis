@@ -417,7 +417,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 **画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高为 426.6 pt（= 第 1 行 142.2 + 下方两行块 284.4，每行 = 7.2 字母带 + 135 面板）。组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处，页面其余部分留白。
 
-**当前是 A–G 七个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 G；D 下方的一行拆成 E（135 pt，A 的列内）与 F（166 pt，E 的右侧）。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `150 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `166 × 130` pt（在 135 pt 行内与 E 顶对齐）；G 为 `150 × 277.2` pt。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 把 coherent 的 term 放回 DR-DL 适应度空间，点面积是该 term 参与 coherence 计算的成员数；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用图版级 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格按空间方位命名（字母 = DL 行，A 底、C 顶；数字 = DR 列，1 左、3 右；左下角 A1）并标注基因数；F 把同样的 9 个格子变成 3 × 3 张 depletion curve 小图（与 E 同方位，每图 = 该格子全部基因的灰色拟合曲线 + 红色均值）；G 把同样的 9 个格子按 A1…C3 顺序排成 GO BP slim 的 term × cluster 点阵（颜色 = −log10 FDR，面积 = gene ratio），term 名按 60 pt 行宽折行，左/下轴与刻度保留，右侧是紧凑的 dot-size legend + 短色条。
+**当前是 A–G 七个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 G；D 下方的一行拆成 E（135 pt，A 的列内）与 F（166 pt，E 的右侧）。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `150 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `166 × 130` pt（在 135 pt 行内与 E 顶对齐）；G 为 `150 × 277.2` pt。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 把 coherent 的 term 放回 DR-DL 适应度空间，点面积按 log10 编码该 term 参与 coherence 计算的成员数；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用图版级 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格按空间方位命名（字母 = DL 行，A 底、C 顶；数字 = DR 列，1 左、3 右；左下角 A1）并标注基因数；F 把同样的 9 个格子变成 3 × 3 张 depletion curve 小图（与 E 同方位，每图 = 该格子全部基因的灰色拟合曲线 + 红色均值）；G 把同样的 9 个格子按 A1…C3 顺序排成 GO BP slim 的 term × cluster 点阵（颜色 = −log10 FDR，面积 = gene ratio），term 名按 60 pt 行宽折行，左/下轴与刻度保留，右侧是紧凑的 dot-size legend + 短色条。
 
 **产物**：
 
@@ -458,7 +458,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 筛选 | 全部 1,183 个去冗余代表 term；其中 coherent = `q_value_coherent <= 0.05` 且 `median_pairwise_distance_z < −2`，共 143 个（go_bp 49 / go_cc 38 / kegg_brite 30 / go_macrocomplex 14 / kegg_pathway 12） |
 | 坐标 | x = `median_pairwise_distance_z`（−7.54…5.71，两侧各 3% 留白）；y = `q_value_coherent`（FDR，0…0.99999，上限 ×1.03 留白） |
 | 画法 | 先画非 coherent（house 灰 `#A3A3A3`、`s=10`、alpha 0.50），再画 coherent（Cell 槽 3 蓝灰 `#4e5a8a`、`s=10`、alpha 0.80），两点列都不描边；y 轴 `FDR = 0.05` 与 x 轴 `z = −2` 画灰色虚线；两个 4.5 pt 灰字标注都用点的偏移量摆放：`FDR = 0.05` 右缘对齐右 spine 内侧 1.5 pt、底边在水平虚线上方 1.5 pt，`z = −2` 右缘对齐竖线左侧 1.5 pt、顶边在 top spine 下方 1.5 pt；上、右 spine 与左、下一样显示 |
-| 边缘直方图 | 与主图共享 x（上）/ y（右），40 个等宽 bin；每个 bin 先画非 coherent 的灰色柱、再叠 coherent 的蓝灰柱（堆叠）；计数轴各自独立、不显示刻度与框线；空 bin 跳过（零高柱会留下基线假线）；两条直方图也分别画出 `z = −2` / `FDR = 0.05` 的虚线延长；基线紧贴主图的上/右 spine |
+| 边缘直方图 | 与主图共享 x（上）/ y（右），40 个等宽 bin；每个 bin 从基线起先画 coherent 的蓝灰柱、再在其上叠非 coherent 的灰色柱（堆叠）；计数轴各自独立、不显示刻度与框线；空 bin 跳过（零高柱会留下基线假线）；两条直方图也分别画出 `z = −2` / `FDR = 0.05` 的虚线延长；基线紧贴主图的上/右 spine |
 | 图例 | 主图上方、上直方图顶上方的角部：图例块顶缘对齐上直方图顶边（= 容器顶边）、左缘对齐 `z = 1`（该处起柱高都在图例两行文字下方）；灰点 `All terms (n = 1,183)`、蓝点 `Coherent (n = 143)` 各占一行；无边框、无内边距、5 pt |
 | 轴 | x `Coherence z-score`（6.5 pt），刻度间隔 2（−8…6）；y `FDR (BH-adjusted p)`（6.5 pt），刻度间隔 0.2（0…1） |
 | 产物 | 并入 `figure3.pdf` |
@@ -475,14 +475,14 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 |---|---|
 | 输入 | 同 B 的代表集 + `<HD_DIT_HAP release>/gene_level/fitting_results.tsv`（只读 `Name`、`DR`、`DL`） |
 | 必需列 | 代表集同上；fit 表 `Name`、`DR`、`DL`（缺列在 I/O 边界直接报错） |
-| 成员集合 | **只用该 term 参与 coherence 的成员**：`scored_member_names` 展开后与 fit 表按 `Name` join；解析出的成员数必须等于 `n_scored_members`，任何一个成员在 fit 表里缺失都直接报错（当前 131 个 term 全部覆盖，无缺失） |
+| 成员集合 | **只用该 term 参与 coherence 的成员**：`scored_member_names` 展开后与 fit 表按 `Name` join；解析出的成员数必须等于 `n_scored_members`，任何一个成员在 fit 表里缺失都直接报错（当前 143 个 term 全部覆盖，无缺失） |
 | 变换 | 每个 term 对成员求 `mean(DR)` 与 `mean(DL)`。这是**算术平均**，不是 coherence stage 发布的 `geom_median_DR/DL`：后者是 Weiszfeld 几何中位数、按空间位置加权，而本图问的是"这组基因的平均适应度在哪里" |
-| 画法 | `ax.scatter(s = n_scored_members × 0.35, color=蓝灰, alpha=0.80, edgecolor=white, linewidth=0.4)`；点面积与成员数成正比（n=5 时约 1.8 pt²、n=207 时约 72 pt²） |
-| 尺寸图例 | 绘图区右侧、`loc="upper left", bbox_to_anchor=(1.043, 1.0)`：5 / 20 / 50 / 100 / 200 五个圆 + 数字，标题 `Genes`，无边框、5 pt（标题 5.5 pt） |
+| 画法 | `ax.scatter(s = 30 × log10(n_scored_members), color=蓝灰, alpha=0.80, edgecolor=white, linewidth=0.4)`；点面积按 log10 编码成员数（n=4 时约 18 pt²、n=209 时约 70 pt²），大 term 之间面积差被压缩、小 term 被放大 |
+| 尺寸图例 | 绘图区右侧、`loc="upper left", bbox_to_anchor=(1.043, 1.0)`：5 / 20 / 50 / 100 / 200 五个圆 + 数字，标题 `Scored genes (n)`（面积 = 30 × log10(参与 coherence 打分的成员数)），无边框、5 pt（标题 5.5 pt） |
 | 轴 | 与 D 相同的图版级范围（`figure_limits.py`）：x `Mean DR` = `DR_AXIS_LIMITS`（−1.5…0.3，0.5 单位刻度）；y `Mean DL` = `DL_AXIS_LIMITS`（0…10，2 单位刻度）；均隐藏上、右 spine |
 | 产物 | 并入 `figure3.pdf` |
 
-数据口径：131 个 coherent term 的 `mean DR` 范围 −1.078…−0.486（中位 −0.914），`mean DL` 范围 0…4.153（中位 0.836）；成员数范围 4…207（中位 22）。平均 DR 与几何中位 DR 的相关系数 0.954，平均 DL 与几何中位 DL 为 0.976——两种统计量给出一致的 term 排序，但平均值把长尾成员也算进去，且本面板的成员集合严格等于 coherence 打分集合。
+数据口径：143 个 coherent term 的 `mean DR` 范围 −1.080…−0.452（中位 −0.916），`mean DL` 范围 0…4.170（中位 0.958）；成员数范围 4…209（中位 20）。平均 DR 与几何中位 DR 的相关系数 0.954，平均 DL 与几何中位 DL 为 0.976——两种统计量给出一致的 term 排序，但平均值把长尾成员也算进去，且本面板的成员集合严格等于 coherence 打分集合。
 
 ---
 
@@ -636,7 +636,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `PANEL_B_POINT_ALPHA` / `PANEL_B_COHERENT_ALPHA` | 0.50 / 0.80 | B 两类点的透明度 |
 | `PANEL_B_X_LABEL` / `PANEL_B_Y_LABEL` | `Coherence z-score` / `−log10(BH-adjusted p)` | B 轴标题 |
 | `PANEL_C_X_LABEL` / `PANEL_C_Y_LABEL` | `Mean DR` / `Mean DL` | C 轴标题 |
-| `TERM_SIZE_SCALE` | 0.35 | C 的标记面积（pt²）/ 成员数 |
+| `TERM_SIZE_SCALE` | 30 | C 的标记面积（pt²）/ log10(成员数)：面积 = 30 × log10(n) |
 | `TERM_SIZE_LEGEND_VALUES` | 5, 20, 50, 100, 200 | C 的尺寸图例档位 |
 | `TERM_POINT_ALPHA` / `TERM_POINT_EDGE_PT` | 0.80 / 0.4 | C 的点的透明度与白边宽度 |
 | `X_PADDING` / `FDR_HEADROOM` | 0.03 / 1.03 | B 的 z 两侧留白与 FDR 上留白（DR/DL 面板不再按数据留白，改用 `figure_limits.py`） |
