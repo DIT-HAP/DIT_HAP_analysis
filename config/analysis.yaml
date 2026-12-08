@@ -91,7 +91,18 @@ clustering:
 enrichment:
   fdr_threshold: 0.05   # alpha for goatools FDR-BH
   wt_cluster: 9         # WT/background cluster id; clusters < this get nonWT comparison
-  pop_count_max: 400    # max pop_count for the filtered GO table
+  pop_count_max: 350    # max pop_count for GO/KEGG filtering (unified with coherence.max_term_genes; FYPO/MONDO stay unfiltered)
+  # Two-layer redundancy reduction (aligned with coherence/deduplicate_terms.py + build_signal_families.py):
+  #   Layer 1: member-set Jaccard (study_items) + complete linkage
+  #   Layer 2: directed containment families (overlap/min >= overlap_min, size/pop ratio >= ratio_min)
+  dedup:
+    jaccard_threshold: 0.65      # aligned with coherence.dedup_jaccard_threshold
+    linkage: complete            # aligned with coherence.dedup_linkage
+    overlap_min: 0.8             # aligned with coherence/build_signal_families.py
+    ratio_min: 0.2               # aligned with coherence/build_signal_families.py
+    scope: per_namespace         # "per_namespace" | "pooled"
+    rep_mode: balanced           # "balanced" | "p_fdr"
+    force_representatives: []    # term_ids forced as their cluster/family representative
   # Figures read only the finalized TSVs. Dotplot rows = the union of each
   # cluster's top N terms; heatmap rows = the union of each variant's top N.
   dotplot_top_terms: 5

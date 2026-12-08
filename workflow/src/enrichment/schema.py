@@ -41,6 +41,8 @@ class EnrichmentCol(StrEnum):
     STUDY_COUNT = "study_count"
     STUDY_ITEMS = "study_items"
     POP_COUNT = "pop_count"
+    POP_ITEMS = "pop_items"
+    DEPTH = "depth"
 
 
 # Validated once at each script's I/O boundary.
@@ -59,5 +61,17 @@ GO_FILTER_COLUMNS = [
     EnrichmentCol.CLUSTER,
     EnrichmentCol.NAMESPACE,
     EnrichmentCol.TERM_ID,
+    EnrichmentCol.POP_COUNT,
+]
+
+# Minimal contract for deduplicate_enrichment: works for GO, FYPO, MONDO, KEGG, and STRING
+# (pop_items and depth are optional and fall back to pop_count and 0 when absent).
+DEDUP_REQUIRED_COLUMNS = [
+    EnrichmentCol.CLUSTER,
+    EnrichmentCol.NAMESPACE,
+    EnrichmentCol.TERM_ID,
+    EnrichmentCol.TERM,
+    EnrichmentCol.P_FDR,
+    EnrichmentCol.STUDY_ITEMS,
     EnrichmentCol.POP_COUNT,
 ]

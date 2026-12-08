@@ -27,6 +27,7 @@
 #   plot_variant_enrichment_comparison   heatmap + counts across every variant
 
 _ENRICH = config["enrichment"]
+_ENRICH_DEDUP = _ENRICH["dedup"]
 _ENRICH_VARIANTS = list(config["clustering"]["variants"])
 _ENRICH_ONTOLOGIES = ["GO", "FYPO", "MONDO"]
 
@@ -38,9 +39,15 @@ _ENETWORK = f"{_ERAW}/network"
 # output (the cross-variant figures sit above the variant level, else {variant} is
 # unbound and the DAG cannot resolve the input).
 _ERAW_PARTIAL = "results/3c_enrichment/{{dataset}}/{variant}/{{pombase_version}}"
+_DEDUP_INPUTS = {
+    "go": f"{_ERAW}/go_enrichment_full_filtered.tsv",
+    "fypo": f"{_ERAW}/fypo_enrichment_full.tsv",
+    "mondo": f"{_ERAW}/mondo_enrichment_full.tsv",
+}
 
 wildcard_constraints:
     ontology="|".join(_ENRICH_ONTOLOGIES),
+    dedup_source="|".join(_DEDUP_INPUTS),
 
 
 # --- Preprocessing spine (gene sets + id->name + gene lists) ---
@@ -118,6 +125,8 @@ rule finalize_enrichment:
         # The GO slim table (BP/MF/CC) is written by the same script; Figure 3's
         # panel E reads its BP rows, so it is declared output, not a side file.
         go_slim=f"{_ERAW}/go_enrichment_slim.tsv",
+        fypo_full=f"{_ERAW}/fypo_enrichment_full.tsv",
+        mondo_full=f"{_ERAW}/mondo_enrichment_full.tsv",
     params:
         work_dir=_EWORK,
         output_dir=_ERAW,
@@ -137,10 +146,47 @@ rule finalize_enrichment:
         """
 
 
+# --- Two-layer redundancy reduction (GO filtered <350; FYPO/MONDO unfiltered) ---
+rule deduplicate_enrichment:
+    input:
+        table=lambda wc: _DEDUP_INPUTS[wc.dedup_source],
+    output:
+        all_terms=f"{_ERAW}/{{dedup_source}}_enrichment_deduplicated.tsv",
+        representatives=f"{_ERAW}/{{dedup_source}}_enrichment_representatives.tsv",
+    params:
+        jaccard_threshold=_ENRICH_DEDUP["jaccard_threshold"],
+        linkage=_ENRICH_DEDUP["linkage"],
+        overlap_min=_ENRICH_DEDUP["overlap_min"],
+        ratio_min=_ENRICH_DEDUP["ratio_min"],
+        scope=_ENRICH_DEDUP["scope"],
+        rep_mode=_ENRICH_DEDUP["rep_mode"],
+        force=lambda wc: " ".join(_ENRICH_DEDUP.get("force_representatives", []) or []),
+    log:
+        "logs/3c_enrichment/deduplicate_{dedup_source}_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/biopython.yml"
+    message:
+        "*** [enrichment] Deduplicating {wildcards.dedup_source} enrichment for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/deduplicate_enrichment.py \
+            --input {input.table} \
+            --output-all {output.all_terms} \
+            --output-representatives {output.representatives} \
+            --jaccard-threshold {params.jaccard_threshold} \
+            --linkage {params.linkage} \
+            --overlap-min {params.overlap_min} \
+            --ratio-min {params.ratio_min} \
+            --scope {params.scope} \
+            --rep-mode {params.rep_mode} \
+            --force-representatives {params.force} &> {log}
+        """
+
+
 # --- Per-variant GO dotplot (one page per variant; opt-in) ---
 rule plot_enrichment:
     input:
-        enrichment=f"{_ERAW}/go_enrichment_full_filtered.tsv",
+        enrichment=f"{_ERAW}/go_enrichment_representatives.tsv",
     output:
         dotplot=f"{_ERAW}/go_enrichment_dotplot.pdf",
         preview=f"{_ERAW}/go_enrichment_dotplot.review.png",
@@ -165,7 +211,7 @@ rule plot_enrichment:
 # --- Interactive counterpart of the dotplot (one page per variant; opt-in) ---
 rule plot_enrichment_interactive:
     input:
-        enrichment=f"{_ERAW}/go_enrichment_full_filtered.tsv",
+        enrichment=f"{_ERAW}/go_enrichment_representatives.tsv",
     output:
         page=f"{_ERAW}/go_enrichment_dotplot.html",
     params:

@@ -53,6 +53,7 @@ from loguru import logger
 import pandas as pd
 
 # Local project
+from enrichment.deduplication import filter_by_pop_count
 from enrichment.ontology import (
     OntologyData,
     OntologyDataConfig,
@@ -517,9 +518,4 @@ def _write_sheet(writer: pd.ExcelWriter, frame: pd.DataFrame, sheet_name: str) -
 
 def filter_go_full(go_full: pd.DataFrame, pop_count_max: int) -> pd.DataFrame:
     """Design-doc GO target: pop_count below the cap, MF dropped, deterministically sorted."""
-    if go_full.empty:
-        return go_full.head(0)
-    kept = go_full.query(
-        f"{EnrichmentCol.POP_COUNT} < {pop_count_max} and {EnrichmentCol.NAMESPACE} != 'MF'"
-    )
-    return kept.sort_values([EnrichmentCol.CLUSTER, EnrichmentCol.NAMESPACE, EnrichmentCol.TERM_ID])
+    return filter_by_pop_count(go_full, pop_count_max=pop_count_max, drop_namespaces=("MF",))
