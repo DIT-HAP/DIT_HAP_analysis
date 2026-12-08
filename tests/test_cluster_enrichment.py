@@ -73,10 +73,19 @@ def test_concat_by_cluster_empty_safe():
 
 
 def test_format_ontology_enrichment_results_keeps_schema_when_empty():
-    """No significant terms -> zero rows but the full column set (a MONDO-realistic case)."""
+    """No significant terms -> zero rows with unified query_fraction/fold_enrichment/odds_ratio."""
     out = format_ontology_enrichment_results([])
     assert out.empty
-    assert {"namespace", "term_id", "p_fdr", "study_items"} <= set(out.columns)
+    assert {
+        "namespace",
+        "term_id",
+        "p_fdr",
+        "query_fraction",
+        "term_coverage",
+        "fold_enrichment",
+        "odds_ratio",
+        "study_items",
+    } <= set(out.columns)
 
 
 def test_filter_go_full_drops_mf_and_high_popcount():
@@ -134,11 +143,13 @@ def test_ontology_config_dir_property(tmp_path):
     assert cfg.ontology_dir == tmp_path / "pombase" / "2025-10-01" / "ontologies_and_associations"
 
 
-def test_finalize_config_rejects_missing_frames(tmp_path):
-    """FinalizeConfig.validate raises when a per-ontology frame pickle is absent."""
-    work = tmp_path / "work"
-    work.mkdir()
-    cfg = FinalizeConfig(work_dir=work, output_dir=tmp_path / "out", pop_count_max=400)
+def test_finalize_config_rejects_missing_input(tmp_path):
+    """FinalizeConfig.validate raises when the input file is absent."""
+    cfg = FinalizeConfig(
+        source="go",
+        input_path=tmp_path / "missing.pkl",
+        output_full=tmp_path / "out" / "go_enrichment_full.tsv",
+    )
     with pytest.raises(ValueError, match="Required input not found"):
         cfg.validate()
 

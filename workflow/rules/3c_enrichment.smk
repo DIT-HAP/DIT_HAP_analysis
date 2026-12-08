@@ -1,56 +1,57 @@
 # =============================================================================
-# 3c_enrichment.smk — GO/FYPO/MONDO cluster enrichment + STRING/REVIGO network
+# 3c_enrichment.smk — Unified GO/FYPO/MONDO, KEGG & STRING cluster enrichment
 # =============================================================================
 #
-# Over-representation analysis for each merged cluster in a finalize variant's
-# final_clusters.tsv, then the two optional network passes over its results.
+# Pipeline order (fanned out over clustering finalize VARIANTS):
+#   1. prepare_genesets               gene sets + id->name + cluster gene lists
+#   2a. enrich_one_ontology           GO / FYPO / MONDO parallel (goatools)
+#   2b. run_kegg_enrichment           kegg_pathway + kegg_brite (full-universe ORA)
+#   2c. run_string_enrichment         STRING API (opt-in, cached offline re-runs)
+#   3. finalize_enrichment            unified columns + full-precision stats + per-source cuts
+#   4. deduplicate_enrichment         two-layer redundancy reduction across all sources
+#   5. plot_enrichment (+ interactive) per-variant GO representatives dotplot
+#   6. plot_variant_enrichment_comparison heatmap + counts across every variant
 #
-# Deterministic half (locally computed, goatools + PomBase OBO/GAF):
-#   prepare  -> gene sets (background/nonWT/per-cluster) + id->name + gene lists
-#   enrich   -> one job per ontology (GO / FYPO / MONDO), each writing workbooks
-#   finalize -> concat TSVs + the filtered GO table the figures read
-#
-# Non-deterministic half (external APIs, NOT in `rule all`):
-#   STRING-db functional enrichment and REVIGO semantic-similarity annotation.
-#   Both are cached under resources/external/enrichment_cache/{dataset}, so a
-#   second run is deterministic and offline.
-#
-# Fans out over clustering finalize VARIANTS: every variant's clusters get their
-# own enrichment under {dataset}/{variant}/{pombase_version}/. final_clusters.tsv
-# is sourced via final_clusters_path(dataset, variant) (3b_clustering.smk) and is
-# BUILT by the matching finalize rule: direct/auto_merge/grid via deterministic
-# scripts, manual_merge via finalize_manual_merge.
-#
-# Figure rules live here too and read only the finalized TSVs, never the core:
-#   plot_enrichment                      one dotplot per variant (opt-in)
-#   plot_enrichment_interactive          the same matrix as an Altair page (opt-in)
-#   plot_variant_enrichment_comparison   heatmap + counts across every variant
+# Size filtering contract:
+#   - GO (MF dropped) and KEGG pathway/BRITE filter pop_count < 350 (unified with
+#     coherence.max_term_genes) and FDR < fdr_threshold.
+#   - FYPO, MONDO, and STRING stay unfiltered by pop_count/namespace.
 
 _ENRICH = config["enrichment"]
 _ENRICH_DEDUP = _ENRICH["dedup"]
 _ENRICH_VARIANTS = list(config["clustering"]["variants"])
 _ENRICH_ONTOLOGIES = ["GO", "FYPO", "MONDO"]
+_ENRICH_KEGG_DIR = _ENRICH.get("kegg_dir", config["coherence"]["kegg_dir"])
+_KEGG_SOURCES = ["kegg_pathway", "kegg_brite"]
 
 _ERAW = "results/3c_enrichment/{dataset}/{variant}/{pombase_version}"
 _EWORK = f"{_ERAW}/_work"
 _ENETWORK = f"{_ERAW}/network"
-# The same path with dataset/pombase_version escaped, so one expand() can pin the
-# variant list while Snakemake still fills dataset and pombase_version from the rule's
-# output (the cross-variant figures sit above the variant level, else {variant} is
-# unbound and the DAG cannot resolve the input).
 _ERAW_PARTIAL = "results/3c_enrichment/{{dataset}}/{variant}/{{pombase_version}}"
+
+_UNFILTERED_FINALIZE_INPUTS = {
+    "fypo": f"{_EWORK}/FYPO_frames.pkl",
+    "mondo": f"{_EWORK}/MONDO_frames.pkl",
+    "string": f"{_EWORK}/string_raw.tsv",
+}
+
 _DEDUP_INPUTS = {
     "go": f"{_ERAW}/go_enrichment_full_filtered.tsv",
     "fypo": f"{_ERAW}/fypo_enrichment_full.tsv",
     "mondo": f"{_ERAW}/mondo_enrichment_full.tsv",
+    "kegg_pathway": f"{_ERAW}/kegg_pathway_enrichment_full_filtered.tsv",
+    "kegg_brite": f"{_ERAW}/kegg_brite_enrichment_full_filtered.tsv",
+    "string": f"{_ERAW}/string_enrichment_full.tsv",
 }
 
 wildcard_constraints:
     ontology="|".join(_ENRICH_ONTOLOGIES),
+    kegg_source="|".join(_KEGG_SOURCES),
+    unfiltered_source="|".join(_UNFILTERED_FINALIZE_INPUTS),
     dedup_source="|".join(_DEDUP_INPUTS),
 
 
-# --- Preprocessing spine (gene sets + id->name + gene lists) ---
+# --- 1. Preprocessing spine (gene sets + id->name + gene lists) ---
 rule prepare_genesets:
     input:
         final_clusters=lambda wc: final_clusters_path(wc.dataset, wc.variant),
@@ -82,7 +83,7 @@ rule prepare_genesets:
         """
 
 
-# --- One ontology (fanned out by the `ontology` wildcard) ---
+# --- 2a. Ontologies (GO / FYPO / MONDO fanned out in parallel) ---
 rule enrich_one_ontology:
     input:
         genesets=f"{_EWORK}/genesets.pkl",
@@ -115,38 +116,142 @@ rule enrich_one_ontology:
         """
 
 
-# --- Finalize (concat TSVs + filtered GO target) ---
-rule finalize_enrichment:
+# --- 2b. KEGG Pathway + BRITE full-universe ORA ---
+rule run_kegg_enrichment:
     input:
-        frames=expand(f"{_EWORK}/{{ontology}}_frames.pkl", ontology=_ENRICH_ONTOLOGIES, allow_missing=True),
+        genesets=f"{_EWORK}/genesets.pkl",
+        id2name=f"{_EWORK}/id2name.pkl",
+        pombase_dir="resources/external/pombase/{pombase_version}",
+        kegg_dir=_ENRICH_KEGG_DIR,
     output:
-        go_filtered=f"{_ERAW}/go_enrichment_full_filtered.tsv",
-        go_full=f"{_ERAW}/go_enrichment_full.tsv",
-        # The GO slim table (BP/MF/CC) is written by the same script; Figure 3's
-        # panel E reads its BP rows, so it is declared output, not a side file.
-        go_slim=f"{_ERAW}/go_enrichment_slim.tsv",
-        fypo_full=f"{_ERAW}/fypo_enrichment_full.tsv",
-        mondo_full=f"{_ERAW}/mondo_enrichment_full.tsv",
+        pathway_raw=f"{_EWORK}/kegg_pathway_raw.tsv",
+        brite_raw=f"{_EWORK}/kegg_brite_raw.tsv",
+        workbook=f"{_ERAW}/kegg_enrichment_results.xlsx",
     params:
-        work_dir=_EWORK,
         output_dir=_ERAW,
-        pop_count_max=_ENRICH["pop_count_max"],
+        work_dir=_EWORK,
     log:
-        "logs/3c_enrichment/finalize_enrichment_{dataset}_{variant}_{pombase_version}.log",
+        "logs/3c_enrichment/run_kegg_{dataset}_{variant}_{pombase_version}.log",
     conda:
         "../envs/biopython.yml"
     message:
-        "*** [enrichment] Finalizing enrichment TSVs for {wildcards.dataset}/{wildcards.variant}..."
+        "*** [enrichment] Running KEGG pathway & BRITE ORA for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/run_kegg_enrichment.py \
+            --genesets {input.genesets} \
+            --id2name {input.id2name} \
+            --pombase-dir {input.pombase_dir} \
+            --kegg-dir {input.kegg_dir} \
+            --output-dir {params.output_dir} \
+            --work-dir {params.work_dir} &> {log}
+        """
+
+
+# --- 2c. STRING-db enrichment (opt-in, API-cached) ---
+rule run_string_enrichment:
+    input:
+        all_genes=f"{_ERAW}/DIT_HAP_all_genes.txt",
+    output:
+        raw=f"{_EWORK}/string_raw.tsv",
+        string_workbook=f"{_ENETWORK}/string_enrichment_results.xlsx",
+    params:
+        enrichment_dir=_ERAW,
+        output_dir=_ENETWORK,
+        cache_dir="resources/external/enrichment_cache/{dataset}",
+    log:
+        "logs/3c_enrichment/run_string_enrichment_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/biopython.yml"
+    message:
+        "*** [enrichment] Running STRING enrichment for {wildcards.dataset}/{wildcards.variant} (needs network on first run)..."
+    shell:
+        """
+        python workflow/scripts/enrichment/run_string_enrichment.py \
+            --enrichment-dir {params.enrichment_dir} \
+            --output-dir {params.output_dir} \
+            --cache-dir {params.cache_dir} \
+            --raw-output {output.raw} &> {log}
+        """
+
+
+# --- 3. Finalize (unified schema + metrics + per-source filters) ---
+rule finalize_go_enrichment:
+    input:
+        frames=f"{_EWORK}/GO_frames.pkl",
+    output:
+        go_full=f"{_ERAW}/go_enrichment_full.tsv",
+        go_filtered=f"{_ERAW}/go_enrichment_full_filtered.tsv",
+        go_slim=f"{_ERAW}/go_enrichment_slim.tsv",
+    params:
+        pop_count_max=_ENRICH["pop_count_max"],
+    log:
+        "logs/3c_enrichment/finalize_go_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/biopython.yml"
+    message:
+        "*** [enrichment] Finalizing GO enrichment TSVs for {wildcards.dataset}/{wildcards.variant}..."
     shell:
         """
         python workflow/scripts/enrichment/finalize_enrichment.py \
-            --work-dir {params.work_dir} \
-            --output-dir {params.output_dir} \
+            --source go \
+            --input {input.frames} \
+            --output-full {output.go_full} \
+            --output-filtered {output.go_filtered} \
+            --output-slim {output.go_slim} \
+            --pop-count-max {params.pop_count_max} \
+            --drop-namespaces MF &> {log}
+        """
+
+
+rule finalize_kegg_enrichment:
+    input:
+        raw=f"{_EWORK}/{{kegg_source}}_raw.tsv",
+    output:
+        full=f"{_ERAW}/{{kegg_source}}_enrichment_full.tsv",
+        filtered=f"{_ERAW}/{{kegg_source}}_enrichment_full_filtered.tsv",
+    params:
+        fdr_max=_ENRICH["fdr_threshold"],
+        pop_count_max=_ENRICH["pop_count_max"],
+    log:
+        "logs/3c_enrichment/finalize_{kegg_source}_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/biopython.yml"
+    message:
+        "*** [enrichment] Finalizing {wildcards.kegg_source} TSVs for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/finalize_enrichment.py \
+            --source {wildcards.kegg_source} \
+            --input {input.raw} \
+            --output-full {output.full} \
+            --output-filtered {output.filtered} \
+            --fdr-max {params.fdr_max} \
             --pop-count-max {params.pop_count_max} &> {log}
         """
 
 
-# --- Two-layer redundancy reduction (GO filtered <350; FYPO/MONDO unfiltered) ---
+rule finalize_unfiltered_enrichment:
+    input:
+        raw=lambda wc: _UNFILTERED_FINALIZE_INPUTS[wc.unfiltered_source],
+    output:
+        full=f"{_ERAW}/{{unfiltered_source}}_enrichment_full.tsv",
+    log:
+        "logs/3c_enrichment/finalize_{unfiltered_source}_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/biopython.yml"
+    message:
+        "*** [enrichment] Finalizing {wildcards.unfiltered_source} TSV for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/finalize_enrichment.py \
+            --source {wildcards.unfiltered_source} \
+            --input {input.raw} \
+            --output-full {output.full} &> {log}
+        """
+
+
+# --- 4. Two-layer redundancy reduction (GO & KEGG <350; FYPO/MONDO/STRING unfiltered) ---
 rule deduplicate_enrichment:
     input:
         table=lambda wc: _DEDUP_INPUTS[wc.dedup_source],
@@ -183,7 +288,7 @@ rule deduplicate_enrichment:
         """
 
 
-# --- Per-variant GO dotplot (one page per variant; opt-in) ---
+# --- 5. Per-variant GO dotplot (static + interactive; opt-in) ---
 rule plot_enrichment:
     input:
         enrichment=f"{_ERAW}/go_enrichment_representatives.tsv",
@@ -208,7 +313,6 @@ rule plot_enrichment:
         """
 
 
-# --- Interactive counterpart of the dotplot (one page per variant; opt-in) ---
 rule plot_enrichment_interactive:
     input:
         enrichment=f"{_ERAW}/go_enrichment_representatives.tsv",
@@ -232,9 +336,7 @@ rule plot_enrichment_interactive:
         """
 
 
-# --- Cross-variant comparison (heatmap + counts; opt-in) ---
-# Depends on EVERY configured variant, so building it also builds the enrichment
-# for variants that were never run on their own.
+# --- 6. Cross-variant comparison (heatmap + counts across filtered GO; opt-in) ---
 rule plot_variant_enrichment_comparison:
     input:
         filtered=expand(
@@ -265,56 +367,4 @@ rule plot_variant_enrichment_comparison:
             --output-dir {params.output_dir} \
             --top-terms {params.top_terms} \
             --fdr-threshold {params.fdr_threshold} &> {log}
-        """
-
-
-# --- Network half: STRING-db (NON-deterministic, opt-in) ---
-rule run_string_enrichment:
-    input:
-        all_genes=f"{_ERAW}/DIT_HAP_all_genes.txt",
-    output:
-        string_workbook=f"{_ENETWORK}/string_enrichment_results.xlsx",
-    params:
-        enrichment_dir=_ERAW,
-        output_dir=_ENETWORK,
-        cache_dir="resources/external/enrichment_cache/{dataset}",
-    log:
-        "logs/3c_enrichment/run_string_enrichment_{dataset}_{variant}_{pombase_version}.log",
-    conda:
-        "../envs/biopython.yml"
-    message:
-        "*** Running STRING network enrichment for {wildcards.dataset} (needs network on first run)..."
-    shell:
-        """
-        python workflow/scripts/enrichment/run_string_enrichment.py \
-            --enrichment-dir {params.enrichment_dir} \
-            --output-dir {params.output_dir} \
-            --cache-dir {params.cache_dir} &> {log}
-        """
-
-
-# --- Network half: REVIGO (NON-deterministic, opt-in) ---
-rule run_revigo_annotation:
-    input:
-        go_full=f"{_ERAW}/go_enrichment_full.tsv",
-    output:
-        go_revigo=f"{_ENETWORK}/go_enrichment_full_revigo.tsv",
-    params:
-        enrichment_dir=_ERAW,
-        output_dir=_ENETWORK,
-        cache_dir="resources/external/enrichment_cache/{dataset}",
-        revigo_cutoffs=" ".join(str(cutoff) for cutoff in _ENRICH["network"]["revigo_cutoffs"]),
-    log:
-        "logs/3c_enrichment/run_revigo_annotation_{dataset}_{variant}_{pombase_version}.log",
-    conda:
-        "../envs/biopython.yml"
-    message:
-        "*** Running REVIGO GO annotation for {wildcards.dataset} (needs network on first run)..."
-    shell:
-        """
-        python workflow/scripts/enrichment/run_revigo_annotation.py \
-            --enrichment-dir {params.enrichment_dir} \
-            --output-dir {params.output_dir} \
-            --cache-dir {params.cache_dir} \
-            --revigo-cutoffs {params.revigo_cutoffs} &> {log}
         """

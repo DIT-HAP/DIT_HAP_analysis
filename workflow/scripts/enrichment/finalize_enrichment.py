@@ -1,104 +1,135 @@
 #!/usr/bin/env python3
 
 """
-Enrichment Finalize (aggregate)
-===============================
+Enrichment Finalize (standardize & filter)
+==========================================
 
-Final step of the deterministic enrichment chain: read the three per-ontology
-frame pickles written by the ontology jobs and persist the concat tables plus
-the filtered GO target the plotting scripts read.
+Step 3 of the enrichment stage: standardizes raw enrichment tables from any
+source (GO, FYPO, MONDO, KEGG pathway, KEGG BRITE, STRING, or future sources)
+into one unified schema with consistent metric names and full-precision ratios,
+then applies source-specific significance and term-size filters.
 
 Input
 -----
-- _work/{GO,FYPO,MONDO}_frames.pkl (from enrich_one_ontology)
+- Ontology pickle ``_work/{GO,FYPO,MONDO}_frames.pkl`` (from ``enrich_one_ontology.py``),
+  OR a raw TSV / XLSX table (e.g. ``_work/kegg_pathway_raw.tsv``, ``_work/string_raw.tsv``)
 
 Output
 ------
-- go_enrichment_full.tsv, go_enrichment_slim.tsv, fypo_enrichment_full.tsv,
-  mondo_enrichment_full.tsv (per-ontology concat tables)
-- go_enrichment_full_filtered.tsv (pop_count below the cap, MF dropped)
+- ``--output-full``: unified significant enrichment table (``STANDARD_COLUMNS`` +
+  retained optional columns like ``pop_items``, ``level``, ``depth``, ``defn``)
+- Optional ``--output-filtered``: size- / namespace-filtered table (for GO & KEGG)
+- Optional ``--output-slim``: unified slim enrichment table (when reading a pickle)
 
 Usage
 -----
-    python finalize_enrichment.py \\
-        --work-dir results/3c_enrichment/HD_DIT_HAP/kmeans_direct9/2026-06-01/_work \\
-        --output-dir results/3c_enrichment/HD_DIT_HAP/kmeans_direct9/2026-06-01 \\
-        --pop-count-max 400
+    python workflow/scripts/enrichment/finalize_enrichment.py \\
+        --source go \\
+        --input results/3c_enrichment/HD_DIT_HAP/grid9/2026-06-01/_work/GO_frames.pkl \\
+        --output-full .../go_enrichment_full.tsv \\
+        --output-filtered .../go_enrichment_full_filtered.tsv \\
+        --output-slim .../go_enrichment_slim.tsv \\
+        --pop-count-max 350 --drop-namespaces MF
 
-Author:   Yusheng Yang (guidance) + Claude (implementation)
-Date:     2026-11-05
-Version:  2.0.0
+Author:   Yusheng Yang (guidance) + Claude & Antigravity (implementation)
+Date:     2026-12-08
+Version:  3.0.0
 """
 
 # =============================================================================
 # 1. IMPORTS
 # =============================================================================
-# Standard library
 import argparse
 from dataclasses import dataclass
 from pathlib import Path
 import sys
 
 from loguru import logger
-
-# Third-party
 import pandas as pd
 
-# Local project (resolved relative to this script, never the current directory)
 SCRIPT_DIR = Path(__file__).resolve().parent
 SRC_DIR = SCRIPT_DIR.parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from enrichment.cluster_enrichment import ONTOLOGIES, filter_go_full
+from enrichment.network import backfill_string_namespaces
+from enrichment.schema import FINALIZE_INPUT_COLUMNS
+from enrichment.standardize import standardize_enrichment_table
 from logging_setup import setup_logger
 
 # =============================================================================
 # 2. CONFIGURATION
 # =============================================================================
-# Output file name -> (ontology, frame key); the filtered GO table is written separately.
-_CONCAT_TABLES = {
-    "go_enrichment_full.tsv": ("GO", "full"),
-    "go_enrichment_slim.tsv": ("GO", "slim"),
-    "fypo_enrichment_full.tsv": ("FYPO", "full"),
-    "mondo_enrichment_full.tsv": ("MONDO", "full"),
-}
 
 
 @dataclass(kw_only=True, frozen=True)
 class FinalizeConfig:
-    """Work dir (frame pickles), output dir, and the GO pop-count cap."""
+    """Source name, input handle, output paths, and optional significance/size filters."""
 
-    work_dir: Path
-    output_dir: Path
-    pop_count_max: int
+    source: str
+    input_path: Path
+    output_full: Path
+    output_filtered: Path | None = None
+    output_slim: Path | None = None
+    fdr_max: float | None = None
+    pop_count_max: int | None = None
+    drop_namespaces: tuple[str, ...] = ()
 
     def validate(self) -> None:
-        """Raise if a per-ontology frame pickle is missing, then create the output dir."""
-        for ontology in ONTOLOGIES:
-            path = self.work_dir / f"{ontology}_frames.pkl"
-            if not path.exists():
-                raise ValueError(f"Required input not found: {path}")
-        self.output_dir.mkdir(parents=True, exist_ok=True)
+        """Raise if the input file is missing or numeric filter cutoffs are non-positive."""
+        if not self.input_path.exists():
+            raise ValueError(f"Required input not found: {self.input_path}")
+        if self.fdr_max is not None and not 0.0 < self.fdr_max <= 1.0:
+            raise ValueError(f"fdr_max must lie in (0, 1]: {self.fdr_max}")
+        if self.pop_count_max is not None and self.pop_count_max <= 0:
+            raise ValueError(f"pop_count_max must be positive: {self.pop_count_max}")
+        for out_path in [self.output_full, self.output_filtered, self.output_slim]:
+            if out_path is not None:
+                out_path.parent.mkdir(parents=True, exist_ok=True)
 
 
 # =============================================================================
 # 3. CORE LOGIC
 # =============================================================================
-def run(config: FinalizeConfig) -> None:
-    """Read the per-ontology frames and write the concat tables plus the filtered GO target."""
-    frames = {
-        ontology: pd.read_pickle(config.work_dir / f"{ontology}_frames.pkl")
-        for ontology in ONTOLOGIES
-    }
+def load_raw_tables(config: FinalizeConfig) -> tuple[pd.DataFrame, pd.DataFrame | None]:
+    """Read raw enrichment frame(s) from pickle, TSV, or Excel at the I/O boundary."""
+    suffix = config.input_path.suffix.lower()
+    if suffix == ".pkl":
+        bundle = pd.read_pickle(config.input_path)
+        full_df = bundle["full"]
+        slim_df = bundle["slim"] if config.output_slim is not None else None
+        return full_df, slim_df
+    if suffix in {".xlsx", ".xls"}:
+        return pd.read_excel(config.input_path), None
+    return pd.read_csv(config.input_path, sep="\t"), None
 
-    filtered = filter_go_full(frames["GO"]["full"], config.pop_count_max)
-    filtered.to_csv(config.output_dir / "go_enrichment_full_filtered.tsv", sep="\t", index=False)
 
-    for file_name, (ontology, frame_key) in _CONCAT_TABLES.items():
-        frames[ontology][frame_key].to_csv(config.output_dir / file_name, sep="\t", index=False)
+def run(config: FinalizeConfig, full_raw: pd.DataFrame, slim_raw: pd.DataFrame | None) -> None:
+    """Standardize the full (+ optional filtered/slim) tables and persist TSV outputs."""
+    full_table = standardize_enrichment_table(
+        full_raw,
+        source=config.source,
+        fdr_max=config.fdr_max,
+    )
+    full_table.to_csv(config.output_full, sep="\t", index=False)
 
-    logger.success(f"Finalized enrichment TSVs -> {config.output_dir}")
+    if config.output_filtered is not None:
+        filtered_table = standardize_enrichment_table(
+            full_table,
+            source=config.source,
+            pop_count_max=config.pop_count_max,
+            drop_namespaces=config.drop_namespaces,
+        )
+        filtered_table.to_csv(config.output_filtered, sep="\t", index=False)
+
+    if config.output_slim is not None and slim_raw is not None:
+        slim_table = standardize_enrichment_table(
+            slim_raw,
+            source=f"{config.source}_slim",
+        )
+        slim_table.to_csv(config.output_slim, sep="\t", index=False)
+
+    logger.success(f"[{config.source}] Finalized {len(full_table):,} rows -> {config.output_full}")
 
 
 # =============================================================================
@@ -107,32 +138,86 @@ def run(config: FinalizeConfig) -> None:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
-        description="Finalize enrichment: concat TSVs + filtered GO target"
+        description="Finalize enrichment: unify columns, compute stats, and filter by source"
     )
     parser.add_argument(
-        "--work-dir", type=Path, required=True, help="Work dir with the frame pickles"
+        "--source", required=True, help="Enrichment source label (e.g. go, kegg_pathway)"
     )
-    parser.add_argument("--output-dir", type=Path, required=True, help="Results dir for the TSVs")
+    parser.add_argument("--input", type=Path, required=True, help="Input .pkl, .tsv, or .xlsx")
+    parser.add_argument("--output-full", type=Path, required=True, help="Standardized full TSV")
     parser.add_argument(
-        "--pop-count-max", type=int, required=True, help="Max pop_count for the filtered GO table"
+        "--output-filtered",
+        type=Path,
+        default=None,
+        help="Optional size-/namespace-filtered TSV (for GO and KEGG)",
+    )
+    parser.add_argument(
+        "--output-slim",
+        type=Path,
+        default=None,
+        help="Optional standardized slim TSV (when input is an ontology .pkl)",
+    )
+    parser.add_argument(
+        "--fdr-max",
+        type=float,
+        default=None,
+        help="Optional exclusive p_fdr threshold (e.g. 0.05 for raw ORA tables)",
+    )
+    parser.add_argument(
+        "--pop-count-max",
+        type=int,
+        default=None,
+        help="Optional exclusive pop_count ceiling for --output-filtered (e.g. 350)",
+    )
+    parser.add_argument(
+        "--drop-namespaces",
+        nargs="*",
+        default=[],
+        help="Optional namespaces to drop in --output-filtered (e.g. MF)",
     )
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable DEBUG logging")
     return parser.parse_args()
 
 
+def _validate_columns(frame: pd.DataFrame) -> list[str]:
+    """Return missing required input columns against ``FINALIZE_INPUT_COLUMNS``."""
+    return sorted(set(FINALIZE_INPUT_COLUMNS) - set(frame.columns))
+
+
 def main() -> int:
-    """Validate the boundary once, then write the finalized tables."""
+    """Validate the boundary once, then standardize and write finalized tables."""
     args = parse_args()
     setup_logger("DEBUG" if args.verbose else "INFO")
     config = FinalizeConfig(
-        work_dir=args.work_dir,
-        output_dir=args.output_dir,
+        source=args.source,
+        input_path=args.input,
+        output_full=args.output_full,
+        output_filtered=args.output_filtered,
+        output_slim=args.output_slim,
+        fdr_max=args.fdr_max,
         pop_count_max=args.pop_count_max,
+        drop_namespaces=tuple(args.drop_namespaces),
     )
 
     try:
         config.validate()
-        run(config)
+        full_raw, slim_raw = load_raw_tables(config)
+        if config.source == "string":
+            full_raw = backfill_string_namespaces(full_raw)
+
+        missing = _validate_columns(full_raw)
+        if missing:
+            logger.error(f"Missing required columns in {config.input_path}: {missing}")
+            return 1
+        if slim_raw is not None:
+            missing_slim = _validate_columns(slim_raw)
+            if missing_slim:
+                logger.error(
+                    f"Missing required slim columns in {config.input_path}: {missing_slim}"
+                )
+                return 1
+
+        run(config, full_raw, slim_raw)
     except Exception as error:
         logger.exception(f"Enrichment finalize failed: {error}")
         return 1

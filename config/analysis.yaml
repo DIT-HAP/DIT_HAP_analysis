@@ -84,14 +84,14 @@ clustering:
     k: 9                 # selected cluster count (WT = enrichment.wt_cluster = 9)
 
 # --- Cluster enrichment (3c_enrichment.smk) ---
-# One stage, two halves: deterministic GO/FYPO/MONDO over-representation first,
-# then the optional STRING/REVIGO network pass. Every numeric knob is read from
-# here and nowhere else — the library modules carry no defaults, so a missing
-# key fails the run instead of silently falling back to a stale constant.
+# Pipeline: prepare_genesets -> GO/FYPO/MONDO + KEGG + STRING (opt-in)
+# -> finalize_enrichment (unified schema + metrics + size cap for GO/KEGG)
+# -> deduplicate_enrichment -> plots. Every knob is read from here.
 enrichment:
-  fdr_threshold: 0.05   # alpha for goatools FDR-BH
+  fdr_threshold: 0.05   # alpha for goatools FDR-BH and KEGG ORA
   wt_cluster: 9         # WT/background cluster id; clusters < this get nonWT comparison
-  pop_count_max: 350    # max pop_count for GO/KEGG filtering (unified with coherence.max_term_genes; FYPO/MONDO stay unfiltered)
+  pop_count_max: 350    # max pop_count for GO/KEGG filtering (unified with coherence.max_term_genes; FYPO/MONDO/STRING stay unfiltered)
+  kegg_dir: resources/external/kegg/data/derived
   # Two-layer redundancy reduction (aligned with coherence/deduplicate_terms.py + build_signal_families.py):
   #   Layer 1: member-set Jaccard (study_items) + complete linkage
   #   Layer 2: directed containment families (overlap/min >= overlap_min, size/pop ratio >= ratio_min)
@@ -107,10 +107,6 @@ enrichment:
   # cluster's top N terms; heatmap rows = the union of each variant's top N.
   dotplot_top_terms: 5
   variant_heatmap_top_terms: 15
-  # Network half (STRING + REVIGO): non-deterministic, never in `rule all`.
-  # Responses cache under resources/external/enrichment_cache/{dataset}.
-  network:
-    revigo_cutoffs: [0.7, 0.5]   # REVIGO semantic-similarity cutoffs, run in order (loose then tight)
 
 # --- PCR / library-prep quality control (1a_pcr_qc.smk) ---
 # Which specific libraries to compare in the 2x2 QC figure. These read upstream

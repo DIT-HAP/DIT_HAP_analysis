@@ -62,6 +62,7 @@ from enrichment.ontology import (
     load_ontology_data,
 )
 from enrichment.schema import ClusterCol, EnrichmentCol
+from enrichment.standardize import compute_enrichment_statistics
 
 # =============================================================================
 # CONSTANTS
@@ -82,8 +83,10 @@ GOATOOLS_COLUMNS = [
     "depth",
     "p_uncorrected",
     "p_fdr_bh",
-    "gene_ratio",
+    "query_fraction",
     "term_coverage",
+    "fold_enrichment",
+    "odds_ratio",
     "study_count",
     "study_n",
     "pop_count",
@@ -372,13 +375,12 @@ def ontology_enrichment(
 def format_ontology_enrichment_results(
     oea_results_sig: list[GOEnrichmentRecord], **kwargs: Any
 ) -> pd.DataFrame:
-    """Format significant enrichment records into a tidy frame with gene_ratio and term_coverage."""
+    """Format significant enrichment records into a tidy frame with unified enrichment metrics."""
     formatted = create_enrichment_dataframe(oea_results_sig, kwargs.get("itemid2name"))
     if formatted.empty:
         return pd.DataFrame(columns=FORMATTED_COLUMNS)
 
-    formatted["gene_ratio"] = round(formatted["study_count"] / formatted["study_n"], 2)
-    formatted["term_coverage"] = round(formatted["study_count"] / formatted["pop_count"], 2)
+    formatted = compute_enrichment_statistics(formatted)
     formatted["study_items"] = (
         formatted["study_items"].astype(str).str.split(", ").map(sorted).str.join(",")
     )

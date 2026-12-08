@@ -20,7 +20,7 @@ from workflow.src.enrichment.plotting import (
     variant_heatmap_matrix,
 )
 
-COLUMNS = ["Cluster", "namespace", "term_id", "term", "p_fdr", "gene_ratio"]
+COLUMNS = ["Cluster", "namespace", "term_id", "term", "p_fdr", "query_fraction"]
 
 
 def _enrichment(rows: list[list]) -> pd.DataFrame:

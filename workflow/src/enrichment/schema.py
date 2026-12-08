@@ -30,19 +30,30 @@ class ClusterCol(StrEnum):
 
 
 class EnrichmentCol(StrEnum):
-    """Columns shared by the GO/FYPO/MONDO enrichment result frames."""
+    """Unified column names across GO/FYPO/MONDO, KEGG, and STRING enrichment frames."""
 
     CLUSTER = "Cluster"
+    SOURCE = "source"
     NAMESPACE = "namespace"
     TERM_ID = "term_id"
     TERM = "term"
+    P_UNCORRECTED = "p_uncorrected"
     P_FDR = "p_fdr"
-    GENE_RATIO = "gene_ratio"
+    QUERY_FRACTION = "query_fraction"
+    TERM_COVERAGE = "term_coverage"
+    FOLD_ENRICHMENT = "fold_enrichment"
+    ODDS_RATIO = "odds_ratio"
     STUDY_COUNT = "study_count"
-    STUDY_ITEMS = "study_items"
+    STUDY_N = "study_n"
     POP_COUNT = "pop_count"
+    POP_N = "pop_n"
+    RATIO_IN_STUDY = "ratio_in_study"
+    RATIO_IN_POP = "ratio_in_pop"
+    STUDY_ITEMS = "study_items"
     POP_ITEMS = "pop_items"
+    LEVEL = "level"
     DEPTH = "depth"
+    DEFN = "defn"
 
 
 # Validated once at each script's I/O boundary.
@@ -54,7 +65,7 @@ ENRICHMENT_COLUMNS = [
     EnrichmentCol.TERM_ID,
     EnrichmentCol.TERM,
     EnrichmentCol.P_FDR,
-    EnrichmentCol.GENE_RATIO,
+    EnrichmentCol.QUERY_FRACTION,
 ]
 
 GO_FILTER_COLUMNS = [
@@ -62,6 +73,52 @@ GO_FILTER_COLUMNS = [
     EnrichmentCol.NAMESPACE,
     EnrichmentCol.TERM_ID,
     EnrichmentCol.POP_COUNT,
+]
+
+# Minimal input contract required by finalize_enrichment to standardize any enrichment source.
+FINALIZE_INPUT_COLUMNS = [
+    EnrichmentCol.CLUSTER,
+    EnrichmentCol.NAMESPACE,
+    EnrichmentCol.TERM_ID,
+    EnrichmentCol.TERM,
+    EnrichmentCol.P_UNCORRECTED,
+    EnrichmentCol.P_FDR,
+    EnrichmentCol.STUDY_COUNT,
+    EnrichmentCol.STUDY_N,
+    EnrichmentCol.POP_COUNT,
+    EnrichmentCol.POP_N,
+    EnrichmentCol.STUDY_ITEMS,
+]
+
+# Canonical leading columns emitted by finalize_enrichment across every source.
+STANDARD_COLUMNS = [
+    EnrichmentCol.CLUSTER,
+    EnrichmentCol.SOURCE,
+    EnrichmentCol.NAMESPACE,
+    EnrichmentCol.TERM_ID,
+    EnrichmentCol.TERM,
+    EnrichmentCol.P_UNCORRECTED,
+    EnrichmentCol.P_FDR,
+    EnrichmentCol.QUERY_FRACTION,
+    EnrichmentCol.TERM_COVERAGE,
+    EnrichmentCol.FOLD_ENRICHMENT,
+    EnrichmentCol.ODDS_RATIO,
+    EnrichmentCol.STUDY_COUNT,
+    EnrichmentCol.STUDY_N,
+    EnrichmentCol.POP_COUNT,
+    EnrichmentCol.POP_N,
+    EnrichmentCol.RATIO_IN_STUDY,
+    EnrichmentCol.RATIO_IN_POP,
+    EnrichmentCol.STUDY_ITEMS,
+]
+
+# Optional source-specific trailing columns kept when present (pop_items in GO/FYPO/MONDO/KEGG;
+# level/depth/defn in goatools outputs; absent in STRING without emitting blank columns).
+OPTIONAL_SOURCE_COLUMNS = [
+    EnrichmentCol.POP_ITEMS,
+    EnrichmentCol.LEVEL,
+    EnrichmentCol.DEPTH,
+    EnrichmentCol.DEFN,
 ]
 
 # Minimal contract for deduplicate_enrichment: works for GO, FYPO, MONDO, KEGG, and STRING

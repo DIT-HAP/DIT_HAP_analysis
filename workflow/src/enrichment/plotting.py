@@ -4,7 +4,7 @@ Enrichment Plotting
 
 Data preparation and rendering for the enrichment stage's two figure families:
 
-- the per-variant GO dotplot (cluster x term, colour = significance, size = gene ratio)
+- the per-variant GO dotplot (cluster x term, colour = significance, size = query fraction)
 - the cross-variant pair (a term x variant significance heatmap, and the count of
   significant terms per cluster for each variant)
 
@@ -72,12 +72,12 @@ FDR_FLOOR = 1e-50
 # from the resolved cnsplots style at draw time rather than restated here.
 MATRIX_PT = PANEL_SIZES_PX[PanelShape.SQUARE][0]  # the dot matrix or heatmap block
 ROW_GUTTER_PT = 3  # air between one categorical row's tick label and the next
-# cns.dotplot measures its legend area in millimetres, not points; 20 mm is the
-# API default and the width this canvas reserves for it.
-LEGEND_MM = 20
+# cns.dotplot measures its legend area in millimetres; 24 mm gives the
+# "Query fraction" title room inside its axes, plus a small right pad.
+LEGEND_MM = 24
 LABEL_PAD_PT = 4  # gutter left of the longest row label
 TICK_PAD_PT = 2
-RIGHT_PAD_PT = 8  # the size legend overruns its own axes by ~6 pt
+RIGHT_PAD_PT = 20  # margin right of the size legend title
 TITLE_PT = 18  # title band above the matrix
 FOOTER_PT = 40  # x tick labels, their 15 pt labelpad and the xlabel
 HEATMAP_TICK_ANGLE_DEG = 45  # variant names do not fit on a 12 pt column unrotated
@@ -95,12 +95,12 @@ PT_PER_MM = 72 / 25.4
 # Column names double as the cns.dotplot legend titles, so they are written for
 # display rather than as the tidy frame's identifiers.
 DOTPLOT_COLOR_COLUMN = "-log10(FDR)"
-DOTPLOT_SIZE_COLUMN = "Gene ratio"
+DOTPLOT_SIZE_COLUMN = "Query fraction"
 DOTPLOT_COLUMNS = [
     EnrichmentCol.CLUSTER,
     EnrichmentCol.TERM_ID,
     EnrichmentCol.P_FDR,
-    EnrichmentCol.GENE_RATIO,
+    EnrichmentCol.QUERY_FRACTION,
 ]
 
 
@@ -181,7 +181,7 @@ def dotplot_plot_frame(
                 ordered=True,
             ),
             DOTPLOT_COLOR_COLUMN: matrix["neg_log10_fdr"],
-            DOTPLOT_SIZE_COLUMN: matrix[EnrichmentCol.GENE_RATIO],
+            DOTPLOT_SIZE_COLUMN: matrix[EnrichmentCol.QUERY_FRACTION],
         }
     )
 
@@ -258,6 +258,7 @@ def plot_dotplot(
         color=DOTPLOT_COLOR_COLUMN,
         size=DOTPLOT_SIZE_COLUMN,
         value=DOTPLOT_COLOR_COLUMN,
+        legend_width=LEGEND_MM,
         value_na=np.nan,
         s_na=np.nan,
         c_na=np.nan,
@@ -266,7 +267,7 @@ def plot_dotplot(
         # extend="neither" squares off the colorbar ends the plotter rounds by default;
         # %.0f drops the three decimals its auto ticks carry at this data range.
         cmap_legend_kws={"extend": "neither", "format": "%.0f"},
-        xlabel="Cluster  (dot size = gene ratio)",
+        xlabel="Cluster  (dot size = query fraction)",
         ylabel="",
         cmap=DENSITY_CMAP,
     )

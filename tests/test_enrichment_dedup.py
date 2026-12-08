@@ -21,6 +21,8 @@ from enrichment.deduplication import (
     parse_gene_items,
     pick_representative,
 )
+from enrichment.schema import STANDARD_COLUMNS
+from enrichment.standardize import standardize_enrichment_table
 
 
 def _default_params(
@@ -123,7 +125,7 @@ def test_deduplicate_enrichment_collapses_l1_and_l2_and_honors_forced():
             ],
             "depth": [8, 7, 5, 6],
             "p_fdr": [1e-10, 1e-9, 1e-12, 1e-5],
-            "gene_ratio": [0.20, 0.20, 0.30, 0.10],
+            "query_fraction": [0.20, 0.20, 0.30, 0.10],
             "study_count": [4, 4, 6, 3],
             "pop_count": [60, 65, 120, 40],
             "study_items": [
@@ -163,7 +165,7 @@ def test_deduplicate_enrichment_works_without_pop_items_or_depth_for_kegg_string
             "term_id": ["sce03010", "sce03008", "sce00190"],
             "term": ["Ribosome", "Ribosome biogenesis in eukaryotes", "Oxidative phosphorylation"],
             "p_fdr": [1e-12, 1e-8, 1e-6],
-            "gene_ratio": [0.25, 0.20, 0.15],
+            "query_fraction": [0.25, 0.20, 0.15],
             "study_count": [6, 5, 4],
             "pop_count": [120, 90, 50],
             "study_items": ["g1,g2,g3,g4,g5,g6", "g1,g2,g3,g4,g5", "x1,x2,x3,x4"],
@@ -216,7 +218,7 @@ def test_dedup_enrichment_config_validate_and_cli_run(tmp_path):
             "term_id": ["k1", "k2", "k3"],
             "term": ["Pathway A", "Pathway A child", "Huge Metabolic Pathways"],
             "p_fdr": [1e-6, 1e-4, 1e-3],
-            "gene_ratio": [0.2, 0.15, 0.4],
+            "query_fraction": [0.2, 0.15, 0.4],
             "study_count": [5, 4, 20],
             "pop_count": [80, 60, 580],
             "study_items": ["g1,g2,g3,g4,g5", "g1,g2,g3,g4", "g1,g2,x1,x2"],
@@ -230,3 +232,39 @@ def test_dedup_enrichment_config_validate_and_cli_run(tmp_path):
     written_reps = pd.read_csv(out_reps, sep="\t")
     assert len(written_all) == 2  # Huge Metabolic Pathways (580 >= 350) dropped
     assert list(written_reps["term_id"]) == ["k1"]
+
+
+def test_standardize_enrichment_table_computes_metrics_and_preserves_optional_columns():
+    """Standardized tables carry unified ratios, Haldane OR, and optional source columns."""
+    raw_with_opt = pd.DataFrame(
+        {
+            "Cluster": [1, 1],
+            "namespace": ["BP", "MF"],
+            "term_id": ["GO:1", "GO:2"],
+            "term": ["process A", "function B"],
+            "p_uncorrected": [1e-6, 1e-4],
+            "p_fdr": [1e-5, 0.20],
+            "study_count": [5, 4],
+            "study_n": [10, 10],
+            "pop_count": [5, 400],  # row 1 has c=0 (zero term-only cell) -> finite Haldane OR
+            "pop_n": [100, 1000],
+            "study_items": ["g1,g2,g3,g4,g5", "x1,x2,x3,x4"],
+            "pop_items": ["g1,g2,g3,g4,g5", "p1,p2"],
+            "depth": [6, 3],
+            "gene_ratio": [0.5, 0.4],
+        }
+    )
+    full = standardize_enrichment_table(raw_with_opt, source="go", fdr_max=0.05)
+    assert len(full) == 1
+    assert list(full.columns) == [*STANDARD_COLUMNS, "pop_items", "depth"]
+    assert "gene_ratio" not in full.columns
+    assert full["query_fraction"].iloc[0] == pytest.approx(0.5)
+    assert full["term_coverage"].iloc[0] == pytest.approx(1.0)
+    assert full["fold_enrichment"].iloc[0] == pytest.approx((5 / 10) / (5 / 100))
+    assert full["odds_ratio"].iloc[0] == pytest.approx((5.5 * 90.5) / (5.5 * 0.5))
+
+    # When optional columns are absent (e.g. STRING), no dummy columns are synthesized.
+    raw_string = raw_with_opt.drop(columns=["pop_items", "depth", "gene_ratio"])
+    string_std = standardize_enrichment_table(raw_string, source="string")
+    assert list(string_std.columns) == list(STANDARD_COLUMNS)
+    assert len(string_std) == 2  # unfiltered when fdr_max/pop_count_max omitted
