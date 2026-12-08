@@ -103,9 +103,9 @@ enrichment:
     scope: per_namespace         # "per_namespace" | "pooled"
     rep_mode: balanced           # "balanced" | "p_fdr"
     force_representatives: []    # term_ids forced as their cluster/family representative
-  # Figures read only the finalized TSVs. Dotplot rows = the union of each
-  # cluster's top N terms; heatmap rows = the union of each variant's top N.
-  dotplot_top_terms: 5
+  # Figures read finalized/representative TSVs. Dotplots render all representative
+  # terms (multi-page PDF by namespace); heatmap rows use each variant's top N.
+  dotplot_wrap_width: 100
   variant_heatmap_top_terms: 15
 
 # --- PCR / library-prep quality control (1a_pcr_qc.smk) ---

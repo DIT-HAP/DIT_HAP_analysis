@@ -288,51 +288,51 @@ rule deduplicate_enrichment:
         """
 
 
-# --- 5. Per-variant GO dotplot (static + interactive; opt-in) ---
+# --- 5. Per-variant multi-page dotplot (static + interactive, by namespace, all reps) ---
 rule plot_enrichment:
     input:
-        enrichment=f"{_ERAW}/go_enrichment_representatives.tsv",
+        enrichment=f"{_ERAW}/{{dedup_source}}_enrichment_representatives.tsv",
     output:
-        dotplot=f"{_ERAW}/go_enrichment_dotplot.pdf",
-        preview=f"{_ERAW}/go_enrichment_dotplot.review.png",
+        dotplot=f"{_ERAW}/{{dedup_source}}_enrichment_dotplot.pdf",
+        preview=f"{_ERAW}/{{dedup_source}}_enrichment_dotplot.review.png",
     params:
-        top_terms_per_cluster=_ENRICH["dotplot_top_terms"],
+        wrap_width=_ENRICH["dotplot_wrap_width"],
     log:
-        "logs/3c_enrichment/plot_enrichment_{dataset}_{variant}_{pombase_version}.log",
+        "logs/3c_enrichment/plot_{dedup_source}_{dataset}_{variant}_{pombase_version}.log",
     conda:
         "../envs/cnsplots.yml"
     message:
-        "*** [enrichment] Plotting the GO dotplot for {wildcards.dataset}/{wildcards.variant}..."
+        "*** [enrichment] Plotting {wildcards.dedup_source} dotplot for {wildcards.dataset}/{wildcards.variant}..."
     shell:
         """
         python workflow/scripts/enrichment/plot_enrichment.py \
             --enrichment {input.enrichment} \
             --output {output.dotplot} \
-            --variant-label {wildcards.variant} \
-            --top-terms-per-cluster {params.top_terms_per_cluster} &> {log}
+            --variant-label "{wildcards.variant} ({wildcards.dedup_source})" \
+            --wrap-width {params.wrap_width} &> {log}
         """
 
 
 rule plot_enrichment_interactive:
     input:
-        enrichment=f"{_ERAW}/go_enrichment_representatives.tsv",
+        enrichment=f"{_ERAW}/{{dedup_source}}_enrichment_representatives.tsv",
     output:
-        page=f"{_ERAW}/go_enrichment_dotplot.html",
+        page=f"{_ERAW}/{{dedup_source}}_enrichment_dotplot.html",
     params:
-        top_terms_per_cluster=_ENRICH["dotplot_top_terms"],
+        wrap_width=_ENRICH["dotplot_wrap_width"],
     log:
-        "logs/3c_enrichment/plot_enrichment_interactive_{dataset}_{variant}_{pombase_version}.log",
+        "logs/3c_enrichment/plot_interactive_{dedup_source}_{dataset}_{variant}_{pombase_version}.log",
     conda:
         "../envs/cnsplots.yml"
     message:
-        "*** [enrichment] Writing the interactive page for {wildcards.dataset}/{wildcards.variant}..."
+        "*** [enrichment] Writing interactive {wildcards.dedup_source} page for {wildcards.dataset}/{wildcards.variant}..."
     shell:
         """
         python workflow/scripts/enrichment/plot_enrichment_interactive.py \
             --enrichment {input.enrichment} \
             --output {output.page} \
-            --variant-label {wildcards.variant} \
-            --top-terms-per-cluster {params.top_terms_per_cluster} &> {log}
+            --variant-label "{wildcards.variant} ({wildcards.dedup_source})" \
+            --wrap-width {params.wrap_width} &> {log}
         """
 
 
