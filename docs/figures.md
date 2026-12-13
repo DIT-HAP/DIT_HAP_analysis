@@ -352,10 +352,10 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 |---|---|
 | 输入 | `results/2b_verification/HD_DIT_HAP/critical_genes/` 下的两张每基因 review 表：`critical_genes_WT2nonWT.tsv` 与 `critical_genes_E2V.tsv`；各只读 `Verification result bucket` 一列 |
 | 口径 | 两组由 2b 定义：WT2nonWT = `Category == 'WT-like' and DR < -0.35`（表型记为 WT-like 但确有耗竭），当前 234 个；E2V = `Category in ['spores', 'germinated', 'microcolonies'] and DR > -0.35`（表型记为 essential 类但未耗竭），当前 34 个 |
-| 画法 | 两个 80 pt 方形 donut 并排（间距 10 pt，容器 170 pt），各自 `cns.donutplot(..., legend="right")`；按 `BUCKET_COLORS` 重涂扇区，洞内文字改为 `{总数} genes`，标题只写组名；只保留右侧 donut 的图例，图例标题写 `Verification results`，两图共用一个图例。两张表取桶的并集作为 `order`，缺桶的一方画零夹角扇区，保证图例完整 |
+| 画法 | 两个 80 pt 方形 donut 并排，各自 `cns.donutplot(..., legend="right")`；按 `BUCKET_COLORS` 重涂扇区，洞内文字改为 `{总数} genes`，标题只写组名。每个可见扇区在自己的角平分线上、环外 `r=1.08` 处写 `数 (占比%)`（5.5 pt，不画引线；小扇区放不进环内，只能外置），占比的分母是该组全部基因（含 Not verified）；零计数桶不标。两张表取桶的并集作为 `order`，缺桶的一方该桶在共享图例中仍保留（图例标题 `Verification results`）。标签按固定半径放置，未做纵向避让 |
 | 桶顺序 | `E → very small colonies → small colonies → WT → Not verified`（沿用 2b 的严重度顺序） |
 | 配色 | `E` 玫瑰 `#b85f7a`（Cell 槽 8）、`very small colonies` 紫 `#8b6fa8`（槽 6）、`small colonies` 青（槽 1）、`WT` 绿（槽 4）、`Not verified` 家具灰 |
-| 版式 | 在 F 之后 `mp.newline()` 起新行，`170 × 80` pt 容器（字母 G 在左侧），`margin_top=10`；图例在第二个 donut 右侧展开，整行仍在画布宽内 |
+| 版式 | 在 F 之后 `mp.newline()` 起新行，`330 × 80` pt 容器（字母 G 在左侧），每列 40 + 80 + 40 pt（标签留白 + donut + 标签留白），`margin_top=10`；共享图例锚在第二个 donut 右侧 `x=1.42` 处以避开外置标签，整行仍在画布宽内 |
 | 产物 | 并入 `figure2.pdf` |
 
 ---
@@ -406,7 +406,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `E_VIOLIN_WIDTH` / `E_ROW_PAD` / `E_TICK_STEP` | 0.65 / 0.5 / 0.5 | violin 最大体厚（行距占比，按宽度归一）、行上下留白（半行，防首末行被裁）、共享 DR 范围上的刻度间隔 |
 | `E_OUTLIER_MARKER_SIZE_PT` / `E_OUTLIER_EDGE_WIDTH_PT` / `E_OUTLIER_ALPHA` | 2 / 0.4 / 0.25 | 离群点空心圆的直径、描边宽度与透明度 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / 与 D 分类色块一致的严重度渐变（同时决定检验的相邻链） |
-| `G_DONUT_SIZE_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` | 80 / 10 / 170 | G 的两个方形 donut 边长、间距与容器宽（标题为组名，图例标题为 `Verification results`） |
+| `G_DONUT_SIZE_PT` / `G_LABEL_PAD_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` | 80 / 40 / 10 / 330 | G 的两个方形 donut 边长、每侧标签留白、间距与容器宽（扇区外侧标签半径 `G_LABEL_RADIUS = 1.08`，字体 5.5 pt） |
 | `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G 的验证桶顺序与颜色（`E` 玫瑰、very small colonies 紫、small colonies 青、WT 绿、Not verified 灰） |
 | `CHIP_ALPHA` | 0.25 | 公式参数底色透明度 |
 | `Y_PADDING_BOTTOM` / `ANATOMY_Y_TOP` | 0.28 / 1.0 | A 面板 y 轴下留白占数据跨度的比例（下限包含 A）/ 固定的 y 轴上限 |

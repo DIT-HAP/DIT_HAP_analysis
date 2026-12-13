@@ -62,9 +62,10 @@ so the panel itself draws nothing.
 Panel G hangs below F: the verification stage's two paradoxical critical
 groups as side-by-side donuts of their wet-lab verification results — WT-like
 genes that deplete (WT2nonWT, DR < -0.35) and essential-category genes that do
-not (E2V, DR > -0.35) — one wedge per verification bucket, both sharing one
-legend, so the figure shows what each suspicious set turned out to be when
-tested.
+not (E2V, DR > -0.35) — one wedge per verification bucket, with each wedge's
+gene count and share of the group written outside the ring on its bisector and
+one shared legend naming the colours, so the figure shows what each suspicious
+set turned out to be when tested.
 
 The genes are fixed (``PANEL_A_GENE`` and ``PANEL_B_GENES``): they are the
 instances the figure tells its story with, not per-run choices. Each curve is
@@ -153,7 +154,7 @@ from matplotlib.axes import Axes
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import to_rgba
 from matplotlib.figure import Figure
-from matplotlib.patches import FancyArrowPatch, FancyBboxPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Wedge
 from matplotlib.text import Text
 import numpy as np
 import pandas as pd
@@ -360,12 +361,20 @@ PANEL_LETTER_WIDTH_PT = 6.0
 PANEL_F_WIDTH_PT = CANVAS_WIDTH_PT - PANEL_LETTER_WIDTH_PT
 
 # Panel G closes the page below F: the two critical groups' wet-lab
-# verification compositions as side-by-side donuts sharing one legend. A lone
-# row of its own after F; two square donuts plus the legend still fit the
-# canvas width.
+# verification compositions as side-by-side donuts. Each wedge's count and
+# share is written outside the ring on its bisector, because the smallest
+# wedges are too narrow to hold text; one shared legend still names the
+# colours. A lone row of its own after F; both label pads and the legend fit
+# the canvas width.
 G_DONUT_SIZE_PT = 80.0
+G_LABEL_PAD_PT = 40.0  # room each side of a donut for the outside labels
 G_DONUT_GAP_PT = 10.0
-PANEL_G_WIDTH_PT = 2 * G_DONUT_SIZE_PT + G_DONUT_GAP_PT
+G_COLUMN_WIDTH_PT = G_DONUT_SIZE_PT + 2 * G_LABEL_PAD_PT
+PANEL_G_WIDTH_PT = 2 * G_COLUMN_WIDTH_PT + G_DONUT_GAP_PT
+G_LABEL_RADIUS = 1.08  # axes units; the ring's outer edge is radius 1
+G_LABEL_FONT_PT = 5.5
+# The shared legend must clear the right-hand labels of the second donut.
+G_LEGEND_ANCHOR_X = 1.42
 
 # --- Panel vocabulary -------------------------------------------------------
 PANEL_A_GENE = "mtf1"
@@ -424,10 +433,14 @@ CATEGORY_COLORS = dict(
 # The 2b stage's two critical-group tables (WT2nonWT: WT-like and DR < -0.35;
 # E2V: spores/germinated/microcolonies and DR > -0.35), one row per gene plus
 # its wet-lab verification bucket. Buckets follow the stage's severity order;
-# both donuts take the same union order so the shared legend stays complete.
+# both donuts take the same union order, so a bucket absent from one group
+# still gets a zero-count legend row and the two legends read alike.
 VERIFICATION_BUCKET_COLUMN = "Verification result bucket"
 NOT_VERIFIED_BUCKET = "Not verified"
 BUCKET_ORDER = ("E", "very small colonies", "small colonies", "WT", NOT_VERIFIED_BUCKET)
+# Each wedge's outside label carries its count and its share of that group's
+# whole ring (an unverified call counts in the denominator).
+WEDGE_LABEL_TEMPLATE = "{count:,} ({share:.1f}%)"
 # One colour per bucket in both donuts: rose for E, purple for very small
 # colonies, teal for small colonies, green for WT, furniture grey for an
 # unverified call.
@@ -864,7 +877,7 @@ def draw_figure(
     )
     blank_container(container_f)
 
-    # G hangs below F on a row of its own: the two donuts plus the shared
+    # G hangs below F on a row of its own: the labelled donuts plus the shared
     # legend still fit the canvas width.
     mp.newline()
     container_g = mp.panel(
@@ -1313,11 +1326,11 @@ def render_panel_g(
     groups: tuple[tuple[str, pd.DataFrame], ...],
     order: tuple[str, ...],
 ) -> None:
-    """Draw the critical groups' wet-lab verification donuts side by side."""
+    """Draw the critical groups' verification donuts side by side."""
     blank_container(container)
     donut_axes = []
     for index, (group, table) in enumerate(groups):
-        left = index * (G_DONUT_SIZE_PT + G_DONUT_GAP_PT)
+        left = index * (G_COLUMN_WIDTH_PT + G_DONUT_GAP_PT) + G_LABEL_PAD_PT
         donut = container.inset_axes(
             (left / PANEL_G_WIDTH_PT, 0, G_DONUT_SIZE_PT / PANEL_G_WIDTH_PT, 1)
         )
@@ -1333,24 +1346,51 @@ def render_panel_g(
         for text in donut.texts:
             if text.get_text() == VERIFICATION_BUCKET_COLUMN:
                 text.set_text(f"{len(table):,}\ngenes")
+        add_wedge_labels(donut, table, order)
         donut_axes.append(donut)
 
     # Both donuts share the last one's legend; an earlier legend would sit
-    # between the two donuts.
+    # between the two donuts. The group titles are one word each, so the phrase
+    # they drop ("verification results") becomes the legend's title instead of
+    # a subtitle row.
     for donut in donut_axes[:-1]:
         legend = donut.get_legend()
         assert legend is not None
         legend.remove()
     legend = donut_axes[-1].get_legend()
     assert legend is not None
-    # The group titles are one word each, so the phrase they drop ("verification
-    # results") becomes the legend's title instead of a subtitle row.
     legend.set_title("Verification results")
-    # cnsplots' legend entries are proxy patches coloured by position, not
-    # the wedges, so they need the same repaint as the ring.
-    for text, handle in zip(legend.get_texts(), legend.get_patches(), strict=True):
-        handle.set_facecolor(BUCKET_COLORS[text.get_text()])
-        handle.set_color(BUCKET_COLORS[text.get_text()])
+    legend.set_bbox_to_anchor((G_LEGEND_ANCHOR_X, 1.02))
+    # cnsplots' legend entries are proxy patches coloured by position, not the
+    # wedges, so they need the same repaint as the ring.
+    for _, bucket, handle in zip(legend.get_texts(), order, legend.get_patches(), strict=True):
+        handle.set_facecolor(BUCKET_COLORS[bucket])
+        handle.set_color(BUCKET_COLORS[bucket])
+
+
+def add_wedge_labels(donut: Axes, table: pd.DataFrame, order: tuple[str, ...]) -> None:
+    """Write each visible wedge's count and group share outside the ring."""
+    counts = table[VERIFICATION_BUCKET_COLUMN].value_counts().reindex(order, fill_value=0)
+    assert int(counts.sum()) == len(table)  # the labels account for the whole ring
+
+    wedges = (cast(Wedge, patch) for patch in donut.patches)
+    for wedge, bucket in zip(wedges, order, strict=True):
+        count = int(counts[bucket])
+        if count == 0:
+            continue
+        mid = np.deg2rad((wedge.theta1 + wedge.theta2) / 2)
+        cosine, sine = float(np.cos(mid)), float(np.sin(mid))
+        # shortcut: labels sit at a fixed radius on each wedge's bisector, so
+        # two small neighbouring wedges could collide; add vertical spreading if
+        # a new release produces that.
+        donut.text(
+            cosine * G_LABEL_RADIUS,
+            sine * G_LABEL_RADIUS,
+            WEDGE_LABEL_TEMPLATE.format(count=count, share=100 * count / len(table)),
+            ha="left" if cosine >= 0 else "right",
+            va="center",
+            fontsize=G_LABEL_FONT_PT,
+        )
 
 
 def draw_flow(container: Axes) -> None:
