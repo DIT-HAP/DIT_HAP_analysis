@@ -139,12 +139,17 @@ rule plot_figure2:
         # Panel F: the colony-plate strip, overlaid by the same mechanism on a
         # full-width row of its own.
         schematic_f="resources/figures/figure2f.pdf",
+        # Panels H/J: the tetrad-dissection example plates, one two-plate PDF
+        # per discordant group, overlaid beside that group's donut.
+        schematic_wt2e="resources/figures/figure2WT2E.pdf",
+        schematic_e2wt="resources/figures/figure2E2WT.pdf",
         # Panel E: the verification stage publishes only summaries, so the
         # per-gene DR + curated Category pair comes from its parquet
         # intermediate (same pattern as figure_s1's _work inputs).
         verification_merged="results/2b_verification/HD_DIT_HAP/_work/merged.parquet",
-        # Panel G: the published critical-group tables, one row per gene with
-        # the wet-lab verification bucket the donuts count.
+        # Panels G, H, J: the published critical-group tables, one row per gene
+        # with the wet-lab verification bucket and DR the donuts and violins
+        # read.
         critical_genes=(
             "results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_WT2nonWT.tsv"
         ),
@@ -168,6 +173,8 @@ rule plot_figure2:
             --gene-fitting {input.gene_fitting} \
             --schematic {input.schematic} \
             --schematic-f {input.schematic_f} \
+            --schematic-wt2e {input.schematic_wt2e} \
+            --schematic-e2wt {input.schematic_e2wt} \
             --verification-merged {input.verification_merged} \
             --critical-genes {input.critical_genes} \
             --critical-genes-e2v {input.critical_genes_e2v} \

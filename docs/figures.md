@@ -215,9 +215,9 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 
 ## Figure 2 — 耗竭动力学：一条拟合曲线如何定义 A、DR、DL
 
-**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由各面板行推出（当前实测 544.0 pt = A/C 行 7.2 + 100 + B/D 行（行距 10 + 7.2 + 258）+ F 行（行距 10 + 7.2 + 47.2）+ G 行（行距 10 + 7.2 + 80））；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），页面其余部分留白。
+**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由各面板行推出（当前实测 626.2 pt = A/C 行 7.2 + 100 + B/D 行（行距 10 + 7.2 + 258）+ F 行（行距 10 + 7.2 + 47.2）+ G 行（行距 10 + 7.2 + 80）+ H/J 行（行距 10 + 7.2 + 65））；组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），页底留约 176 pt 空白。
 
-**当前是 A、B、C、D、E、F、G 七个面板**（2026-11-13 起逐步搭建，G 于 2026-11-30 加入）。第一行左侧 A 是"模型定义"面板：数据 → 公式 → 参数的分析流程，右侧用 mtf1 的真实拟合把三个参数画成几何元素；A 右侧的 C 是 DR 与 DL 的分布（全体基因），每个直方图的空白角里嵌一组 viable / inviable 小图；第二行 B 在 A 正下方、等宽，用 2×2 的四个基因展示同一模型在真实数据上的拟合；D 在 B 右侧、C 正下方，是外部绘制的生长表型分类示意图，取 C 的列宽等比缩放后矢量叠加；E 挂在 D 下方、同一列，是五类生长表型的 DR 小提琴图；第三行 F 是横贯整行宽度的五个基因的菌落平板图（外部绘制的 PDF，与 D 同一套叠加机制）；最后一行 G 是 WT2nonWT 与 E2V 两个临界组并排的验证结果 donut，共用一个图例。
+**当前是 A、B、C、D、E、F、G、H、J 九个面板**（2026-11-13 起逐步搭建；G 于 2026-11-30 加入，H/J 于 2026-12-14 加入供比较）。第一行左侧 A 是"模型定义"面板：数据 → 公式 → 参数的分析流程，右侧用 mtf1 的真实拟合把三个参数画成几何元素；A 右侧的 C 是 DR 与 DL 的分布（全体基因），每个直方图的空白角里嵌一组 viable / inviable 小图；第二行 B 在 A 正下方、等宽，用 2×2 的四个基因展示同一模型在真实数据上的拟合；D 在 B 右侧、C 正下方，是外部绘制的生长表型分类示意图，取 C 的列宽等比缩放后矢量叠加；E 挂在 D 下方、同一列，是五类生长表型的 DR 小提琴图；第三行 F 是横贯整行宽度的五个基因的菌落平板图（外部绘制的 PDF，与 D 同一套叠加机制）；G 是 WT2nonWT 与 E2V 两个临界组并排的验证结果 donut，共用一个图例；最后一行 H、J 并排，各自左边是该组（WT2E / E2WT）的四分子解剖示例平板图（外部 PDF，与 D/F 同一套叠加机制）、右边是同组验证结果 donut，两个 donut 共用一个图例。
 
 **产物**：
 
@@ -225,7 +225,7 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 |---|---|
 | `results/7a_figures/figure2.pdf` | 最终矢量图：单页 A4，内容距左、上、右各 40 pt |
 | `results/7a_figures/figure2.review.png` | 360 dpi 评审位图，由最终 PDF 栅格化 |
-| `results/7a_figures/_work/figure2_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（515.28 × 544.0 pt，D、F 区空白）；排查版式时看这个 |
+| `results/7a_figures/_work/figure2_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（515.28 × 626.2 pt，D、F、H/J 的图区空白）；排查版式时看这个 |
 
 ---
 
@@ -350,12 +350,26 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 | 要素 | 内容 |
 |---|---|
-| 输入 | `results/2b_verification/HD_DIT_HAP/critical_genes/` 下的两张每基因 review 表：`critical_genes_WT2nonWT.tsv` 与 `critical_genes_E2V.tsv`；各只读 `Verification result bucket` 一列 |
+| 输入 | `results/2b_verification/HD_DIT_HAP/critical_genes/` 下的两张每基因 review 表：`critical_genes_WT2nonWT.tsv` 与 `critical_genes_E2V.tsv`；G、H、J 都只读 `Verification result bucket` |
 | 口径 | 两组由 2b 定义：WT2nonWT = `Category == 'WT-like' and DR < -0.35`（表型记为 WT-like 但确有耗竭），当前 234 个；E2V = `Category in ['spores', 'germinated', 'microcolonies'] and DR > -0.35`（表型记为 essential 类但未耗竭），当前 34 个 |
 | 画法 | 两个 80 pt 方形 donut 并排，各自 `cns.donutplot(..., legend="right")`；按 `BUCKET_COLORS` 重涂扇区，洞内文字改为 `{总数} genes`，标题只写组名。每个可见扇区在自己的角平分线上、环外 `r=1.08` 处写 `数 (占比%)`（5.5 pt，不画引线；小扇区放不进环内，只能外置），占比的分母是该组全部基因（含 Not verified）；零计数桶不标。两张表取桶的并集作为 `order`，缺桶的一方该桶在共享图例中仍保留（图例标题 `Verification results`）。标签按固定半径放置，未做纵向避让 |
 | 桶顺序 | `E → very small colonies → small colonies → WT → Not verified`（沿用 2b 的严重度顺序） |
 | 配色 | `E` 玫瑰 `#b85f7a`（Cell 槽 8）、`very small colonies` 紫 `#8b6fa8`（槽 6）、`small colonies` 青（槽 1）、`WT` 绿（槽 4）、`Not verified` 家具灰 |
 | 版式 | 在 F 之后 `mp.newline()` 起新行，`330 × 80` pt 容器（字母 G 在左侧），每列 40 + 80 + 40 pt（标签留白 + donut + 标签留白），`margin_top=10`；共享图例锚在第二个 donut 右侧 `x=1.42` 处以避开外置标签，整行仍在画布宽内 |
+| 产物 | 并入 `figure2.pdf` |
+
+---
+
+### Panel H/J — WT2E 与 E2WT 两个不一致组的四分子示例与 donut（同一行）
+
+| 要素 | 内容 |
+|---|---|
+| 输入 | 同一目录下的 `critical_genes_WT2nonWT.tsv`（显示名 WT2E）、`critical_genes_E2V.tsv`（显示名 E2WT），各只读 `Verification result bucket`；示例平板图 `resources/figures/figure2WT2E.pdf` / `figure2E2WT.pdf`（每页两块平板，约 107.8 × 104 pt） |
+| 口径 | 两组即 2b 的 WT2nonWT / E2V，只换显示名：WT2E = WT-like 却强烈耗竭，E2WT = essential 类却不耗竭；当前 234 / 34 个 |
+| 画法 | 每个面板左半：该组的四分子解剖示例——外部绘制的两平板 PDF，用与 D/F 相同的 `merge_transformed_page` 矢量叠加到 65 pt 高的方框里；右半：同组 60 pt donut，标题写组名，扇区外置 `数 (占比%)` 标签（与 G 同一函数）；两个 donut 共用后一个的图例（标题 `Verification results`） |
+| 桶顺序 | 与 G 相同：`BUCKET_ORDER` 过滤到该组实际出现的桶（两组都是 5 个桶） |
+| 配色 | 与 G 完全一致（同一 `BUCKET_COLORS`） |
+| 版式 | G 之后一次 `mp.newline()`，H、J 两面板在同一行依次排开、`margin_top=10`、高 65 pt；每个面板依次为平板框（按页面长宽比取宽，约 67 pt）+ 间距 40 pt（让开 donut 左侧外置标签）+ donut 60 pt + 右侧 40 pt（让开右侧标签，避免压到下一个面板），图例锚在 `x=1.55`；该行把内容画布从 544 pt 推到 626.2 pt |
 | 产物 | 并入 `figure2.pdf` |
 
 ---
@@ -396,7 +410,8 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `--schematic` | `resources/figures/figure2d.pdf` | D 面板示意图 PDF；面板框取其页面框，换图后尺寸自动跟随 |
 | `PANEL_LETTER_WIDTH_PT` / `PANEL_F_WIDTH_PT` | 6 / 509.28 | F 的框宽（= 画布宽 − multipanel 字母列）；高由 `--schematic-f` 页面长宽比推出 |
 | `--schematic-f` | `resources/figures/figure2f.pdf` | F 面板菌落平板图 PDF；换图后框高自动跟随 |
-| `--critical-genes` / `--critical-genes-e2v` | `.../critical_genes_WT2nonWT.tsv` / `.../critical_genes_E2V.tsv` | G 面板的两个临界组每基因表 |
+| `--schematic-wt2e` / `--schematic-e2wt` | `.../figure2WT2E.pdf` / `.../figure2E2WT.pdf` | H/J 的四分子示例平板 PDF；框宽按页面长宽比随 65 pt 行高推出 |
+| `--critical-genes` / `--critical-genes-e2v` | `.../critical_genes_WT2nonWT.tsv` / `.../critical_genes_E2V.tsv` | G、H、J 的临界组每基因表（bucket）；两张表同时供 G 和 H/J 使用 |
 | `PANEL_E_WIDTH_PT` / `PANEL_E_HEIGHT_PT` | 265 / 125 | E 容器尺寸（与 D 同列，`below="D"`） |
 | `E_PLOT_X_PT` / `E_PLOT_Y_PT` / `E_PLOT_WIDTH_PT` | 99 / 20 / 125 | E 的 inset 绘图区（高 = 容器高 − 20 − 2）；右缘固定 224 pt，左缘比原先右移 14 pt 给左侧分组让位 |
 | `E_ESSENTIALITY_SPLIT` / `E_ESSENTIALITY_LABELS` | 3 / Essential, Non-essential | 左侧分组的切分位置（`CATEGORY_ORDER` 前 3 类）与两个组名 |
@@ -407,7 +422,11 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `E_OUTLIER_MARKER_SIZE_PT` / `E_OUTLIER_EDGE_WIDTH_PT` / `E_OUTLIER_ALPHA` | 2 / 0.4 / 0.25 | 离群点空心圆的直径、描边宽度与透明度 |
 | `CATEGORY_ORDER` / `CATEGORY_COLORS` | 见上文 | E 的行顺序 / 与 D 分类色块一致的严重度渐变（同时决定检验的相邻链） |
 | `G_DONUT_SIZE_PT` / `G_LABEL_PAD_PT` / `G_DONUT_GAP_PT` / `PANEL_G_WIDTH_PT` | 80 / 40 / 10 / 330 | G 的两个方形 donut 边长、每侧标签留白、间距与容器宽（扇区外侧标签半径 `G_LABEL_RADIUS = 1.08`，字体 5.5 pt） |
-| `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G 的验证桶顺序与颜色（`E` 玫瑰、very small colonies 紫、small colonies 青、WT 绿、Not verified 灰） |
+| `BUCKET_ORDER` / `BUCKET_COLORS` | 见上文 | G–J 的验证桶顺序与颜色（`E` 玫瑰、very small colonies 紫、small colonies 青、WT 绿、Not verified 灰） |
+| `CRITICAL_PANEL_GROUPS` / `CRITICAL_PANEL_LETTERS` | `WT2E, E2WT` / `H, J` | H/J 的组顺序与显示名（数据表仍用 2b 的 WT2nonWT/E2V） |
+| `CRITICAL_ROW_HEIGHT_PT` / `CRITICAL_PLATE_GAP_PT` | 65 / 40 | H/J 的行高、示例平板框与 donut 的间距（让开左侧外置标签） |
+| `CRITICAL_DONUT_SIZE_PT` / `CRITICAL_LEGEND_ANCHOR_X` | 60 / 1.55 | H/J 的 donut 边长与图例锚点 |
+| `CRITICAL_RIGHT_PAD_PT` | 40 | H/J 每个面板右缘余量（让开右侧标签，同时间隔下一个面板） |
 | `CHIP_ALPHA` | 0.25 | 公式参数底色透明度 |
 | `Y_PADDING_BOTTOM` / `ANATOMY_Y_TOP` | 0.28 / 1.0 | A 面板 y 轴下留白占数据跨度的比例（下限包含 A）/ 固定的 y 轴上限 |
 | `ASYMPTOTE_LABEL_X` | 6.0 | `A (asymptote)` 标签所在的世代坐标 |

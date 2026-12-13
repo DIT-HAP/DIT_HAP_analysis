@@ -67,6 +67,13 @@ gene count and share of the group written outside the ring on its bisector and
 one shared legend naming the colours, so the figure shows what each suspicious
 set turned out to be when tested.
 
+Panels H and J sit side by side below G and compare two discordant sets: WT2E
+and E2WT (the same WT2nonWT and E2V tables under the comparison names). Left
+in each panel is that group's tetrad-dissection example — a two-plate PDF
+embedded by the same pypdf overlay as D and F — and right is the group's
+verification donut with the same outside count/share labels as G; the two
+donuts share one legend.
+
 The genes are fixed (``PANEL_A_GENE`` and ``PANEL_B_GENES``): they are the
 instances the figure tells its story with, not per-run choices. Each curve is
 evaluated from its released amplitude, rate and lag (A, DR, DL); the five
@@ -103,12 +110,14 @@ Input
   is its content box (297.72 x 113.4 pt).
 - resources/figures/figure2f.pdf  panel F plate strip, one page whose page box
   is its content box (566.93 x 52.55 pt).
+- resources/figures/figure2WT2E.pdf / figure2E2WT.pdf
+  panels H/J tetrad example plates, one page each (~107.8 x 104 pt).
 - results/2b_verification/<dataset>/_work/merged.parquet  panel E reads only
   Category (the curated growth label) and DR, one row per fitted gene.
 - results/2b_verification/<dataset>/critical_genes/critical_genes_WT2nonWT.tsv
-  panel G reads only Verification result bucket, one row per WT2nonWT gene.
+  panels G and H read Verification result bucket, one row per WT2nonWT gene.
 - results/2b_verification/<dataset>/critical_genes/critical_genes_E2V.tsv
-  the same column for the E2V group.
+  the same column for the E2V group (panels G and J).
 
 Output
 ------
@@ -122,6 +131,8 @@ Usage
         --gene-fitting <release>/gene_level/gene_level_fitting_statistics.tsv \\
         --schematic resources/figures/figure2d.pdf \\
         --schematic-f resources/figures/figure2f.pdf \\
+        --schematic-wt2e resources/figures/figure2WT2E.pdf \\
+        --schematic-e2wt resources/figures/figure2E2WT.pdf \\
         --verification-merged results/2b_verification/HD_DIT_HAP/_work/merged.parquet \\
         --critical-genes \\
             results/2b_verification/HD_DIT_HAP/critical_genes/critical_genes_WT2nonWT.tsv \\
@@ -376,6 +387,19 @@ G_LABEL_FONT_PT = 5.5
 # The shared legend must clear the right-hand labels of the second donut.
 G_LEGEND_ANCHOR_X = 1.42
 
+# Panels H and J place two discordant sets side by side: the tetrad-dissection
+# example plates (left, externally drawn PDFs embedded like D/F) and the
+# verification composition donut (right). The two donuts share the last one's
+# legend, and each panel's right pad holds its labels clear of the next plate.
+CRITICAL_PANEL_GROUPS = ("WT2E", "E2WT")
+CRITICAL_PANEL_LETTERS = ("H", "J")
+CRITICAL_ROW_HEIGHT_PT = 65.0
+CRITICAL_PLATE_GAP_PT = 40.0  # clears the donut's left-hand wedge labels
+CRITICAL_DONUT_SIZE_PT = 60.0
+CRITICAL_RIGHT_PAD_PT = 40.0  # clears the donut's right-hand labels before the next panel
+# The donut's legend must clear the wedge labels at this smaller size.
+CRITICAL_LEGEND_ANCHOR_X = 1.55
+
 # --- Panel vocabulary -------------------------------------------------------
 PANEL_A_GENE = "mtf1"
 PANEL_B_GENES = ("tna1", "pst2", "rpl3801", "nrs1")
@@ -542,6 +566,8 @@ GENE_FIT_COLUMNS = (
     *VALUE_COLUMNS,
     *FITTED_COLUMNS,
 )
+# Every critical-group donut (G-J) needs only the verification bucket.
+CRITICAL_GROUP_COLUMNS = (VERIFICATION_BUCKET_COLUMN,)
 
 
 # =============================================================================
@@ -554,6 +580,8 @@ class Figure2Config:
     gene_fitting: Path
     schematic: Path
     schematic_f: Path
+    schematic_wt2e: Path
+    schematic_e2wt: Path
     verification_merged: Path
     critical_genes: Path
     critical_genes_e2v: Path
@@ -567,6 +595,8 @@ class Figure2Config:
             self.gene_fitting,
             self.schematic,
             self.schematic_f,
+            self.schematic_wt2e,
+            self.schematic_e2wt,
             self.verification_merged,
             self.critical_genes,
             self.critical_genes_e2v,
@@ -792,16 +822,17 @@ def draw_figure(
     panel_e_categories: tuple[CategoryDr, ...],
     bucket_groups: tuple[tuple[str, pd.DataFrame], ...],
     bucket_order: tuple[str, ...],
+    critical_panels: tuple[tuple[str, pd.DataFrame, tuple[float, float]], ...],
     schematic_size_pt: tuple[float, float],
     schematic_f_size_pt: tuple[float, float],
-) -> tuple[cns.multipanel, Axes, Axes]:
-    """Draw panels A, C, B, D, E, F and G and return the multipanel plus D's and F's axes.
+) -> tuple[cns.multipanel, Axes, Axes, tuple[Axes, ...]]:
+    """Draw panels A-J and return the multipanel plus the overlay target axes.
 
     Returns the multipanel itself, not just its figure: cnsplots keeps the
     measured-layout draw callback as a weak reference, so the caller must hold
-    the object until the file is written or the panels stay unmeasured. The two
-    schematic panels' axes are returned so the caller can read their settled
-    boxes for the pypdf overlays.
+    the object until the file is written or the panels stay unmeasured. The
+    schematic panels' axes (D, F, and H/J's plates) are returned so the caller
+    can read their settled boxes for the pypdf overlays.
     """
     mp = cns.multipanel(max_width=CANVAS_WIDTH_PT, unit="pt")
     # A gives up its right margin so C keeps A's row: the two letters plus both
@@ -888,7 +919,64 @@ def draw_figure(
         margin_bottom=0,
     )
     render_panel_g(container_g, bucket_groups, bucket_order)
-    return mp, container_d, container_f
+
+    plate_axes = draw_critical_panels(mp, critical_panels, bucket_order)
+    return mp, container_d, container_f, plate_axes
+
+
+def draw_critical_panels(
+    mp: cns.multipanel,
+    critical_panels: tuple[tuple[str, pd.DataFrame, tuple[float, float]], ...],
+    bucket_order: tuple[str, ...],
+) -> tuple[Axes, ...]:
+    """Draw H and J side by side and return their pypdf-overlay target axes."""
+    mp.newline()
+    plate_axes = []
+    donut_axes = []
+    for letter, (group, table, page_size) in zip(
+        CRITICAL_PANEL_LETTERS, critical_panels, strict=True
+    ):
+        plate_width_pt = CRITICAL_ROW_HEIGHT_PT * page_size[0] / page_size[1]
+        donut_left_pt = plate_width_pt + CRITICAL_PLATE_GAP_PT
+        panel_width_pt = donut_left_pt + CRITICAL_DONUT_SIZE_PT + CRITICAL_RIGHT_PAD_PT
+        container = mp.panel(
+            letter,
+            width=panel_width_pt,
+            height=CRITICAL_ROW_HEIGHT_PT,
+            margin_top=ROW_GAP_PT,
+            margin_bottom=0,
+            margin_right=0,
+        )
+        blank_container(container)
+        container.set_xlim(0, panel_width_pt)
+        container.set_ylim(0, CRITICAL_ROW_HEIGHT_PT)
+
+        plate = container.inset_axes((0, 0, plate_width_pt / panel_width_pt, 1))
+        blank_container(plate)
+        plate_axes.append(plate)
+
+        donut = container.inset_axes(
+            (
+                donut_left_pt / panel_width_pt,
+                (CRITICAL_ROW_HEIGHT_PT - CRITICAL_DONUT_SIZE_PT) / 2 / CRITICAL_ROW_HEIGHT_PT,
+                CRITICAL_DONUT_SIZE_PT / panel_width_pt,
+                CRITICAL_DONUT_SIZE_PT / CRITICAL_ROW_HEIGHT_PT,
+            )
+        )
+        render_critical_donut(donut, group, table, bucket_order)
+        donut_axes.append(donut)
+
+    # Both donuts share the last one's legend, as in G: the two wedge sets use
+    # the same buckets, so one legend names both colours.
+    for donut in donut_axes[:-1]:
+        legend = donut.get_legend()
+        assert legend is not None
+        legend.remove()
+    legend = donut_axes[-1].get_legend()
+    assert legend is not None
+    legend.set_title("Verification results")
+    legend.set_bbox_to_anchor((CRITICAL_LEGEND_ANCHOR_X, 1.02))
+    return tuple(plate_axes)
 
 
 def blank_container(container: Axes) -> None:
@@ -1393,6 +1481,33 @@ def add_wedge_labels(donut: Axes, table: pd.DataFrame, order: tuple[str, ...]) -
         )
 
 
+def render_critical_donut(
+    donut: Axes,
+    group: str,
+    table: pd.DataFrame,
+    order: tuple[str, ...],
+) -> None:
+    """Draw one critical group's verification donut beside its tetrad plates."""
+    present = set(table[VERIFICATION_BUCKET_COLUMN])
+    labels = tuple(bucket for bucket in order if bucket in present)
+    cns.donutplot(
+        data=table, x=VERIFICATION_BUCKET_COLUMN, order=list(labels), legend="right", ax=donut
+    )
+    for wedge, bucket in zip(donut.patches, labels, strict=True):
+        wedge.set_facecolor(BUCKET_COLORS[bucket])
+    for text in donut.texts:
+        if text.get_text() == VERIFICATION_BUCKET_COLUMN:
+            text.set_text(f"{len(table):,}\ngenes")
+
+    donut.set_title(group, fontsize=PLOT_LABEL_FONT_PT)
+    add_wedge_labels(donut, table, labels)
+    legend = donut.get_legend()
+    assert legend is not None
+    for _, bucket, handle in zip(legend.get_texts(), labels, legend.get_patches(), strict=True):
+        handle.set_facecolor(BUCKET_COLORS[bucket])
+        handle.set_color(BUCKET_COLORS[bucket])
+
+
 def draw_flow(container: Axes) -> None:
     """Draw the three stacked flow boxes, their arrows, and the fitted equation."""
     draw_box(container, DATA_BOX_Y_PT, DATA_BOX_HEIGHT_PT)
@@ -1836,12 +1951,24 @@ def run(config: Figure2Config) -> tuple[float, float]:
     categories = build_category_dr(
         read_parquet_columns(config.verification_merged, CATEGORY_DR_COLUMNS)
     )
+    critical_tables = {
+        "WT2E": read_tsv_columns(config.critical_genes, CRITICAL_GROUP_COLUMNS),
+        "E2WT": read_tsv_columns(config.critical_genes_e2v, CRITICAL_GROUP_COLUMNS),
+    }
     bucket_groups = (
-        ("WT2nonWT", read_tsv_columns(config.critical_genes, (VERIFICATION_BUCKET_COLUMN,))),
-        ("E2V", read_tsv_columns(config.critical_genes_e2v, (VERIFICATION_BUCKET_COLUMN,))),
+        ("WT2nonWT", critical_tables["WT2E"]),
+        ("E2V", critical_tables["E2WT"]),
+    )
+    critical_schematics = {
+        "WT2E": config.schematic_wt2e,
+        "E2WT": config.schematic_e2wt,
+    }
+    critical_panels = tuple(
+        (group, critical_tables[group], page_size_pt(critical_schematics[group]))
+        for group in CRITICAL_PANEL_GROUPS
     )
     present_buckets = {
-        bucket for _, table in bucket_groups for bucket in table[VERIFICATION_BUCKET_COLUMN]
+        bucket for _, table, _ in critical_panels for bucket in table[VERIFICATION_BUCKET_COLUMN]
     }
     uncoloured = present_buckets - set(BUCKET_COLORS)
     if uncoloured:
@@ -1853,13 +1980,14 @@ def run(config: Figure2Config) -> tuple[float, float]:
     schematic_size = page_size_pt(config.schematic)
     schematic_f_size = page_size_pt(config.schematic_f)
 
-    mp, schematic_d_ax, schematic_f_ax = draw_figure(
+    mp, schematic_d_ax, schematic_f_ax, plate_axes = draw_figure(
         fits[PANEL_A_GENE],
         tuple(fits[gene] for gene in PANEL_B_GENES),
         distributions,
         categories,
         bucket_groups,
         bucket_order,
+        critical_panels,
         schematic_size,
         schematic_f_size,
     )
@@ -1869,14 +1997,19 @@ def run(config: Figure2Config) -> tuple[float, float]:
     # keep the designed canvas. The save draws the figure, which is also what
     # settles multipanel's measured layout before the boxes are read back.
     cns.savefig(config.canvas_pdf, fig=mp.fig, bbox_inches=None)
-    assemble_page(
-        config.canvas_pdf,
-        (
-            (config.schematic, axes_box_pt(schematic_d_ax, mp.fig)),
-            (config.schematic_f, axes_box_pt(schematic_f_ax, mp.fig)),
+    overlays = [
+        (config.schematic, axes_box_pt(schematic_d_ax, mp.fig)),
+        (config.schematic_f, axes_box_pt(schematic_f_ax, mp.fig)),
+        *(
+            (path, axes_box_pt(axis, mp.fig))
+            for path, axis in zip(
+                (config.schematic_wt2e, config.schematic_e2wt),
+                plate_axes,
+                strict=True,
+            )
         ),
-        config.output_pdf,
-    )
+    ]
+    assemble_page(config.canvas_pdf, tuple(overlays), config.output_pdf)
     rasterize_review(config.output_pdf, config.output_review)
 
     logger.success(
@@ -1895,6 +2028,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--schematic", type=Path, required=True, help="Panel D schematic PDF")
     parser.add_argument("--schematic-f", type=Path, required=True, help="Panel F plate strip PDF")
     parser.add_argument(
+        "--schematic-wt2e", type=Path, required=True, help="Panel H tetrad example plate PDF"
+    )
+    parser.add_argument(
+        "--schematic-e2wt", type=Path, required=True, help="Panel J tetrad example plate PDF"
+    )
+    parser.add_argument(
         "--verification-merged",
         type=Path,
         required=True,
@@ -1904,13 +2043,13 @@ def parse_args() -> argparse.Namespace:
         "--critical-genes",
         type=Path,
         required=True,
-        help="WT2nonWT critical-group TSV (Verification result bucket per gene)",
+        help="WT2nonWT critical-group TSV (Verification result bucket + DR per gene)",
     )
     parser.add_argument(
         "--critical-genes-e2v",
         type=Path,
         required=True,
-        help="E2V critical-group TSV (Verification result bucket per gene)",
+        help="E2V critical-group TSV (Verification result bucket + DR per gene)",
     )
     parser.add_argument("--output-pdf", type=Path, required=True, help="Final figure PDF")
     parser.add_argument("--output-review", type=Path, required=True, help="Review PNG")
@@ -1935,6 +2074,8 @@ def main() -> int:
         gene_fitting=args.gene_fitting,
         schematic=args.schematic,
         schematic_f=args.schematic_f,
+        schematic_wt2e=args.schematic_wt2e,
+        schematic_e2wt=args.schematic_e2wt,
         verification_merged=args.verification_merged,
         critical_genes=args.critical_genes,
         critical_genes_e2v=args.critical_genes_e2v,
