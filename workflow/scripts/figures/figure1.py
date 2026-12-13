@@ -12,11 +12,12 @@ Assembles the first main-text figure from six panels:
      class;
   C  spike-in dilution linearity;
   D  how one gene's insertion-level measurements become its gene-level LFC:
-     a worked essential gene (cdc7) with its TTAA sites on the real ORF
-     coordinate, each site's statistical weight above the baseline and the four
-     insertion-LFC spatial profiles below it, the weighted-aggregation formula
-     between, and every insertion trajectory plus the aggregated gene-level
-     curve on the right;
+     a worked essential gene (cdc7), with every TTAA site's forward and reverse
+     insertions as fixed-length stems above and below the CDS/intron model on
+     the real ORF coordinate, an insertion-LFC and a normalised-weight heatmap
+     below it (insertions left to right, generations top to bottom), the
+     weighted-aggregation formula between, and every insertion trajectory plus
+     the aggregated gene-level curve on the right;
   E  gene-level LFC through the 12.5-generation time course, one trajectory
      per gene, coloured by the two FYPO viability classes B highlights;
   F  FACS-validated genes: each gene's FACS depletion curves (two independent
@@ -38,7 +39,7 @@ the canvas width and lets the panels decide the height, so the flow below draws
 a content-sized canvas and the assembly mounts it 40 pt in from the A4 page's
 top-left corner, leaving the rest of the page blank. A takes the schematic
 page's actual size at the left of the first row. Row 2 holds B coverage (70 pt
-wide) and D aggregation (333 x 100 pt) to its right; row 3 holds C spike-in, E
+wide) and D aggregation (353 x 120 pt) to its right; row 3 holds C spike-in, E
 trajectories to its right, and F FACS (220 x 100 pt, 2 x 2) after E. Both rows
 fit the A4 content width. Each panel's box is its axes size plus whatever
 y-axis decoration multipanel measures at render time, so a wide ylabel pushes
@@ -60,16 +61,13 @@ Input
 - <HD_DIT_HAP release>/insertion_level/LFC.tsv
   Columns: Chr, Coordinate, Strand, Target, YES0..YES4 (one row per insertion
   orientation; panel D joins these onto the weights).
-- <HD_DIT_HAP release>/insertion_level/padj.tsv
-  Same shape as the insertion LFC table; panel D reads the adjusted p-values
-  to draw each site's statistical weight.
 - <HD_DIT_HAP release>/insertion_level/insertion_weights.tsv
   Columns: Chr, Coordinate, Strand, Target, Timepoint, Weight, Systematic ID
   (gene-timepoint-normalised weights, sum 1 within each group).
 - resources/external/pombase/<version>/genome_region/coding_gene_primary_transcripts.bed
   Columns: #Chr, Start, End, Transcript, Length, Strand, Feature, Systematic ID,
-  ... ParentalRegion_start, ParentalRegion_end (CDS and intron segments of the
-  primary transcript; panel D draws the gene model from these).
+  ... ParentalRegion_start, ParentalRegion_end (panel D draws the CDS/intron
+  model and maps each insertion's genomic coordinate onto the ORF from these).
 - resources/figures/figure1a.pdf
   One page; its page box is its content box.
 
@@ -87,7 +85,6 @@ Usage
         --gene-lfc <HD_DIT_HAP release>/gene_level/LFC.tsv \\
         --facs resources/curated/FACS_depletion_curves_from_XH.xlsx \\
         --insertion-lfc <HD_DIT_HAP release>/insertion_level/LFC.tsv \\
-        --insertion-padj <HD_DIT_HAP release>/insertion_level/padj.tsv \\
         --insertion-weights <HD_DIT_HAP release>/insertion_level/insertion_weights.tsv \\
         --gene-intervals \\
             resources/external/pombase/<ver>/genome_region/coding_gene_primary_transcripts.bed \\
@@ -107,7 +104,7 @@ Version:  1.2.0
 import argparse
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import ceil, floor, log10
+from math import ceil, floor
 from pathlib import Path
 import subprocess
 import sys
@@ -117,7 +114,7 @@ import cnsplots as cns
 from loguru import logger
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
-from matplotlib.colors import to_rgb
+from matplotlib.colors import Colormap, LinearSegmentedColormap, Normalize
 from matplotlib.container import BarContainer
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
@@ -300,65 +297,71 @@ DIT_HAP_COLOR = cns.get_hexcolors_from_apalette([4], HOUSE_PALETTE)[0]
 
 # --- Panel D vocabulary -----------------------------------------------------
 # The worked gene is fixed (not a per-run choice): cdc7 is the only inviable
-# gene with >=10 measured TTAA sites spanning the ORF, >=3 terminal sites whose
-# 12.5-generation LFC stays near zero, and introns to draw in the model bar.
+# gene with >=10 measured TTAA sites spanning the ORF and >=3 terminal sites
+# whose 12.5-generation LFC stays near zero.
 AGGREGATION_GENE_ID = "SPBC21.06c"
-AGGREGATION_WEIGHT_TIMEPOINT = "YES4"  # the weight shown above each lollipop
-# The spatial profiles run over the four sampled generations, never the YES0
-# baseline (every insertion's YES0 LFC is zero by construction).
-AGGREGATION_PROFILE_TIMEPOINTS = ("YES1", "YES2", "YES3", "YES4")
-# Upstream's weight is -log10(padj) clipped into the open unit interval, so an
-# uninformative insertion keeps a tiny floor weight instead of vanishing from
-# the normalising sum (DIT_HAP_snakemake/wf/src/depletion/weights.py).
-WEIGHT_PROB_FLOOR = 1e-6
-WEIGHT_PROB_CEILING = 1 - 1e-6
-HIGHLIGHT_PADJ = 0.05
-HIGH_WEIGHT_THRESHOLD = -log10(HIGHLIGHT_PADJ)
-# Every insertion's weight clips at 6, so the lollipop axis tops out just above
-# that ceiling.
-AGGREGATION_WEIGHT_AXIS_MAX = 6.4
-AGGREGATION_WEIGHT_TICKS = (0, 2, 4, 6)
+# The lollipop no longer encodes weight: every insertion is a fixed-length stem,
+# so the track only shows whether a site has a forward and/or reverse insertion.
+INSERTION_STEM_HEIGHT = 1.0
+INSERTION_Y_MARGIN = 0.35
 AGGREGATION_LFC_TICKS = (0, -2, -4, -6, -8)
 AGGREGATION_LFC_LIMITS = (-8, 0)
 AGGREGATION_X_LIMITS = (-0.3, 12.8)
-WEIGHT_AXIS_LABEL = "Weight\n($-\\log_{10}$padj)"
-PROFILE_AXIS_LABEL = r"LFC ($\log_2$)"
-MODEL_AXIS_LABEL = "Position along gene (bp)"
 AGGREGATE_AXIS_LABEL = r"Gene-level LFC ($\log_2$)"
 TRANSITION_LABEL = "Weighted\naggregation"
 AGGREGATION_FORMULA = (
     r"$\mathrm{LFC}_{\mathrm{gene},t}="
     r"\sum_i w_i\cdot\mathrm{LFC}_{i,t}\,/\,\sum_i w_i$"
 )
-WEIGHT_LEGEND_LABELS = ("High weight", "Low weight")
+DIRECTION_LEGEND_LABELS = ("Forward (+)", "Reverse (-)")
 AGGREGATE_LEGEND_LABELS = ("Insertion-level LFC", "Gene-level LFC")
-GENERATIONS_LEGEND_TITLE = "Generations"
-# The weight encoding takes slot 1 (teal), the greyscale-separable partner of
-# the coral accent, so the lollipops never read as the profile lines below
-# them. The gene-level aggregate keeps the coral accent (cdc7 is inviable);
-# the insertion cloud stays furniture grey, like D's population curves.
-AGGREGATION_HIGH_WEIGHT_COLOR = cns.get_hexcolors_from_apalette([1], HOUSE_PALETTE)[0]
-AGGREGATION_LOW_WEIGHT_COLOR = FURNITURE_COLOR
+# The heatmaps run insertions (5' -> 3' left to right) against the five sampled
+# generations (top to bottom). LFC uses the coral accent as a single-hue
+# depletion ramp; the normalised weight uses the teal.
+INSERTION_LFC_HEATMAP_LIMITS = (-8.0, 0.6)
+INSERTION_WEIGHT_HEATMAP_MAX = 0.14
+LFC_HEATMAP_LABEL = r"$\log_2$ LFC"
+WEIGHT_HEATMAP_LABEL = "Weight"
+INSERTION_X_AXIS_LABEL = "Insertions (5'→3')"
+GENERATION_Y_AXIS_LABEL = "Generations"
+MODEL_AXIS_LABEL = "Position along gene (bp)"
+# Fit-critical: five generation rows over 28 pt; 4.5 pt keeps the labels clear.
+HEATMAP_TICK_FONT_PT = 4.5
+HEATMAP_SCALE_TITLE_FONT_PT = 5.0
+HEATMAP_SCALE_TEXT_FONT_PT = 4.5
+# The scale strip is right-aligned with the heatmap, its range centred beneath
+# it; the heatmap's name sits at the band's top-left as a title.
+HEATMAP_SCALE_STRIP_BOTTOM = 0.55
+HEATMAP_SCALE_STRIP_TOP = 0.95
+HEATMAP_SCALE_STRIP_WIDTH = 1.0 / 3.0
+HEATMAP_SCALE_TITLE_Y = 0.70
+HEATMAP_SCALE_TEXT_Y = 0.25
+HEATMAP_X_LABEL_OFFSET_PT = 17.0
+GENE_MODEL_END_LABEL_PAD_PT = 1.0
+# Direction takes two palette slots no other panel D element uses, so the stems
+# never read as the LFC/weight ramps or the gene-model bar.
+FORWARD_INSERTION_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
+REVERSE_INSERTION_COLOR = cns.get_hexcolors_from_apalette([6], HOUSE_PALETTE)[0]
+# The gene-level aggregate keeps the coral accent (cdc7 is inviable); the
+# insertion cloud stays furniture grey, like D's population curves.
 AGGREGATION_GENE_COLOR = ACCENT_COLOR
 AGGREGATION_INSERTION_COLOR = FURNITURE_COLOR
-# The gene model takes the house palette's slot-3 blue (user-selected); the bar
-# is annotation furniture, not a data series, but the blue keeps it legible.
+WEIGHT_HEATMAP_COLOR = cns.get_hexcolors_from_apalette([1], HOUSE_PALETTE)[0]
+# Single-hue depth ramps: coral darkens with depletion, teal with the
+# gene-timepoint-normalised weight the aggregation formula consumes.
+INSERTION_LFC_CMAP = LinearSegmentedColormap.from_list("insertion_lfc", [ACCENT_COLOR, "white"])
+INSERTION_WEIGHT_CMAP = LinearSegmentedColormap.from_list(
+    "insertion_weight", ["white", WEIGHT_HEATMAP_COLOR]
+)
+# The gene model is annotation furniture; the palette-3 blue keeps it legible.
 GENE_MODEL_COLOR = cns.get_hexcolors_from_apalette([3], HOUSE_PALETTE)[0]
-# Generation ramp: one hue (the coral accent) shaded light (2.4 gen) to dark
-# (12.5 gen), so the progressive collapse reads as depth without adding a
-# second categorical palette.
-GENERATION_COLOR_LIGHT_MIX = 0.35  # accent fraction; the rest is white
-GENERATION_COLOR_DARK_MIX = 1.0
-AGGREGATION_WEIGHT_LINE_WIDTH_PT = 1.0
-AGGREGATION_WEIGHT_MARKER_SIZE = 20.0
-AGGREGATION_PROFILE_LINE_WIDTH_PT = 2.0
+GENE_MODEL_BAR_HEIGHT = 0.5
+GENE_MODEL_LINE_WIDTH_PT = 0.5
+INSERTION_STEM_LINE_WIDTH_PT = 0.8
+INSERTION_MARKER_SIZE_PT2 = 10.0
 AGGREGATION_INSERTION_LINE_WIDTH_PT = 1.0
 AGGREGATION_INSERTION_ALPHA = 0.3
 AGGREGATION_GENE_LINE_WIDTH_PT = 3.0
-GENE_MODEL_BAR_HEIGHT = 0.5
-GENE_MODEL_BASELINE_Y = 0.5
-GENE_MODEL_LINE_WIDTH_PT = 0.5
-GENE_MODEL_END_LABEL_PAD_PT = 1.0
 # The aggregate keeps a blank band above y = 0 for its inside-top legend; the
 # y ticks still run 0..-8. The band holds the two-row legend (16.7 pt) clear of
 # the zero line.
@@ -370,21 +373,24 @@ AGGREGATE_Y_LIMITS = (AGGREGATION_LFC_LIMITS[0], AGGREGATION_LFC_LIMITS[1] + AGG
 AGGREGATION_TOLERANCE = 1e-2
 
 # --- Panel D geometry (353.33 x 120) ---------------------------------------
-# The plot blocks keep the compact 5/6 widths (25 pt decorations, 100 pt axes)
-# and the height returns to the full 120 pt design. The 20 pt the panel gains
-# over the compact 333.33 pt version goes entirely to the middle transition,
-# which gives the 7 pt formula its side margins back.
+# The left block keeps the compact 5/6 width (25 pt decoration, 100 pt axes).
+# Its top is the insertion map (fixed-height lollipop + gene model) with its bp
+# axis; the rest stacks the LFC and weight heatmaps, each with a 10 pt depth-
+# scale band above it. The right block is unchanged.
 AGG_HORIZONTAL_SCALE = 5.0 / 6.0
 AGG_PANEL_HEIGHT_PT = 120.0
 AGG_LEFT_DECORATION_PT = 30.0 * AGG_HORIZONTAL_SCALE  # 25; tick labels + labels
 AGG_LEFT_AXES_WIDTH_PT = 120.0 * AGG_HORIZONTAL_SCALE  # 100
-AGG_GENE_AXES_HEIGHT_PT = 15.0
-AGG_LFC_HEIGHT_PT = 75.0
-AGG_WEIGHT_HEIGHT_PT = 30.0
-# The left block stacks weight + profile + model = the full 120 pt height; the
-# shared x axis line sits at the weight/profile boundary (y = 0).
-AGG_PROFILE_BOTTOM_PT = AGG_GENE_AXES_HEIGHT_PT
-AGG_WEIGHT_BOTTOM_PT = AGG_PROFILE_BOTTOM_PT + AGG_LFC_HEIGHT_PT
+AGG_LOLLIPOP_HEIGHT_PT = 22.0
+AGG_GENE_X_DECORATION_PT = 18.0  # bp tick labels + "Position along gene (bp)"
+AGG_HEATMAP_SCALE_BAND_PT = 10.0
+AGG_HEATMAP_IMAGE_HEIGHT_PT = 24.0
+AGG_HEATMAP_GAP_PT = 8.0
+AGG_HEATMAP_BLOCK_HEIGHT_PT = AGG_HEATMAP_IMAGE_HEIGHT_PT + AGG_HEATMAP_SCALE_BAND_PT  # 34
+AGG_WEIGHT_BLOCK_BOTTOM_PT = 0.0
+AGG_WEIGHT_SCALE_BOTTOM_PT = AGG_WEIGHT_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIGHT_PT  # 24
+AGG_LFC_BLOCK_BOTTOM_PT = AGG_HEATMAP_BLOCK_HEIGHT_PT + AGG_HEATMAP_GAP_PT  # 42
+AGG_LFC_SCALE_BOTTOM_PT = AGG_LFC_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIGHT_PT  # 66
 AGG_TRANSITION_X_PT = AGG_LEFT_DECORATION_PT + AGG_LEFT_AXES_WIDTH_PT
 AGG_TRANSITION_WIDTH_PT = 100.0 * AGG_HORIZONTAL_SCALE + 20.0  # 103.33
 AGG_TRANSITION_HEIGHT_PT = AGG_PANEL_HEIGHT_PT
@@ -401,28 +407,42 @@ AGG_PANEL_WIDTH_PT = (
 # The x tick labels and x titles sit below the 120 pt axes block, exactly like
 # B/C/E's ROW_BELOW_DECORATION_PT.
 AGG_BELOW_DECORATION_PT = 26.0
-AGG_ARROW_Y = 0.6152  # fraction of the transition axes
-AGG_LABEL_Y = 0.6442
-AGG_FORMULA_Y = 0.5862
+# The arrow/label/formula block is centred on the 120 pt panel so it lines up
+# with the vertical middle of the left and right blocks.
+AGG_ARROW_Y = 0.48  # fraction of the transition axes
+AGG_LABEL_Y = 0.52
+AGG_FORMULA_Y = 0.44
 # One region per inset axes: (left, bottom, width, height) in container points.
 AGG_SUB_AXES_PT = {
-    "weight": (
+    "lollipop": (
         AGG_LEFT_DECORATION_PT,
-        AGG_WEIGHT_BOTTOM_PT,
+        AGG_PANEL_HEIGHT_PT - AGG_LOLLIPOP_HEIGHT_PT,
         AGG_LEFT_AXES_WIDTH_PT,
-        AGG_WEIGHT_HEIGHT_PT,
+        AGG_LOLLIPOP_HEIGHT_PT,
     ),
-    "profile": (
+    "lfc": (
         AGG_LEFT_DECORATION_PT,
-        AGG_PROFILE_BOTTOM_PT,
+        AGG_LFC_BLOCK_BOTTOM_PT,
         AGG_LEFT_AXES_WIDTH_PT,
-        AGG_LFC_HEIGHT_PT,
+        AGG_HEATMAP_IMAGE_HEIGHT_PT,
     ),
-    "model": (
+    "weight_map": (
         AGG_LEFT_DECORATION_PT,
-        0.0,
+        AGG_WEIGHT_BLOCK_BOTTOM_PT,
         AGG_LEFT_AXES_WIDTH_PT,
-        AGG_GENE_AXES_HEIGHT_PT,
+        AGG_HEATMAP_IMAGE_HEIGHT_PT,
+    ),
+    "lfc_scale": (
+        AGG_LEFT_DECORATION_PT,
+        AGG_LFC_SCALE_BOTTOM_PT,
+        AGG_LEFT_AXES_WIDTH_PT,
+        AGG_HEATMAP_SCALE_BAND_PT,
+    ),
+    "weight_scale": (
+        AGG_LEFT_DECORATION_PT,
+        AGG_WEIGHT_SCALE_BOTTOM_PT,
+        AGG_LEFT_AXES_WIDTH_PT,
+        AGG_HEATMAP_SCALE_BAND_PT,
     ),
     "transition": (
         AGG_TRANSITION_X_PT,
@@ -446,7 +466,6 @@ GENE_LFC_COLUMNS = ("Systematic ID", "Name", "FYPOviability", *GENERATION_COLUMN
 FACS_COLUMNS = ("Name", "Strain_alias", "Generations", "LFC")
 INSERTION_KEY_COLUMNS = ("Chr", "Coordinate", "Strand", "Target")
 INSERTION_LFC_COLUMNS = (*INSERTION_KEY_COLUMNS, *GENERATION_COLUMNS)
-INSERTION_PADJ_COLUMNS = (*INSERTION_KEY_COLUMNS, *GENERATION_COLUMNS)
 INSERTION_WEIGHT_COLUMNS = (*INSERTION_KEY_COLUMNS, "Timepoint", "Weight", "Systematic ID")
 GENE_INTERVAL_COLUMNS = (
     "Systematic ID",
@@ -472,7 +491,6 @@ class Figure1Config:
     gene_lfc: Path
     facs: Path
     insertion_lfc: Path
-    insertion_padj: Path
     insertion_weights: Path
     gene_intervals: Path
     schematic: Path
@@ -488,7 +506,6 @@ class Figure1Config:
             self.gene_lfc,
             self.facs,
             self.insertion_lfc,
-            self.insertion_padj,
             self.insertion_weights,
             self.gene_intervals,
             self.schematic,
@@ -581,24 +598,24 @@ def facs_panel_height_pt(n_rows: int) -> float:
 
 @dataclass(kw_only=True, frozen=True)
 class AggregationPanelData:
-    """One gene's assembled per-site data, gene model and gene-level curve."""
+    """One gene's site- and orientation-level inputs plus its gene-level curve."""
 
     gene_name: str
     span_bp: float
     site_lfc: pd.DataFrame  # index = bp from the start codon, columns YES0..YES4
     site_weight: pd.DataFrame  # same shape; normalised within each gene-timepoint
-    site_raw_weight: pd.Series  # -log10(padj) at the weight timepoint, per site
-    high_weight: pd.Series  # bool, site_raw_weight > the significance cutoff
+    insertion_lfc: pd.DataFrame  # rows = TTAA orientations in gene order, columns YES0..YES4
+    insertion_weight: pd.DataFrame  # same shape; normalised within each gene-timepoint
+    insertion_position: pd.Series  # bp from the start codon, aligned to the rows
     gene_curve: pd.Series  # index YES0..YES4, the release's gene-level LFC
     model: pd.DataFrame  # columns Feature/Start/End/lo/hi
 
 
-def build_site_frame(
+def build_orientation_frame(
     insertion_lfc: pd.DataFrame,
-    insertion_padj: pd.DataFrame,
     insertion_weights: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Collapse cdc7's two insertion orientations into one row per TTAA site-timepoint."""
+    """Join cdc7's per-orientation weights and LFCs into one long frame."""
     weights = insertion_weights.loc[insertion_weights["Systematic ID"] == AGGREGATION_GENE_ID]
     if weights.empty:
         raise ValueError(f"Weights table has no rows for {AGGREGATION_GENE_ID}")
@@ -609,31 +626,20 @@ def build_site_frame(
         var_name="Timepoint",
         value_name="lfc",
     )
-    padj_long = insertion_padj.melt(
-        id_vars=list(INSERTION_KEY_COLUMNS),
-        value_vars=list(GENERATION_COLUMNS),
-        var_name="Timepoint",
-        value_name="padj",
-    )
-    joined = weights.merge(lfc_long, on=[*INSERTION_KEY_COLUMNS, "Timepoint"], how="inner").merge(
-        padj_long, on=[*INSERTION_KEY_COLUMNS, "Timepoint"], how="left"
-    )
+    return weights.merge(lfc_long, on=[*INSERTION_KEY_COLUMNS, "Timepoint"], how="inner")
 
-    # Mirror upstream's neg_log10: fill a missing adjusted p-value with 1 before
-    # clipping, so an untested row sits at the floor weight instead of NaN.
-    adjusted = joined["padj"].astype(float).fillna(1.0)
-    joined["raw_weight"] = -np.log10(adjusted.clip(WEIGHT_PROB_FLOOR, WEIGHT_PROB_CEILING))
-    joined["contribution"] = joined["Weight"] * joined["lfc"]
 
+def collapse_site_frame(frame: pd.DataFrame) -> pd.DataFrame:
+    """Collapse the two insertion orientations into one row per TTAA site-timepoint."""
     # The release treats an insertion's two TTAA orientations as independent
     # measurements (one row per orientation). They share one physical site, so
-    # the panel shows one lollipop and one trajectory per coordinate: the site
+    # the right-hand aggregate draws one trajectory per coordinate: the site
     # weight is the summed normalised weight and its LFC the weight-weighted
     # mean. Summing the group preserves the gene-level aggregate exactly.
-    site = joined.groupby(["Coordinate", "Timepoint"], as_index=False).agg(
+    frame = frame.assign(contribution=frame["Weight"] * frame["lfc"])
+    site = frame.groupby(["Coordinate", "Timepoint"], as_index=False).agg(
         site_weight=("Weight", "sum"),
         contribution=("contribution", "sum"),
-        raw_weight=("raw_weight", "mean"),
     )
     site["site_lfc"] = site["contribution"] / site["site_weight"]
     return site
@@ -673,11 +679,10 @@ def position_along_gene(
 def build_aggregation_data(
     gene_lfc: pd.DataFrame,
     insertion_lfc: pd.DataFrame,
-    insertion_padj: pd.DataFrame,
     insertion_weights: pd.DataFrame,
     gene_intervals: pd.DataFrame,
 ) -> AggregationPanelData:
-    """Assemble cdc7's per-site aggregation inputs, gene model and gene-level curve."""
+    """Assemble cdc7's site- and orientation-level inputs plus its gene-level curve."""
     gene_row = gene_lfc.loc[gene_lfc["Systematic ID"] == AGGREGATION_GENE_ID]
     if len(gene_row) != 1:
         raise ValueError(
@@ -686,7 +691,8 @@ def build_aggregation_data(
         )
     record = gene_row.iloc[0]
 
-    site = build_site_frame(insertion_lfc, insertion_padj, insertion_weights)
+    frame = build_orientation_frame(insertion_lfc, insertion_weights)
+    site = collapse_site_frame(frame)
     model, region_start, region_end, strand = build_gene_model(gene_intervals)
     timepoints = list(GENERATION_COLUMNS)
 
@@ -696,9 +702,6 @@ def build_aggregation_data(
     site_weight = site.pivot_table(
         index="Coordinate", columns="Timepoint", values="site_weight", aggfunc="first"
     )[timepoints]
-    raw_weight = site.loc[site["Timepoint"] == AGGREGATION_WEIGHT_TIMEPOINT].set_index(
-        "Coordinate"
-    )["raw_weight"]
 
     coordinates = pd.Series(site_lfc.index, index=site_lfc.index)
     positions = position_along_gene(coordinates, region_start, region_end, strand)
@@ -709,8 +712,6 @@ def build_aggregation_data(
     site_lfc.index = positions
     site_weight = site_weight.loc[order]
     site_weight.index = positions
-    raw_weight = raw_weight.loc[order]
-    raw_weight.index = positions
 
     gene_curve = record.loc[timepoints].astype(float)
     deviation = float(((site_lfc * site_weight).sum() - gene_curve).abs().max())
@@ -719,15 +720,38 @@ def build_aggregation_data(
             f"{AGGREGATION_GENE_ID}: the weighted site LFCs deviate from the release "
             f"gene-level row by {deviation:.4f}"
         )
-    logger.info(f"Panel D: {len(site_lfc)} TTAA sites, aggregate deviation {deviation:.2e}")
+
+    insertion_lfc = frame.pivot_table(
+        index=["Coordinate", "Strand"], columns="Timepoint", values="lfc", aggfunc="first"
+    )[timepoints]
+    insertion_weight = frame.pivot_table(
+        index=["Coordinate", "Strand"], columns="Timepoint", values="Weight", aggfunc="first"
+    )[timepoints]
+
+    orientation_index = insertion_lfc.index.to_frame(index=False)
+    insertion_positions = position_along_gene(
+        orientation_index["Coordinate"], region_start, region_end, strand
+    )
+    strand_rank = orientation_index["Strand"].map({"+": 0, "-": 1})
+    insertion_order = np.lexsort((strand_rank.to_numpy(), insertion_positions.to_numpy()))
+    insertion_lfc = insertion_lfc.iloc[insertion_order]
+    insertion_weight = insertion_weight.iloc[insertion_order]
+    insertion_positions = insertion_positions.iloc[insertion_order]
+    insertion_positions.index = insertion_lfc.index
+
+    logger.info(
+        f"Panel D: {len(site_lfc)} TTAA sites, {len(insertion_lfc)} insertion orientations, "
+        f"aggregate deviation {deviation:.2e}"
+    )
 
     return AggregationPanelData(
         gene_name=cast(str, record["Name"]),
         span_bp=region_end - region_start,
         site_lfc=site_lfc,
         site_weight=site_weight,
-        site_raw_weight=raw_weight,
-        high_weight=raw_weight > HIGH_WEIGHT_THRESHOLD,
+        insertion_lfc=insertion_lfc,
+        insertion_weight=insertion_weight,
+        insertion_position=insertion_positions,
         gene_curve=gene_curve,
         model=model,
     )
@@ -746,7 +770,7 @@ def draw_figure(
 ) -> tuple[cns.multipanel, Axes]:
     """Draw the page: A's box, then the B/D row and the C/E/F row.
 
-    Row 2: B coverage (70 pt wide) and D weighted aggregation (333 x 100 pt) to
+    Row 2: B coverage (70 pt wide) and D weighted aggregation (353 x 120 pt) to
     its right. Row 3: C spike-in, E trajectories to its right, then F FACS
     (220 x 100 pt, 2 x 2). Both rows fit the A4 content width.
 
@@ -1116,14 +1140,21 @@ def add_facs_legend(container: Axes) -> None:
 
 # --- Panel D rendering ------------------------------------------------------
 def render_aggregation_panel(container: Axes, data: AggregationPanelData) -> None:
-    """Draw panel D: the mirror profile, the transition block and the aggregate."""
+    """Draw panel D: the insertion map, both heatmaps, transition and aggregate."""
     axes = aggregation_axes(container)
-    render_weight_axis(axes["weight"], data)
-    render_spatial_profile_axis(axes["profile"], data)
-    render_gene_model_axis(axes["model"], data)
+    render_lollipop_axis(axes["lollipop"], data)
+    render_heatmap_axes(axes, data)
     render_transition_axis(axes["transition"])
     render_aggregate_axis(axes["aggregate"], data)
     add_aggregation_legends(axes)
+    container.text(
+        (AGG_LEFT_DECORATION_PT + AGG_LEFT_AXES_WIDTH_PT / 2) / AGG_PANEL_WIDTH_PT,
+        -HEATMAP_X_LABEL_OFFSET_PT / AGG_PANEL_HEIGHT_PT,
+        INSERTION_X_AXIS_LABEL,
+        ha="center",
+        va="top",
+        transform=container.transAxes,
+    )
 
 
 def aggregation_sub_axes_bounds(
@@ -1139,100 +1170,76 @@ def aggregation_sub_axes_bounds(
 
 
 def aggregation_axes(container: Axes) -> dict[str, Axes]:
-    """Create panel D's five inset axes from the fixed point geometry."""
+    """Create panel D's seven inset axes from the fixed point geometry."""
     return {
         name: container.inset_axes(aggregation_sub_axes_bounds(*bounds))
         for name, bounds in AGG_SUB_AXES_PT.items()
     }
 
 
-def generation_colors() -> list[tuple[float, float, float]]:
-    """Return the four generation colours, one hue shaded light to dark."""
-    accent = np.array(to_rgb(ACCENT_COLOR))
-    mixes = np.linspace(
-        GENERATION_COLOR_LIGHT_MIX,
-        GENERATION_COLOR_DARK_MIX,
-        len(AGGREGATION_PROFILE_TIMEPOINTS),
-    )
-    return [tuple(1.0 - mix * (1.0 - accent)) for mix in mixes]
-
-
-def render_weight_axis(ax: Axes, data: AggregationPanelData) -> None:
-    """Draw one lollipop per TTAA site: its -log10(padj) weight above the baseline."""
-    positions = data.site_lfc.index.to_numpy()
-    weights = data.site_raw_weight.to_numpy()
-    is_high = data.high_weight.to_numpy()
-    stem_colors = np.where(
-        is_high, AGGREGATION_HIGH_WEIGHT_COLOR, AGGREGATION_LOW_WEIGHT_COLOR
-    ).tolist()
+def render_lollipop_axis(ax: Axes, data: AggregationPanelData) -> None:
+    """Draw fixed-length stems above/below the gene model: forward up, reverse down."""
+    forward = data.insertion_lfc.index.get_level_values("Strand") == "+"
+    heights = np.where(forward, INSERTION_STEM_HEIGHT, -INSERTION_STEM_HEIGHT)
+    positions = data.insertion_position.to_numpy()
+    stem_colors = np.where(forward, FORWARD_INSERTION_COLOR, REVERSE_INSERTION_COLOR).tolist()
 
     ax.vlines(
         positions,
-        0,
-        weights,
+        0.0,
+        heights,
         colors=stem_colors,
-        linewidth=AGGREGATION_WEIGHT_LINE_WIDTH_PT,
+        linewidth=INSERTION_STEM_LINE_WIDTH_PT,
+        zorder=2,
     )
     ax.scatter(
         positions,
-        weights,
-        s=AGGREGATION_WEIGHT_MARKER_SIZE,
+        heights,
+        s=INSERTION_MARKER_SIZE_PT2,
         color=stem_colors,
         linewidths=0,
         zorder=3,
     )
+    render_gene_model(ax, data)
 
     ax.set_xlim(0, data.span_bp)
-    ax.set_ylim(0, AGGREGATION_WEIGHT_AXIS_MAX)
-    ax.set_yticks(AGGREGATION_WEIGHT_TICKS)
-    ax.set_ylabel(WEIGHT_AXIS_LABEL)
-    ax.set_xticks([])
+    ax.set_ylim(
+        -INSERTION_STEM_HEIGHT - INSERTION_Y_MARGIN,
+        INSERTION_STEM_HEIGHT + INSERTION_Y_MARGIN,
+    )
+    ticks = np.arange(0, data.span_bp + 1, 1000)
+    ax.set_xticks(ticks, [f"{int(tick):,}" for tick in ticks])
+    ax.set_yticks([])
+    ax.tick_params(axis="x", length=0)
+    ax.set_xlabel(MODEL_AXIS_LABEL)
+    for side in ("top", "left", "right", "bottom"):
+        ax.spines[side].set_visible(False)
     ax.set_title(data.gene_name, fontstyle="italic", fontweight="bold", loc="center", pad=2)
 
 
-def render_spatial_profile_axis(ax: Axes, data: AggregationPanelData) -> None:
-    """Draw one insertion-LFC profile per generation across the ORF."""
-    positions = data.site_lfc.index.to_numpy()
-    for color, timepoint in zip(generation_colors(), AGGREGATION_PROFILE_TIMEPOINTS, strict=True):
-        ax.plot(
-            positions,
-            data.site_lfc[timepoint].to_numpy(),
-            color=color,
-            linewidth=AGGREGATION_PROFILE_LINE_WIDTH_PT,
-            solid_capstyle="round",
-            zorder=2,
-        )
-
-    ax.set_xlim(0, data.span_bp)
-    ax.set_ylim(*AGGREGATION_LFC_LIMITS)
-    ax.set_yticks(AGGREGATION_LFC_TICKS)
-    ax.set_ylabel(PROFILE_AXIS_LABEL)
-    ax.set_xticks([])
-    ax.spines["top"].set_visible(False)
-    ax.spines["bottom"].set_visible(False)
-
-
-def render_gene_model_axis(ax: Axes, data: AggregationPanelData) -> None:
-    """Draw the gene model bar: CDS boxes on an intron line, 5' to 3'."""
+def render_gene_model(ax: Axes, data: AggregationPanelData) -> None:
+    """Draw the CDS boxes on an intron line at the stems' shared baseline."""
     coding = data.model.loc[data.model["Feature"] == "CDS"]
     ax.hlines(
-        GENE_MODEL_BASELINE_Y,
+        0.0,
         0,
         data.span_bp,
         color=GENE_MODEL_COLOR,
         linewidth=GENE_MODEL_LINE_WIDTH_PT,
+        zorder=4,
     )
     ax.barh(
-        GENE_MODEL_BASELINE_Y,
+        0.0,
         coding["hi"] - coding["lo"],
         left=coding["lo"],
         height=GENE_MODEL_BAR_HEIGHT,
         color=GENE_MODEL_COLOR,
         edgecolor="none",
+        zorder=4,
     )
     ax.annotate(
         "5'",
-        xy=(0, GENE_MODEL_BASELINE_Y),
+        xy=(0.0, 0.0),
         xytext=(-GENE_MODEL_END_LABEL_PAD_PT, 0),
         textcoords="offset points",
         ha="right",
@@ -1241,7 +1248,7 @@ def render_gene_model_axis(ax: Axes, data: AggregationPanelData) -> None:
     )
     ax.annotate(
         "3'",
-        xy=(data.span_bp, GENE_MODEL_BASELINE_Y),
+        xy=(data.span_bp, 0.0),
         xytext=(GENE_MODEL_END_LABEL_PAD_PT, 0),
         textcoords="offset points",
         ha="left",
@@ -1249,15 +1256,81 @@ def render_gene_model_axis(ax: Axes, data: AggregationPanelData) -> None:
         clip_on=False,
     )
 
-    ax.set_xlim(0, data.span_bp)
-    ax.set_ylim(0, 1)
-    ax.set_yticks([])
-    ticks = np.arange(0, data.span_bp + 1, 1000)
-    ax.set_xticks(ticks, [f"{int(tick):,}" for tick in ticks])
-    ax.tick_params(axis="x", length=0)
-    ax.set_xlabel(MODEL_AXIS_LABEL)
-    for side in ("top", "left", "right", "bottom"):
+
+def render_heatmap_axes(axes: dict[str, Axes], data: AggregationPanelData) -> None:
+    """Draw the stacked insertion-LFC and normalised-weight heatmaps and their depth scales."""
+    render_heatmap(
+        axes["lfc"],
+        data.insertion_lfc.T,
+        cmap=INSERTION_LFC_CMAP,
+        norm=Normalize(*INSERTION_LFC_HEATMAP_LIMITS),
+    )
+    render_heatmap(
+        axes["weight_map"],
+        data.insertion_weight.T,
+        cmap=INSERTION_WEIGHT_CMAP,
+        norm=Normalize(0.0, INSERTION_WEIGHT_HEATMAP_MAX),
+    )
+    render_heatmap_scale(
+        axes["lfc_scale"], INSERTION_LFC_CMAP, INSERTION_LFC_HEATMAP_LIMITS, LFC_HEATMAP_LABEL
+    )
+    render_heatmap_scale(
+        axes["weight_scale"],
+        INSERTION_WEIGHT_CMAP,
+        (0.0, INSERTION_WEIGHT_HEATMAP_MAX),
+        WEIGHT_HEATMAP_LABEL,
+    )
+    axes["lfc"].set_ylabel(GENERATION_Y_AXIS_LABEL)
+
+
+def render_heatmap(ax: Axes, matrix: pd.DataFrame, *, cmap: Colormap, norm: Normalize) -> None:
+    """Draw one generation x insertion heatmap, insertions ordered 5' to 3' left to right."""
+    ax.imshow(
+        matrix.to_numpy(),
+        aspect="auto",
+        interpolation="nearest",
+        cmap=cmap,
+        norm=norm,
+    )
+    ax.set_xticks([])
+    ax.set_yticks(np.arange(len(GENERATION_COLUMNS)), GENERATION_TICK_LABELS)
+    ax.tick_params(axis="y", length=0, pad=1, labelsize=HEATMAP_TICK_FONT_PT)
+    for side in ("top", "right", "left", "bottom"):
         ax.spines[side].set_visible(False)
+
+
+def render_heatmap_scale(ax: Axes, cmap: Colormap, limits: tuple[float, float], label: str) -> None:
+    """Draw a right-aligned third-width strip, its centred range and the heatmap title."""
+    ax.set_axis_off()
+    strip_left = 1.0 - HEATMAP_SCALE_STRIP_WIDTH
+    strip_right = 1.0
+    gradient = np.linspace(0.0, 1.0, 256)[np.newaxis, :]
+    ax.imshow(
+        gradient,
+        aspect="auto",
+        cmap=cmap,
+        extent=(strip_left, strip_right, HEATMAP_SCALE_STRIP_BOTTOM, HEATMAP_SCALE_STRIP_TOP),
+        interpolation="bilinear",
+    )
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.0)
+    ax.text(
+        0.0,
+        HEATMAP_SCALE_TITLE_Y,
+        label,
+        ha="left",
+        va="center",
+        fontsize=HEATMAP_SCALE_TITLE_FONT_PT,
+    )
+    low, high = limits
+    ax.text(
+        (strip_left + strip_right) / 2,
+        HEATMAP_SCALE_TEXT_Y,
+        f"{low:g} → {high:g}",
+        ha="center",
+        va="center",
+        fontsize=HEATMAP_SCALE_TEXT_FONT_PT,
+    )
 
 
 def render_transition_axis(ax: Axes) -> None:
@@ -1312,40 +1385,21 @@ def render_aggregate_axis(ax: Axes, data: AggregationPanelData) -> None:
 
 
 def add_aggregation_legends(axes: dict[str, Axes]) -> None:
-    """Draw panel D's three legends: weight class, generation ramp, series."""
-    weight_swatches = [
-        Line2D([], [], color=color, linewidth=0.8, marker="o", markersize=2.5, label=label)
+    """Draw panel D's two legends: insertion direction and the aggregate series."""
+    direction_swatches = [
+        Line2D([], [], marker="o", linestyle="none", markersize=3, color=color, label=label)
         for color, label in zip(
-            (AGGREGATION_HIGH_WEIGHT_COLOR, AGGREGATION_LOW_WEIGHT_COLOR),
-            WEIGHT_LEGEND_LABELS,
+            (FORWARD_INSERTION_COLOR, REVERSE_INSERTION_COLOR),
+            DIRECTION_LEGEND_LABELS,
             strict=True,
         )
     ]
     add_unframed_legend(
-        axes["weight"],
+        axes["lollipop"],
         columns=1,
-        handles=weight_swatches,
-        loc="upper left",
-        anchor=(1.0, 1.0),
-    )
-
-    generation_swatches = [
-        Line2D(
-            [],
-            [],
-            color=color,
-            linewidth=AGGREGATION_PROFILE_LINE_WIDTH_PT,
-            label=label,
-        )
-        for color, label in zip(generation_colors(), GENERATION_TICK_LABELS[1:], strict=True)
-    ]
-    add_unframed_legend(
-        axes["transition"],
-        columns=1,
-        title=GENERATIONS_LEGEND_TITLE,
-        handles=generation_swatches,
-        loc="lower left",
-        anchor=(0.0, 0.0),
+        handles=direction_swatches,
+        loc="center left",
+        anchor=(1.12, 0.5),
     )
 
     aggregate_swatches = [
@@ -1485,7 +1539,6 @@ def run(config: Figure1Config) -> tuple[float, float]:
     aggregation = build_aggregation_data(
         gene_lfc,
         read_tsv(config.insertion_lfc, INSERTION_LFC_COLUMNS),
-        read_tsv(config.insertion_padj, INSERTION_PADJ_COLUMNS),
         read_tsv(config.insertion_weights, INSERTION_WEIGHT_COLUMNS),
         read_gene_intervals(config.gene_intervals, GENE_INTERVAL_COLUMNS),
     )
@@ -1532,9 +1585,6 @@ def parse_args() -> argparse.Namespace:
         "--insertion-lfc", type=Path, required=True, help="Release insertion-level LFC TSV"
     )
     parser.add_argument(
-        "--insertion-padj", type=Path, required=True, help="Release insertion-level padj TSV"
-    )
-    parser.add_argument(
         "--insertion-weights", type=Path, required=True, help="Release insertion weights TSV"
     )
     parser.add_argument(
@@ -1566,7 +1616,6 @@ def main() -> int:
         gene_lfc=args.gene_lfc,
         facs=args.facs,
         insertion_lfc=args.insertion_lfc,
-        insertion_padj=args.insertion_padj,
         insertion_weights=args.insertion_weights,
         gene_intervals=args.gene_intervals,
         schematic=args.schematic,

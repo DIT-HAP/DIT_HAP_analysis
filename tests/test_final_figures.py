@@ -148,7 +148,7 @@ def _gene_lfc_with_aggregation() -> pd.DataFrame:
     return pd.concat([_gene_lfc_table(), worked_gene], ignore_index=True)
 
 
-def _insertion_tables() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+def _insertion_tables() -> tuple[pd.DataFrame, pd.DataFrame]:
     """Two TTAA sites on one plus-strand gene; site 1,200 carries both orientations."""
     keys = ["Chr", "Coordinate", "Strand", "Target"]
     lfc = pd.DataFrame(
@@ -156,14 +156,6 @@ def _insertion_tables() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
             ("I", 1200, "+", "TTAA", 0.0, -2.0, -4.0, -6.0, -7.0),
             ("I", 1200, "-", "TTAA", 0.0, -4.0, -4.0, -6.0, -7.0),
             ("I", 1800, "+", "TTAA", 0.0, 0.5, 0.2, 0.1, 0.0),
-        ],
-        columns=[*keys, *GENERATION_COLUMNS],
-    )
-    padj = pd.DataFrame(
-        [
-            ("I", 1200, "+", "TTAA", 1.0, 1e-4, 1e-5, 1e-6, 1e-6),
-            ("I", 1200, "-", "TTAA", 1.0, 1e-5, 1e-5, 1e-6, 1e-6),
-            ("I", 1800, "+", "TTAA", 1.0, 0.8, 0.5, 0.3, 0.9),
         ],
         columns=[*keys, *GENERATION_COLUMNS],
     )
@@ -175,7 +167,7 @@ def _insertion_tables() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
         ],
         columns=[*keys, "Timepoint", "Weight", "Systematic ID"],
     )
-    return lfc, padj, weights
+    return lfc, weights
 
 
 def _gene_intervals() -> pd.DataFrame:
@@ -278,7 +270,6 @@ def figure1_inputs(tmp_path: Path) -> Figure1Config:
     gene_lfc = tmp_path / "gene_lfc.tsv"
     facs = tmp_path / "facs.xlsx"
     insertion_lfc = tmp_path / "insertion_lfc.tsv"
-    insertion_padj = tmp_path / "insertion_padj.tsv"
     insertion_weights = tmp_path / "insertion_weights.tsv"
     gene_intervals = tmp_path / "coding_gene_primary_transcripts.bed"
     schematic = tmp_path / "figure1a.pdf"
@@ -287,9 +278,8 @@ def figure1_inputs(tmp_path: Path) -> Figure1Config:
     _spikein_table().to_csv(spikein, sep="\t", index=False)
     _gene_lfc_with_aggregation().to_csv(gene_lfc, sep="\t", index=False)
     _facs_table().to_excel(facs, index=False)
-    site_lfc, site_padj, site_weights = _insertion_tables()
+    site_lfc, site_weights = _insertion_tables()
     site_lfc.to_csv(insertion_lfc, sep="\t", index=False)
-    site_padj.to_csv(insertion_padj, sep="\t", index=False)
     site_weights.to_csv(insertion_weights, sep="\t", index=False)
     intervals = _gene_intervals().rename(columns={"Chr": "#Chr"})
     intervals.to_csv(gene_intervals, sep="\t", index=False)
@@ -301,7 +291,6 @@ def figure1_inputs(tmp_path: Path) -> Figure1Config:
         gene_lfc=gene_lfc,
         facs=facs,
         insertion_lfc=insertion_lfc,
-        insertion_padj=insertion_padj,
         insertion_weights=insertion_weights,
         gene_intervals=gene_intervals,
         schematic=schematic,
@@ -339,11 +328,10 @@ def test_draw_figure_places_the_two_column_grid():
     spikein = build_spikein_frame(_spikein_table())
     trajectory = build_trajectory_frame(_gene_lfc_table())
     facs_comparison = build_facs_comparison_frame(_facs_table(), _gene_lfc_table())
-    insertion_lfc, insertion_padj, insertion_weights = _insertion_tables()
+    insertion_lfc, insertion_weights = _insertion_tables()
     aggregation = build_aggregation_data(
         _gene_lfc_with_aggregation(),
         insertion_lfc,
-        insertion_padj,
         insertion_weights,
         _gene_intervals(),
     )
@@ -483,11 +471,10 @@ def test_facs_comparison_keeps_only_the_shown_genes():
 
 def test_aggregation_data_reproduces_the_gene_level_curve():
     """Two orientations collapse to one site and the weighted sites sum to the release row."""
-    insertion_lfc, insertion_padj, insertion_weights = _insertion_tables()
+    insertion_lfc, insertion_weights = _insertion_tables()
     data = build_aggregation_data(
         _gene_lfc_with_aggregation(),
         insertion_lfc,
-        insertion_padj,
         insertion_weights,
         _gene_intervals(),
     )
@@ -497,7 +484,11 @@ def test_aggregation_data_reproduces_the_gene_level_curve():
     # Site 1,200's two orientations (-2 and -4 at YES1) average by their weights.
     assert data.site_lfc.loc[200.0, "YES1"] == pytest.approx(-8.0 / 3.0)
     assert data.gene_curve.to_list() == pytest.approx([0.0, -1.4, -2.32, -3.56, -4.2])
-    assert data.high_weight.to_list() == [True, False]
+    # One heatmap row per orientation, forward before reverse at the shared site.
+    assert list(data.insertion_position) == pytest.approx([200.0, 200.0, 800.0])
+    assert data.insertion_lfc.loc[(1200, "-"), "YES1"] == pytest.approx(-4.0)
+    assert data.insertion_weight.loc[(1200, "+"), "YES4"] == pytest.approx(0.4)
+    assert data.model.loc[data.model["Feature"] == "CDS", "lo"].to_list() == [0.0, 500.0]
     assert (data.site_lfc * data.site_weight).sum().to_list() == pytest.approx(
         data.gene_curve.to_list()
     )
@@ -505,13 +496,12 @@ def test_aggregation_data_reproduces_the_gene_level_curve():
 
 def test_aggregation_data_rejects_a_missing_gene_row():
     """Panel D is pinned to one gene; a gene-level table without it cannot draw."""
-    insertion_lfc, insertion_padj, insertion_weights = _insertion_tables()
+    insertion_lfc, insertion_weights = _insertion_tables()
 
     with pytest.raises(ValueError, match="exactly one"):
         build_aggregation_data(
             _gene_lfc_table(),
             insertion_lfc,
-            insertion_padj,
             insertion_weights,
             _gene_intervals(),
         )

@@ -12,7 +12,7 @@
 - 环境：`workflow/envs/final_figures.yml`（cnsplots 0.8.0 + pypdf + poppler）。
 - 脚本**不 import 任何 stage renderer**，只读上游已产出的表，改图不会触发其它 stage 的重算；唯一共享依赖是 house-style 库 `workflow/src/figures.py` 里的纯绘图 helper，以及 `workflow/scripts/figures/figure_limits.py` 里的 DR/DL 轴范围常量。
 - DR/DL 轴范围：所有图的 DR / DL 轴统一取 `figure_limits.py` 的 `DR_AXIS_LIMITS = (−1.5, 0.3)` 与 `DL_AXIS_LIMITS = (0, 10)`（数值来自 Figure 2 panel C）。超出窗口的点不画——最终图关闭了 scatter 裁剪，画出去会落到坐标区外；新增 DR/DL 面板时导入这两个常量与 `inside_limits()`，不要再按各图数据极值推导。
-- 圆点裁剪：`unclip_scatter_markers()` 把 `Axes.scatter` 的默认 `clip_on` 改为 `False`。matplotlib 默认按坐标区矩形裁剪，贴在轴限上的圆点（如 Figure 1 D 权重轴顶、ORF 两端，Figure 3 D 与 Figure 4 的 DL=0 底边）会被削成半圆；改为不裁剪后圆心在框内的点整圆绘制，拟合线/轨迹线仍照常裁剪。五个最终图统一调用 `figures.apply_final_figure_style()`（= `apply_house_style(panel_label_pad_pt=0)` + 该补丁）；pipeline 的 stage 图仍只调 `apply_house_style()`，因为它们的坐标轴会故意截断离群点，不裁剪会把点画到框外。
+- 圆点裁剪：`unclip_scatter_markers()` 把 `Axes.scatter` 的默认 `clip_on` 改为 `False`。matplotlib 默认按坐标区矩形裁剪，贴在轴限上的圆点（如 Figure 1 D 插入图的 ORF 两端，Figure 3 D 与 Figure 4 的 DL=0 底边）会被削成半圆；改为不裁剪后圆心在框内的点整圆绘制，拟合线/轨迹线仍照常裁剪。五个最终图统一调用 `figures.apply_final_figure_style()`（= `apply_house_style(panel_label_pad_pt=0)` + 该补丁）；pipeline 的 stage 图仍只调 `apply_house_style()`，因为它们的坐标轴会故意截断离群点，不裁剪会把点画到框外。
 
 **重建单张图**（worktree 里必须带 `--directory`）：
 
@@ -140,22 +140,22 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 
 ---
 
-### Panel F — 从 insertion level 到 gene level 的加权聚合（cdc7 实例）
+### Panel F — 从 insertion level 到 gene level 的加权聚合（cdc7 实例；figure 中为 Panel D）
 
 | 要素 | 内容 |
 |---|---|
-| 输入 | `<HD_DIT_HAP release>/insertion_level/LFC.tsv`（每插入方向一行 × YES0…YES4）、`insertion_level/padj.tsv`（同形状，画棒棒糖权重）、`insertion_level/insertion_weights.tsv`（长表：插入 × 时间点的基因内归一化权重，同基因-时间点求和为 1）、`gene_level/LFC.tsv`（右侧珊瑚色基因级曲线）、`resources/external/pombase/<version>/genome_region/coding_gene_primary_transcripts.bed`（primary transcript 的 CDS/intron 分段） |
-| 必需列 | release 三表：`Chr`、`Coordinate`、`Strand`、`Target` + `YES0`…`YES4`，weights 另加 `Timepoint`、`Weight`、`Systematic ID`；BED：`#Chr`、`Systematic ID`、`Feature`、`Start`、`End`、`Strand`、`ParentalRegion_start`、`ParentalRegion_end`（缺列在 I/O 边界直接报错） |
-| 示例基因 | 固定在 `AGGREGATION_GENE_ID = SPBC21.06c`（cdc7）；选它而不是逐次挑：在 inviable 基因里，它是唯一同时有 ≥10 个测得 TTAA 位点、跨过 ORF 10/10 个 10% 分箱、且有 ≥3 个末端位点在 12.5 代仍停在 0 附近（LFC > −0.5）又带内含子的基因。换基因只改这一个常量，但聚合核对（见下）会要求该基因在 gene-level 表里存在 |
-| 变换 | ① 三条 release 表（LFC / padj / weights）按 4 级插入键 + `Timepoint` 拼成一张长表；每个位点的两个 TTAA 方向是独立测量，但共享同一物理坐标，故按 `Coordinate × Timepoint` 合并：`site_weight = ΣWeight`、`site_lfc = Σ(Weight·LFC)/site_weight`（权重加权平均，合并前后基因级总和严格不变）。② 每个位点的 `raw_weight = −log10(clip(padj, 1e-6, 1−1e-6))`，取 YES4（12.5 代）并对其两个方向取均值，作为棒棒糖高度；`padj < 0.05`（即 `raw_weight > 1.301`）画高权重色，其余画灰。③ 坐标换到 ORF 坐标：plus 链 `coord − ParentalRegion_start`、minus 链 `ParentalRegion_end − coord`，所以 5′ 在左、3′ 在右且保留真实 bp 间距。④ 右侧灰色轨迹用 YES0…YES4 全五个时间点，珊瑚色曲线直接取 release 的 gene-level 行，不重算发布的数字 |
-| 聚合核对 | 画之前把 `Σ(site_weight · site_lfc)` 与 release 的 gene-level 行逐时间点比较；偏差 > `AGGREGATION_TOLERANCE = 1e-2` 直接报错（实测 3.63e-4，覆盖 release 的三位小数舍入）。这一步只防图内 join 错位，不改变任何发布值 |
-| 画法 | **左**：上下两层共享 x、无垂直间距；上层 `vlines + scatter` 棒棒糖（高权重 palette 1 青 `#2f7e8f`、低权重 house 灰 `#A3A3A3`，竖线 **1.0 pt**、圆点 **20 pt²**），y 0–6.4（权重上限 6 是上游 clip 的结果，轴顶只留刻度余量；圆点已全局不裁剪）；下层四条空间剖面折线（每个世代一条，按位点坐标顺序连），**同一珊瑚色相加白从浅（2.4 代，35% 色）到深（12.5 代，100% 色）**，线宽 **2 pt**，不画点；最下方基因结构条 = 一条 0.5 pt 横线（intron）+ CDS `barh` 实心块（**palette 3 蓝 `#4e5a8a`**，块高 0.5 的 axes 高度 ≈ 7.5 pt），5′/3′ 标在 bar 的左右两端、与 bar 共用 `GENE_MODEL_BASELINE_Y` 并 `va="center"`（严格纵向居中）；基因名 `cdc7` 斜体加粗、在左侧 120 pt 块上**水平居中**（`set_title(loc="center")`）。**中**：黑色右箭头 + 上方 `Weighted aggregation` + 下方单行公式 `LFC_gene,t = Σ(w_i·LFC_i,t)/Σw_i`（mathtext 7 pt，斜杠式而非堆叠分式，好让 120 pt 高的中间块与上下图例各留约 10 pt 等距）。**右**：每个位点一条灰轨迹（**1.0 pt**、alpha 0.3，含 YES0），上面一条珊瑚粗线（palette 0，**3.0 pt**）画 gene-level；零线灰虚线 |
-| 图例 | 三组、全部无边框；中间块自上而下：① `High weight`/`Low weight`（weight axes 右侧，**一列两行**，图例上缘与 weight y 轴顶端齐平）→ ② `Weighted aggregation` + 箭头 + 公式（公式块与上下两个图例各留约 **10 pt** 等距）→ ③ `Generations`（过渡 axes **左下、一列**，标题在上、四个色块竖排，左缘与 ① 左对齐）；`Insertion-level LFC`/`Gene-level LFC` 在 aggregate axes **顶部、一列两行**，两行中线正好落在 y 轴顶端（图例跨出 axes 上缘），水平锚点 **0.7**（偏右） |
-| 轴 | 左上层 `Weight (−log10 padj)`、y 刻度 0/2/4/6；左下层 `LFC (log₂)`、y 刻度 0/−2/−4/−6/−8；两层在 y = 0 处共用一条**可见的 x 轴线**（weight axes 的 bottom spine，0.5 pt），profile 不再画灰色虚线零线；x 刻度短线全部去掉，只有刻度标签（0/1,000/2,000/3,000，千分位）出现在基因条**下方**的 26 pt 装饰带里，下面接 `Position along gene (bp)`；右图 x `Generations`（0/2.4/5.6/9.1/12.5）、y `Gene-level LFC (log₂)`，刻度仍为 0…−8，但 y 轴上限留到 **+1.5**，让 y = 0 虚线不贴顶、也给跨出上缘的两行图例留出空间（0 以上无刻度） |
-| 版式 | 容器 **400 × 120** pt；左侧装饰 30 pt、左 axes 宽 **120** pt；上层 **120 × 30**、下层 **120 × 75**、基因条 **120 × 15**（三层相加正好 120）；中间过渡区 **100 × 120**、右 axes **120 × 120**（左缘 x = 280）；三块之间的横向间距为 0（靠 inset 内部留白分开）；x 刻度标签 + 标题放在容器下方 **26 pt** 的 `margin_bottom` 里；所有几何常量在脚本顶部，改一个轴宽/高，右侧起点与画布高度自动重算 |
+| 输入 | `<HD_DIT_HAP release>/insertion_level/LFC.tsv`（每插入方向一行 × YES0…YES4）、`insertion_level/insertion_weights.tsv`（长表：插入 × 时间点的基因内归一化权重，同基因-时间点求和为 1）、`gene_level/LFC.tsv`（右侧珊瑚色基因级曲线）、`resources/external/pombase/<version>/genome_region/coding_gene_primary_transcripts.bed`（primary transcript 的 CDS/intron 分段与 ORF 边界） |
+| 必需列 | release 两表：`Chr`、`Coordinate`、`Strand`、`Target` + `YES0`…`YES4`，weights 另加 `Timepoint`、`Weight`、`Systematic ID`；BED：`Systematic ID`、`Feature`、`Start`、`End`、`Strand`、`ParentalRegion_start`、`ParentalRegion_end`（缺列在 I/O 边界直接报错） |
+| 示例基因 | 固定在 `AGGREGATION_GENE_ID = SPBC21.06c`（cdc7）；选它而不是逐次挑：在 inviable 基因里，它是唯一同时有 ≥10 个测得 TTAA 位点跨过 ORF、且有 ≥3 个末端位点在 12.5 代仍停在 0 附近（LFC > −0.5）的基因。换基因只改这一个常量，但聚合核对（见下）会要求该基因在 gene-level 表里存在 |
+| 变换 | ① `LFC.tsv` 与 `insertion_weights.tsv` 按 4 级插入键 + `Timepoint` 拼成一张长表（每个插入方向一行 × 5 个时间点）。② **左块逐方向**：每个插入方向直接取该行的 `lfc`（LFC 热图）与 `Weight`（权重热图，基因-时间点内归一化），棒棒糖只标该位点有没有 + / − 插入，不再编码权重或显著性。③ **右块与核对仍按位点合并**：同一坐标的 +/− 两方向共享物理位点，`site_weight = ΣWeight`、`site_lfc = Σ(Weight·LFC)/site_weight`；右侧灰色轨迹画位点级 `site_lfc`。④ 坐标换到 ORF 坐标：plus 链 `coord − ParentalRegion_start`、minus 链 `ParentalRegion_end − coord`；插入与热图列都按位置排序，同一位点先 +（forward）后 −（reverse） |
+| 聚合核对 | 画之前把 `Σ(site_weight · site_lfc)` 与 release 的 gene-level 行逐时间点比较；偏差 > `AGGREGATION_TOLERANCE = 1e-2` 直接报错（实测 3.79e-4，覆盖 release 的三位小数舍入）。这一步只防图内 join 错位，不改变任何发布值 |
+| 画法 | **左块 = 上插入图 + 上下两个热图**。上 **22 pt**：`vlines + scatter` 双向插入图，x = ORF 坐标，forward (+) 固定向上 `+1`、reverse (−) 固定向下 `−1`，**高度不编码任何量**；forward 用 palette 2 赭黄 `#e1a22e`、reverse 用 palette 6 紫 `#8b6fa8`，竖线 0.8 pt、圆点 10 pt²；y 轴无刻度、无标题。同一 axes 的 y = 0 处画**基因模型**：intron 一条 0.5 pt 横线 + CDS `barh` 实心块（palette 3 蓝 `#4e5a8a`，高 0.5 数据单位），画在插入之上，插入茎像从基因体上下长出；bar 两端外标 `5'` / `3'`（1 pt offset，`clip_on=False`）。下方 76 pt 上下叠两个 `imshow` 热图（`aspect="auto"`、`interpolation="nearest"`）：**上 = 插入 LFC、下 = 归一化权重**；两者的 **x 轴 = 42 个插入方向**（按 5′→3′ 从左到右，同一位点 + 左 − 右）、**y 轴 = 5 个世代 YES0…YES4**（从上到下）。LFC 用珊瑚 accent 单色相 ramp（深珊瑚 `-8` → 白 `0.6`，`Normalize(-8, 0.6)`），权重用白 → 青 single-hue ramp（`Normalize(0, 0.14)`）。每个热图上方 10 pt 带内：名称（`log₂ LFC` / `Weight`）作标题放**热图左上**；**1/3 宽**的渐变条**右缘与热图右缘对齐**，范围文字（`-8 → 0.6` / `0 → 0.14`）在条正下方**居中**。**中/右**：过渡箭头、`Weighted aggregation`、单行公式现在整体**垂直居中**于 120 pt 面板，右侧 aggregate 本身不变（灰色位点轨迹 1.0 pt、alpha 0.3，珊瑚 gene-level 3.0 pt；零线灰虚线） |
+| 图例 | 插入图右侧一组无边框、**一列两行**：`Forward (+)` / `Reverse (-)`（赭黄/紫圆点，与实际 marker 同形同色）；`loc="center left"`、锚点 `(1.12, 0.5)`，即图例整体与插入图 axes **上下中心对齐**。右侧 `Insertion-level LFC`/`Gene-level LFC` 保持原样（aggregate axes 顶部、一列两行、水平锚点 0.7） |
+| 轴 | 插入图：x = ORF 坐标（0/1,000/2,000/3,000，千分位）+ `Position along gene (bp)`；y 无刻度。两个热图：x = 插入方向（42 列，无刻度），容器 `text()` 在下方写 `Insertions (5'→3')`；y = `Generations`（0/2.4/5.6/9.1/12.5，4.5 pt；`Generations` 标题只在上面那个热图左侧）。右侧 aggregate x `Generations`、y `Gene-level LFC (log₂)`，刻度 0…−8、y 上限 +1.5 不变 |
+| 版式 | 容器仍 **353.33 × 120** pt；左装饰 25 pt、左 axes 宽 100 pt。上插入图 **100 × 22**，其 bp 刻度 + 坐标轴标题占 **18 pt**；下方 **76 pt** 给两个热图：每个 block 34 pt（图像 24 + 上方 scale 带 10），中间 **8 pt** 缝；热图区与 bp 装饰带之间再留 **4 pt**。中间过渡区 **103.33 × 120**、右 axes **100 × 120** 不变；热图下方 26 pt `margin_bottom` 放 `Insertions (5'→3')` |
 | 产物 | 并入 `figure1.pdf` |
 
-数据口径：权重来自上游 `-log10(padj)` 再按基因-时间点归一化；棒棒糖画的是**归一化前**的 `−log10(padj)`（YES4），所以高度上限恰好是 6——这是 `padj` 被 clip 到 `1e-6` 的结果，不是坐标轴人为截断。两个插入方向的 `Weight` 相加即该位点的归一化权重；`site_lfc` 是这两个方向的权重加权均值，因此 `Σ(site_weight · site_lfc)` 与逐方向求和完全等价，右侧珊瑚曲线可由灰色轨迹严格复现。
+数据口径：权重来自上游 `-log10(padj)` 再按基因-时间点归一化；新图的棒棒糖只表示"该位点有 + / − 插入"，不再画 padj 或归一化权重。热图画的是**归一化后**的 `Weight`（与公式里的 `w_i` 同一口径）；由于 YES0 的 LFC 恒为 0、YES0/YES1 的权重在基因内均匀，LFC 热图最上面一行与权重热图最上面两行是平色。两个方向的 `Weight` 相加即该位点的归一化权重；`site_lfc` 是这两个方向的权重加权均值，因此 `Σ(site_weight · site_lfc)` 与逐方向求和完全等价，右侧珊瑚曲线可由灰色轨迹严格复现。
 
 ---
 
@@ -189,16 +189,23 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 | `FACS_LEFT_DECORATION_PT` | 34 | E 的 y 刻度标签 + 共享 y 标题 |
 | `FACS_LFC_SIGN` | −1 | FACS LFC 符号翻转，与 release 的"耗竭为负"对齐 |
 | `AGGREGATION_GENE_ID` | `SPBC21.06c` | F 的示例基因（cdc7，固定不做逐次选择） |
-| `AGG_PANEL_WIDTH_PT` / `AGG_PANEL_HEIGHT_PT` | 400 / 120 | F 容器尺寸（左侧三层相加正好 120） |
-| `AGG_LEFT_DECORATION_PT` / `AGG_LEFT_AXES_WIDTH_PT` | 30 / 120 | F 左侧 y 装饰宽、镜像剖面的 axes 宽 |
-| `AGG_WEIGHT_HEIGHT_PT` / `AGG_LFC_HEIGHT_PT` / `AGG_GENE_AXES_HEIGHT_PT` | 30 / 75 / 15 | 权重区 / LFC 区 / 基因条高度（30 : 75 = 1 : 2.5，合计 120） |
-| `AGG_TRANSITION_WIDTH_PT` / `AGG_TRANSITION_HEIGHT_PT` | 100 / 120 | 中间过渡区尺寸 |
-| `AGG_RIGHT_DECORATION_PT` / `AGG_RIGHT_X_PT` | 30 / 280 | 右侧 y 装饰宽、aggregate axes 左缘 |
-| `AGG_BELOW_DECORATION_PT` | 26 | F 的 x 刻度标签 + x 标题装饰带（`margin_bottom`） |
-| `AGGREGATION_WEIGHT_LINE_WIDTH_PT` / `AGGREGATION_WEIGHT_MARKER_SIZE` | 1.0 / 20 | 棒棒糖竖线宽、圆点面积（pt²） |
-| `AGGREGATION_PROFILE_LINE_WIDTH_PT` / `AGGREGATION_INSERTION_LINE_WIDTH_PT` / `AGGREGATION_GENE_LINE_WIDTH_PT` | 2.0 / 1.0 / 3.0 | 左下层剖面、右侧灰轨迹、右侧 gene-level 曲线线宽 |
-| `GENERATION_COLOR_LIGHT_MIX` / `GENERATION_COLOR_DARK_MIX` | 0.35 / 1.0 | 世代单色珊瑚加白比例（浅 → 深） |
-| `GENE_MODEL_COLOR` | palette 3 `#4e5a8a` | 基因结构条的蓝色（用户指定） |
+| `AGG_PANEL_WIDTH_PT` / `AGG_PANEL_HEIGHT_PT` | 353.33 / 120 | D 容器尺寸（左块 22+18+80 = 120） |
+| `AGG_LEFT_DECORATION_PT` / `AGG_LEFT_AXES_WIDTH_PT` | 25 / 100 | D 左侧 y 装饰宽、插入图与热图区总宽 |
+| `AGG_LOLLIPOP_HEIGHT_PT` / `AGG_GENE_X_DECORATION_PT` | 22 / 18 | 上插入图高度、其 bp 刻度 + 标题占高 |
+| `AGG_HEATMAP_SCALE_BAND_PT` / `AGG_HEATMAP_IMAGE_HEIGHT_PT` / `AGG_HEATMAP_GAP_PT` | 10 / 24 / 8 | 每热图上方 scale 带、热图本体、两热图间缝（两个 34 pt block + 8 = 76，另 4 pt 留给 bp 带） |
+| `AGG_TRANSITION_WIDTH_PT` / `AGG_TRANSITION_HEIGHT_PT` | 103.33 / 120 | 中间过渡区尺寸 |
+| `AGG_RIGHT_DECORATION_PT` / `AGG_RIGHT_X_PT` | 25 / 253.33 | 右侧 y 装饰宽、aggregate axes 左缘 |
+| `AGG_BELOW_DECORATION_PT` | 26 | D 的 `Insertions (5'→3')` 装饰带（`margin_bottom`） |
+| `INSERTION_STEM_LINE_WIDTH_PT` / `INSERTION_MARKER_SIZE_PT2` | 0.8 / 10 | 插入图竖线宽、圆点面积（pt²） |
+| `INSERTION_STEM_HEIGHT` / `INSERTION_Y_MARGIN` | 1.0 / 0.35 | 固定茎长（不再编码权重）、上下留白 |
+| `FORWARD_INSERTION_COLOR` / `REVERSE_INSERTION_COLOR` | palette 2 `#e1a22e` / palette 6 `#8b6fa8` | forward / reverse 的两种颜色 |
+| `GENE_MODEL_COLOR` / `GENE_MODEL_BAR_HEIGHT` / `GENE_MODEL_LINE_WIDTH_PT` | palette 3 `#4e5a8a` / 0.5 / 0.5 | 基因模型 CDS 块与 intron 线 |
+| `GENE_MODEL_END_LABEL_PAD_PT` | 1.0 | `5'` / `3'` 相对 bar 两端的横向 offset |
+| `AGGREGATION_INSERTION_LINE_WIDTH_PT` / `AGGREGATION_GENE_LINE_WIDTH_PT` | 1.0 / 3.0 | 右侧灰轨迹、右侧 gene-level 曲线线宽 |
+| `INSERTION_LFC_HEATMAP_LIMITS` / `INSERTION_WEIGHT_HEATMAP_MAX` | (−8, 0.6) / 0.14 | 两个热图的色阶范围（LFC 深珊瑚→白，权重白→青） |
+| `HEATMAP_SCALE_STRIP_WIDTH` / `HEATMAP_SCALE_TITLE_Y` / `HEATMAP_SCALE_TEXT_Y` | 1/3 / 0.70 / 0.25 | 渐变条宽度（右对齐）、标题纵向位置、范围文字纵向位置 |
+| `HEATMAP_TICK_FONT_PT` / `HEATMAP_SCALE_TITLE_FONT_PT` | 4.5 / 5.0 | 世代行标签、scale 带文字字号 |
+| `AGG_ARROW_Y` / `AGG_LABEL_Y` / `AGG_FORMULA_Y` | 0.48 / 0.52 / 0.44 | 中间过渡块箭头/标题/公式的纵向位置（整体居中于 120 pt） |
 | `AGGREGATE_HEADROOM` | 1.5 | 右图 y = 0 上方的空带（给两行图例；刻度仍到 0） |
 | `AGGREGATION_TOLERANCE` | 1e-2 | 图内加权聚合与 release gene-level 行的最大允许偏差 |
 

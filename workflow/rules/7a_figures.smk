@@ -73,16 +73,12 @@ rule plot_figure1:
         # Panel E: FACS depletion curves measured outside the pipeline, one row
         # per gene x strain x timepoint.
         facs="resources/curated/FACS_depletion_curves_from_XH.xlsx",
-        # Panel F: the release's insertion-level tables provide the per-site LFCs,
-        # adjusted p-values (lollipop weights) and gene-timepoint weights; the
-        # PomBase primary-transcript BED provides cdc7's CDS/intron model.
+        # Panel F: the release's insertion-level tables provide the per-site LFCs
+        # and gene-timepoint weights; the PomBase primary-transcript BED
+        # provides cdc7's CDS/intron model.
         insertion_lfc=(
             f"{DATASETS['snakemake_repo']}/"
             f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/LFC.tsv"
-        ),
-        insertion_padj=(
-            f"{DATASETS['snakemake_repo']}/"
-            f"{DATASETS['datasets']['HD_DIT_HAP']['release_dir']}/insertion_level/padj.tsv"
         ),
         insertion_weights=(
             f"{DATASETS['snakemake_repo']}/"
@@ -116,7 +112,6 @@ rule plot_figure1:
             --gene-lfc {input.gene_lfc} \
             --facs {input.facs} \
             --insertion-lfc {input.insertion_lfc} \
-            --insertion-padj {input.insertion_padj} \
             --insertion-weights {input.insertion_weights} \
             --gene-intervals {input.gene_intervals} \
             --schematic {input.schematic} \
