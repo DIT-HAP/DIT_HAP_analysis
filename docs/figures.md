@@ -12,7 +12,7 @@
 - 环境：`workflow/envs/final_figures.yml`（cnsplots 0.8.0 + pypdf + poppler）。
 - 脚本**不 import 任何 stage renderer**，只读上游已产出的表，改图不会触发其它 stage 的重算；唯一共享依赖是 house-style 库 `workflow/src/figures.py` 里的纯绘图 helper，以及 `workflow/scripts/figures/figure_limits.py` 里的 DR/DL 轴范围常量。
 - DR/DL 轴范围：所有图的 DR / DL 轴统一取 `figure_limits.py` 的 `DR_AXIS_LIMITS = (−1.5, 0.3)` 与 `DL_AXIS_LIMITS = (0, 10)`（数值来自 Figure 2 panel C）。超出窗口的点不画——最终图关闭了 scatter 裁剪，画出去会落到坐标区外；新增 DR/DL 面板时导入这两个常量与 `inside_limits()`，不要再按各图数据极值推导。
-- 圆点裁剪：`unclip_scatter_markers()` 把 `Axes.scatter` 的默认 `clip_on` 改为 `False`。matplotlib 默认按坐标区矩形裁剪，贴在轴限上的圆点（如 Figure 1 D 权重轴顶、ORF 两端，Figure 3 D 与 Figure 4 的 DL=0 底边）会被削成半圆；改为不裁剪后圆心在框内的点整圆绘制，拟合线/轨迹线仍照常裁剪。五个最终图统一调用 `figures.apply_final_figure_style()`（= `apply_house_style(panel_label_pad_pt=0)` + 该补丁）；pipeline 的 stage 图仍只调 `apply_house_style()`，因为它们的坐标轴会故意截断离群点，不裁剪会把点画到框外。
+- 圆点裁剪：`unclip_scatter_markers()` 把 `Axes.scatter` 的默认 `clip_on` 改为 `False`。matplotlib 默认按坐标区矩形裁剪，贴在轴限上的圆点（如 Figure 1 D 插入图的 ORF 两端，Figure 3 D 与 Figure 4 的 DL=0 底边）会被削成半圆；改为不裁剪后圆心在框内的点整圆绘制，拟合线/轨迹线仍照常裁剪。五个最终图统一调用 `figures.apply_final_figure_style()`（= `apply_house_style(panel_label_pad_pt=0)` + 该补丁）；pipeline 的 stage 图仍只调 `apply_house_style()`，因为它们的坐标轴会故意截断离群点，不裁剪会把点画到框外。
 
 **重建单张图**（worktree 里必须带 `--directory`）：
 
@@ -140,22 +140,22 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 
 ---
 
-### Panel F — 从 insertion level 到 gene level 的加权聚合（cdc7 实例）
+### Panel F — 从 insertion level 到 gene level 的加权聚合（cdc7 实例；figure 中为 Panel D）
 
 | 要素 | 内容 |
 |---|---|
-| 输入 | `<HD_DIT_HAP release>/insertion_level/LFC.tsv`（每插入方向一行 × YES0…YES4）、`insertion_level/padj.tsv`（同形状，画棒棒糖权重）、`insertion_level/insertion_weights.tsv`（长表：插入 × 时间点的基因内归一化权重，同基因-时间点求和为 1）、`gene_level/LFC.tsv`（右侧珊瑚色基因级曲线）、`resources/external/pombase/<version>/genome_region/coding_gene_primary_transcripts.bed`（primary transcript 的 CDS/intron 分段） |
-| 必需列 | release 三表：`Chr`、`Coordinate`、`Strand`、`Target` + `YES0`…`YES4`，weights 另加 `Timepoint`、`Weight`、`Systematic ID`；BED：`#Chr`、`Systematic ID`、`Feature`、`Start`、`End`、`Strand`、`ParentalRegion_start`、`ParentalRegion_end`（缺列在 I/O 边界直接报错） |
-| 示例基因 | 固定在 `AGGREGATION_GENE_ID = SPBC21.06c`（cdc7）；选它而不是逐次挑：在 inviable 基因里，它是唯一同时有 ≥10 个测得 TTAA 位点、跨过 ORF 10/10 个 10% 分箱、且有 ≥3 个末端位点在 12.5 代仍停在 0 附近（LFC > −0.5）又带内含子的基因。换基因只改这一个常量，但聚合核对（见下）会要求该基因在 gene-level 表里存在 |
-| 变换 | ① 三条 release 表（LFC / padj / weights）按 4 级插入键 + `Timepoint` 拼成一张长表；每个位点的两个 TTAA 方向是独立测量，但共享同一物理坐标，故按 `Coordinate × Timepoint` 合并：`site_weight = ΣWeight`、`site_lfc = Σ(Weight·LFC)/site_weight`（权重加权平均，合并前后基因级总和严格不变）。② 每个位点的 `raw_weight = −log10(clip(padj, 1e-6, 1−1e-6))`，取 YES4（12.5 代）并对其两个方向取均值，作为棒棒糖高度；`padj < 0.05`（即 `raw_weight > 1.301`）画高权重色，其余画灰。③ 坐标换到 ORF 坐标：plus 链 `coord − ParentalRegion_start`、minus 链 `ParentalRegion_end − coord`，所以 5′ 在左、3′ 在右且保留真实 bp 间距。④ 右侧灰色轨迹用 YES0…YES4 全五个时间点，珊瑚色曲线直接取 release 的 gene-level 行，不重算发布的数字 |
-| 聚合核对 | 画之前把 `Σ(site_weight · site_lfc)` 与 release 的 gene-level 行逐时间点比较；偏差 > `AGGREGATION_TOLERANCE = 1e-2` 直接报错（实测 3.63e-4，覆盖 release 的三位小数舍入）。这一步只防图内 join 错位，不改变任何发布值 |
-| 画法 | **左**：上下两层共享 x、无垂直间距；上层 `vlines + scatter` 棒棒糖（高权重 palette 1 青 `#2f7e8f`、低权重 house 灰 `#A3A3A3`，竖线 **1.0 pt**、圆点 **20 pt²**），y 0–6.4（权重上限 6 是上游 clip 的结果，轴顶只留刻度余量；圆点已全局不裁剪）；下层四条空间剖面折线（每个世代一条，按位点坐标顺序连），**同一珊瑚色相加白从浅（2.4 代，35% 色）到深（12.5 代，100% 色）**，线宽 **2 pt**，不画点；最下方基因结构条 = 一条 0.5 pt 横线（intron）+ CDS `barh` 实心块（**palette 3 蓝 `#4e5a8a`**，块高 0.5 的 axes 高度 ≈ 7.5 pt），5′/3′ 标在 bar 的左右两端、与 bar 共用 `GENE_MODEL_BASELINE_Y` 并 `va="center"`（严格纵向居中）；基因名 `cdc7` 斜体加粗、在左侧 120 pt 块上**水平居中**（`set_title(loc="center")`）。**中**：黑色右箭头 + 上方 `Weighted aggregation` + 下方单行公式 `LFC_gene,t = Σ(w_i·LFC_i,t)/Σw_i`（mathtext 7 pt，斜杠式而非堆叠分式，好让 120 pt 高的中间块与上下图例各留约 10 pt 等距）。**右**：每个位点一条灰轨迹（**1.0 pt**、alpha 0.3，含 YES0），上面一条珊瑚粗线（palette 0，**3.0 pt**）画 gene-level；零线灰虚线 |
-| 图例 | 三组、全部无边框；中间块自上而下：① `High weight`/`Low weight`（weight axes 右侧，**一列两行**，图例上缘与 weight y 轴顶端齐平）→ ② `Weighted aggregation` + 箭头 + 公式（公式块与上下两个图例各留约 **10 pt** 等距）→ ③ `Generations`（过渡 axes **左下、一列**，标题在上、四个色块竖排，左缘与 ① 左对齐）；`Insertion-level LFC`/`Gene-level LFC` 在 aggregate axes **顶部、一列两行**，两行中线正好落在 y 轴顶端（图例跨出 axes 上缘），水平锚点 **0.7**（偏右） |
-| 轴 | 左上层 `Weight (−log10 padj)`、y 刻度 0/2/4/6；左下层 `LFC (log₂)`、y 刻度 0/−2/−4/−6/−8；两层在 y = 0 处共用一条**可见的 x 轴线**（weight axes 的 bottom spine，0.5 pt），profile 不再画灰色虚线零线；x 刻度短线全部去掉，只有刻度标签（0/1,000/2,000/3,000，千分位）出现在基因条**下方**的 26 pt 装饰带里，下面接 `Position along gene (bp)`；右图 x `Generations`（0/2.4/5.6/9.1/12.5）、y `Gene-level LFC (log₂)`，刻度仍为 0…−8，但 y 轴上限留到 **+1.5**，让 y = 0 虚线不贴顶、也给跨出上缘的两行图例留出空间（0 以上无刻度） |
-| 版式 | 容器 **400 × 120** pt；左侧装饰 30 pt、左 axes 宽 **120** pt；上层 **120 × 30**、下层 **120 × 75**、基因条 **120 × 15**（三层相加正好 120）；中间过渡区 **100 × 120**、右 axes **120 × 120**（左缘 x = 280）；三块之间的横向间距为 0（靠 inset 内部留白分开）；x 刻度标签 + 标题放在容器下方 **26 pt** 的 `margin_bottom` 里；所有几何常量在脚本顶部，改一个轴宽/高，右侧起点与画布高度自动重算 |
+| 输入 | `<HD_DIT_HAP release>/insertion_level/LFC.tsv`（每插入方向一行 × YES0…YES4）、`insertion_level/insertion_weights.tsv`（长表：插入 × 时间点的基因内归一化权重，同基因-时间点求和为 1）、`gene_level/LFC.tsv`（右侧珊瑚色基因级曲线）、`resources/external/pombase/<version>/genome_region/coding_gene_primary_transcripts.bed`（primary transcript 的 CDS/intron 分段与 ORF 边界） |
+| 必需列 | release 两表：`Chr`、`Coordinate`、`Strand`、`Target` + `YES0`…`YES4`，weights 另加 `Timepoint`、`Weight`、`Systematic ID`；BED：`Systematic ID`、`Feature`、`Start`、`End`、`Strand`、`ParentalRegion_start`、`ParentalRegion_end`（缺列在 I/O 边界直接报错） |
+| 示例基因 | 固定在 `AGGREGATION_GENE_ID = SPBC21.06c`（cdc7）；选它而不是逐次挑：在 inviable 基因里，它是唯一同时有 ≥10 个测得 TTAA 位点跨过 ORF、且有 ≥3 个末端位点在 12.5 代仍停在 0 附近（LFC > −0.5）的基因。换基因只改这一个常量，但聚合核对（见下）会要求该基因在 gene-level 表里存在 |
+| 变换 | ① `LFC.tsv` 与 `insertion_weights.tsv` 按 4 级插入键 + `Timepoint` 拼成一张长表（每个插入方向一行 × 5 个时间点）。② **左块逐方向**：每个插入方向直接取该行的 `lfc`（LFC 热图）与 `Weight`（权重热图，基因-时间点内归一化），棒棒糖只标该位点有没有 + / − 插入，不再编码权重或显著性。③ **右块与核对仍按位点合并**：同一坐标的 +/− 两方向共享物理位点，`site_weight = ΣWeight`、`site_lfc = Σ(Weight·LFC)/site_weight`；右侧灰色轨迹画位点级 `site_lfc`。④ 坐标换到 ORF 坐标：plus 链 `coord − ParentalRegion_start`、minus 链 `ParentalRegion_end − coord`；插入与热图列都按位置排序，同一位点先 +（forward）后 −（reverse） |
+| 聚合核对 | 画之前把 `Σ(site_weight · site_lfc)` 与 release 的 gene-level 行逐时间点比较；偏差 > `AGGREGATION_TOLERANCE = 1e-2` 直接报错（实测 3.79e-4，覆盖 release 的三位小数舍入）。这一步只防图内 join 错位，不改变任何发布值 |
+| 画法 | **左块 = 上插入图 + 上下两个热图**。上 **22 pt**：`vlines + scatter` 双向插入图，x = ORF 坐标，forward (+) 固定向上 `+1`、reverse (−) 固定向下 `−1`，**高度不编码任何量**；forward 用 palette 2 赭黄 `#e1a22e`、reverse 用 palette 6 紫 `#8b6fa8`，竖线 0.8 pt、圆点 10 pt²；y 轴无刻度、无标题。同一 axes 的 y = 0 处画**基因模型**：intron 一条 0.5 pt 横线 + CDS `barh` 实心块（palette 3 蓝 `#4e5a8a`，高 0.5 数据单位），画在插入之上，插入茎像从基因体上下长出；bar 两端外标 `5'` / `3'`（1 pt offset，`clip_on=False`）。下方 76 pt 上下叠两个 `imshow` 热图（`aspect="auto"`、`interpolation="nearest"`）：**上 = 插入 LFC、下 = 归一化权重**；两者的 **x 轴 = 42 个插入方向**（按 5′→3′ 从左到右，同一位点 + 左 − 右）、**y 轴 = 5 个世代 YES0…YES4**（从上到下）。LFC 用珊瑚 accent 单色相 ramp（深珊瑚 `-8` → 白 `0.6`，`Normalize(-8, 0.6)`），权重用白 → 青 single-hue ramp（`Normalize(0, 0.14)`）。每个热图上方 10 pt 带内：名称（`log₂ LFC` / `Weight`）作标题放**热图左上**；**1/3 宽**的渐变条**右缘与热图右缘对齐**，范围文字（`-8 → 0.6` / `0 → 0.14`）在条正下方**居中**。**中/右**：过渡箭头、`Weighted aggregation`、单行公式现在整体**垂直居中**于 120 pt 面板，右侧 aggregate 本身不变（灰色位点轨迹 1.0 pt、alpha 0.3，珊瑚 gene-level 3.0 pt；零线灰虚线） |
+| 图例 | 插入图右侧一组无边框、**一列两行**：`Forward (+)` / `Reverse (-)`（赭黄/紫圆点，与实际 marker 同形同色）；`loc="center left"`、锚点 `(1.12, 0.5)`，即图例整体与插入图 axes **上下中心对齐**。右侧 `Insertion-level LFC`/`Gene-level LFC` 保持原样（aggregate axes 顶部、一列两行、水平锚点 0.7） |
+| 轴 | 插入图：x = ORF 坐标（0/1,000/2,000/3,000，千分位）+ `Position along gene (bp)`；y 无刻度。两个热图：x = 插入方向（42 列，无刻度），容器 `text()` 在下方写 `Insertions (5'→3')`；y = `Generations`（0/2.4/5.6/9.1/12.5，4.5 pt；`Generations` 标题只在上面那个热图左侧）。右侧 aggregate x `Generations`、y `Gene-level LFC (log₂)`，刻度 0…−8、y 上限 +1.5 不变 |
+| 版式 | 容器仍 **353.33 × 120** pt；左装饰 25 pt、左 axes 宽 100 pt。上插入图 **100 × 22**，其 bp 刻度 + 坐标轴标题占 **18 pt**；下方 **76 pt** 给两个热图：每个 block 34 pt（图像 24 + 上方 scale 带 10），中间 **8 pt** 缝；热图区与 bp 装饰带之间再留 **4 pt**。中间过渡区 **103.33 × 120**、右 axes **100 × 120** 不变；热图下方 26 pt `margin_bottom` 放 `Insertions (5'→3')` |
 | 产物 | 并入 `figure1.pdf` |
 
-数据口径：权重来自上游 `-log10(padj)` 再按基因-时间点归一化；棒棒糖画的是**归一化前**的 `−log10(padj)`（YES4），所以高度上限恰好是 6——这是 `padj` 被 clip 到 `1e-6` 的结果，不是坐标轴人为截断。两个插入方向的 `Weight` 相加即该位点的归一化权重；`site_lfc` 是这两个方向的权重加权均值，因此 `Σ(site_weight · site_lfc)` 与逐方向求和完全等价，右侧珊瑚曲线可由灰色轨迹严格复现。
+数据口径：权重来自上游 `-log10(padj)` 再按基因-时间点归一化；新图的棒棒糖只表示"该位点有 + / − 插入"，不再画 padj 或归一化权重。热图画的是**归一化后**的 `Weight`（与公式里的 `w_i` 同一口径）；由于 YES0 的 LFC 恒为 0、YES0/YES1 的权重在基因内均匀，LFC 热图最上面一行与权重热图最上面两行是平色。两个方向的 `Weight` 相加即该位点的归一化权重；`site_lfc` 是这两个方向的权重加权均值，因此 `Σ(site_weight · site_lfc)` 与逐方向求和完全等价，右侧珊瑚曲线可由灰色轨迹严格复现。
 
 ---
 
@@ -189,16 +189,23 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 | `FACS_LEFT_DECORATION_PT` | 34 | E 的 y 刻度标签 + 共享 y 标题 |
 | `FACS_LFC_SIGN` | −1 | FACS LFC 符号翻转，与 release 的"耗竭为负"对齐 |
 | `AGGREGATION_GENE_ID` | `SPBC21.06c` | F 的示例基因（cdc7，固定不做逐次选择） |
-| `AGG_PANEL_WIDTH_PT` / `AGG_PANEL_HEIGHT_PT` | 400 / 120 | F 容器尺寸（左侧三层相加正好 120） |
-| `AGG_LEFT_DECORATION_PT` / `AGG_LEFT_AXES_WIDTH_PT` | 30 / 120 | F 左侧 y 装饰宽、镜像剖面的 axes 宽 |
-| `AGG_WEIGHT_HEIGHT_PT` / `AGG_LFC_HEIGHT_PT` / `AGG_GENE_AXES_HEIGHT_PT` | 30 / 75 / 15 | 权重区 / LFC 区 / 基因条高度（30 : 75 = 1 : 2.5，合计 120） |
-| `AGG_TRANSITION_WIDTH_PT` / `AGG_TRANSITION_HEIGHT_PT` | 100 / 120 | 中间过渡区尺寸 |
-| `AGG_RIGHT_DECORATION_PT` / `AGG_RIGHT_X_PT` | 30 / 280 | 右侧 y 装饰宽、aggregate axes 左缘 |
-| `AGG_BELOW_DECORATION_PT` | 26 | F 的 x 刻度标签 + x 标题装饰带（`margin_bottom`） |
-| `AGGREGATION_WEIGHT_LINE_WIDTH_PT` / `AGGREGATION_WEIGHT_MARKER_SIZE` | 1.0 / 20 | 棒棒糖竖线宽、圆点面积（pt²） |
-| `AGGREGATION_PROFILE_LINE_WIDTH_PT` / `AGGREGATION_INSERTION_LINE_WIDTH_PT` / `AGGREGATION_GENE_LINE_WIDTH_PT` | 2.0 / 1.0 / 3.0 | 左下层剖面、右侧灰轨迹、右侧 gene-level 曲线线宽 |
-| `GENERATION_COLOR_LIGHT_MIX` / `GENERATION_COLOR_DARK_MIX` | 0.35 / 1.0 | 世代单色珊瑚加白比例（浅 → 深） |
-| `GENE_MODEL_COLOR` | palette 3 `#4e5a8a` | 基因结构条的蓝色（用户指定） |
+| `AGG_PANEL_WIDTH_PT` / `AGG_PANEL_HEIGHT_PT` | 353.33 / 120 | D 容器尺寸（左块 22+18+80 = 120） |
+| `AGG_LEFT_DECORATION_PT` / `AGG_LEFT_AXES_WIDTH_PT` | 25 / 100 | D 左侧 y 装饰宽、插入图与热图区总宽 |
+| `AGG_LOLLIPOP_HEIGHT_PT` / `AGG_GENE_X_DECORATION_PT` | 22 / 18 | 上插入图高度、其 bp 刻度 + 标题占高 |
+| `AGG_HEATMAP_SCALE_BAND_PT` / `AGG_HEATMAP_IMAGE_HEIGHT_PT` / `AGG_HEATMAP_GAP_PT` | 10 / 24 / 8 | 每热图上方 scale 带、热图本体、两热图间缝（两个 34 pt block + 8 = 76，另 4 pt 留给 bp 带） |
+| `AGG_TRANSITION_WIDTH_PT` / `AGG_TRANSITION_HEIGHT_PT` | 103.33 / 120 | 中间过渡区尺寸 |
+| `AGG_RIGHT_DECORATION_PT` / `AGG_RIGHT_X_PT` | 25 / 253.33 | 右侧 y 装饰宽、aggregate axes 左缘 |
+| `AGG_BELOW_DECORATION_PT` | 26 | D 的 `Insertions (5'→3')` 装饰带（`margin_bottom`） |
+| `INSERTION_STEM_LINE_WIDTH_PT` / `INSERTION_MARKER_SIZE_PT2` | 0.8 / 10 | 插入图竖线宽、圆点面积（pt²） |
+| `INSERTION_STEM_HEIGHT` / `INSERTION_Y_MARGIN` | 1.0 / 0.35 | 固定茎长（不再编码权重）、上下留白 |
+| `FORWARD_INSERTION_COLOR` / `REVERSE_INSERTION_COLOR` | palette 2 `#e1a22e` / palette 6 `#8b6fa8` | forward / reverse 的两种颜色 |
+| `GENE_MODEL_COLOR` / `GENE_MODEL_BAR_HEIGHT` / `GENE_MODEL_LINE_WIDTH_PT` | palette 3 `#4e5a8a` / 0.5 / 0.5 | 基因模型 CDS 块与 intron 线 |
+| `GENE_MODEL_END_LABEL_PAD_PT` | 1.0 | `5'` / `3'` 相对 bar 两端的横向 offset |
+| `AGGREGATION_INSERTION_LINE_WIDTH_PT` / `AGGREGATION_GENE_LINE_WIDTH_PT` | 1.0 / 3.0 | 右侧灰轨迹、右侧 gene-level 曲线线宽 |
+| `INSERTION_LFC_HEATMAP_LIMITS` / `INSERTION_WEIGHT_HEATMAP_MAX` | (−8, 0.6) / 0.14 | 两个热图的色阶范围（LFC 深珊瑚→白，权重白→青） |
+| `HEATMAP_SCALE_STRIP_WIDTH` / `HEATMAP_SCALE_TITLE_Y` / `HEATMAP_SCALE_TEXT_Y` | 1/3 / 0.70 / 0.25 | 渐变条宽度（右对齐）、标题纵向位置、范围文字纵向位置 |
+| `HEATMAP_TICK_FONT_PT` / `HEATMAP_SCALE_TITLE_FONT_PT` | 4.5 / 5.0 | 世代行标签、scale 带文字字号 |
+| `AGG_ARROW_Y` / `AGG_LABEL_Y` / `AGG_FORMULA_Y` | 0.48 / 0.52 / 0.44 | 中间过渡块箭头/标题/公式的纵向位置（整体居中于 120 pt） |
 | `AGGREGATE_HEADROOM` | 1.5 | 右图 y = 0 上方的空带（给两行图例；刻度仍到 0） |
 | `AGGREGATION_TOLERANCE` | 1e-2 | 图内加权聚合与 release gene-level 行的最大允许偏差 |
 
@@ -419,7 +426,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 **画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高为 426.6 pt（= 第 1 行 142.2 + 下方两行块 284.4，每行 = 7.2 字母带 + 135 面板）。组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处，页面其余部分留白。
 
-**当前是 A–F 六个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 F；E 挂在 D 下方，落在 A 的列里。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `150 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `150 × 277.2` pt。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 把 coherent 的 term 放回 DR-DL 适应度空间，点面积是该 term 参与 coherence 计算的成员数；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用图版级 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格标注 cluster id 与基因数；F 把同样的 9 个 cluster 排成 GO BP slim 的 term × cluster 点阵（颜色 = −log10 FDR，面积 = gene ratio），term 名按 60 pt 行宽折行，左/下轴与刻度保留，右侧是紧凑的 dot-size legend + 短色条。
+**当前是 A–G 七个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 G；D 下方的一行拆成 E（135 pt，A 的列内）与 F（166 pt，E 的右侧）。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `150 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `166 × 130` pt（在 135 pt 行内与 E 顶对齐）；G 为 `150 × 277.2` pt。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 把 coherent 的 term 放回 DR-DL 适应度空间，点面积按 log10 编码该 term 参与 coherence 计算的成员数；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用图版级 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格按空间方位命名（字母 = DL 行，A 底、C 顶；数字 = DR 列，1 左、3 右；左下角 A1）并标注基因数；F 把同样的 9 个格子变成 3 × 3 张 depletion curve 小图（与 E 同方位，每图 = 该格子全部基因的灰色拟合曲线 + 红色均值）；G 把同样的 9 个格子按 A1…C3 顺序排成 GO BP slim 的 term × cluster 点阵（颜色 = −log10 FDR，面积 = gene ratio），term 名按 60 pt 行宽折行，左/下轴与刻度保留，右侧是紧凑的 dot-size legend + 短色条。
 
 **产物**：
 
@@ -431,7 +438,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 **为什么面板 A 用 pypdf 叠加**：与 Figure 1 的 A 面板同一机制——matplotlib 不能把 PDF 当矢量嵌入，`imshow` 一定栅格化。A 的预留框是 135 × 135 pt；示意图页面框 184.56 × 184.56 pt，`pypdf` 以 scale 0.7315 等比缩放并居中，文字仍是矢量。评审 PNG 从合成后的 PDF 栅格化，而不是从画布。
 
-**行宽与行高**：第 1 行三列：A 列 6 + 135 + 10 = 151 pt，B 列 6 + 150 + 10 = 166 pt，C 列 6 + 150 + 0 = 156 pt（`margin_right=0`，与 F 的右缘对齐），总宽 473 pt。第 2 行：D 列 6 + 301 + 10 = 317 pt（正好等于 A+B 两列），F 列 6 + 150 + 0 = 156 pt，总宽同样是 473 pt。行高：第 1 行 7.2 + 135 = 142.2 pt；下方块由 D 的 142.2 + E 的 142.2 = 284.4 pt 组成，F 的 7.2 + 277.2 = 284.4 pt 与之等高，所以 F 的顶边与 D 对齐、底边与 E 对齐（画布高 426.6 pt）。D 是第 2 行的 root panel，E 用 `below="D"` 挂在它下面；F 是同一行的第二个 root panel。`mp.newline()` 把第 1 行与下方块分开。
+**行宽与行高**：第 1 行三列：A 列 6 + 135 + 10 = 151 pt，B 列 6 + 150 + 10 = 166 pt，C 列 6 + 150 + 0 = 156 pt（`margin_right=0`，与 G 的右缘对齐），总宽 473 pt。第 2 行：D 列 6 + 301 + 10 = 317 pt（正好等于 A+B 两列），G 列 6 + 150 + 0 = 156 pt，总宽同样是 473 pt。行高：第 1 行 7.2 + 135 = 142.2 pt；下方块由 D 的 142.2 + E/F 的 142.2 = 284.4 pt 组成，G 的 7.2 + 277.2 = 284.4 pt 与之等高，所以 G 的顶边与 D 对齐、底边与 E/F 对齐（画布高 426.6 pt）。D 是第 2 行的 root panel；E/F 那一行是一个 301 pt 宽的容器，用 `below="D"` 挂在 D 下面，容器内部再用两个 inset 分成 E（左 135 pt，占满 135 pt 高）与 F（右 166 × 130 pt，与 E 顶对齐、底部留 5 pt），F 的字母由 F inset 按 multipanel 的同一字号/对齐手绘（画在容器 axes 上会被 multipanel 计入顶部装饰、把整行撑高 7.2 pt）。G 是同一行的第二个 root panel。`mp.newline()` 把第 1 行与下方块分开。
 
 ---
 
@@ -460,7 +467,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 筛选 | 全部 1,183 个去冗余代表 term；其中 coherent = `q_value_coherent <= 0.05` 且 `median_pairwise_distance_z < −2`，共 143 个（go_bp 49 / go_cc 38 / kegg_brite 30 / go_macrocomplex 14 / kegg_pathway 12） |
 | 坐标 | x = `median_pairwise_distance_z`（−7.54…5.71，两侧各 3% 留白）；y = `q_value_coherent`（FDR，0…0.99999，上限 ×1.03 留白） |
 | 画法 | 先画非 coherent（house 灰 `#A3A3A3`、`s=10`、alpha 0.50），再画 coherent（Cell 槽 3 蓝灰 `#4e5a8a`、`s=10`、alpha 0.80），两点列都不描边；y 轴 `FDR = 0.05` 与 x 轴 `z = −2` 画灰色虚线；两个 4.5 pt 灰字标注都用点的偏移量摆放：`FDR = 0.05` 右缘对齐右 spine 内侧 1.5 pt、底边在水平虚线上方 1.5 pt，`z = −2` 右缘对齐竖线左侧 1.5 pt、顶边在 top spine 下方 1.5 pt；上、右 spine 与左、下一样显示 |
-| 边缘直方图 | 与主图共享 x（上）/ y（右），40 个等宽 bin；每个 bin 先画非 coherent 的灰色柱、再叠 coherent 的蓝灰柱（堆叠）；计数轴各自独立、不显示刻度与框线；空 bin 跳过（零高柱会留下基线假线）；两条直方图也分别画出 `z = −2` / `FDR = 0.05` 的虚线延长；基线紧贴主图的上/右 spine |
+| 边缘直方图 | 与主图共享 x（上）/ y（右），40 个等宽 bin；每个 bin 从基线起先画 coherent 的蓝灰柱、再在其上叠非 coherent 的灰色柱（堆叠）；计数轴各自独立、不显示刻度与框线；空 bin 跳过（零高柱会留下基线假线）；两条直方图也分别画出 `z = −2` / `FDR = 0.05` 的虚线延长；基线紧贴主图的上/右 spine |
 | 图例 | 主图上方、上直方图顶上方的角部：图例块顶缘对齐上直方图顶边（= 容器顶边）、左缘对齐 `z = 1`（该处起柱高都在图例两行文字下方）；灰点 `All terms (n = 1,183)`、蓝点 `Coherent (n = 143)` 各占一行；无边框、无内边距、5 pt |
 | 轴 | x `Coherence z-score`（6.5 pt），刻度间隔 2（−8…6）；y `FDR (BH-adjusted p)`（6.5 pt），刻度间隔 0.2（0…1） |
 | 产物 | 并入 `figure3.pdf` |
@@ -477,14 +484,14 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 |---|---|
 | 输入 | 同 B 的代表集 + `<HD_DIT_HAP release>/gene_level/fitting_results.tsv`（只读 `Name`、`DR`、`DL`） |
 | 必需列 | 代表集同上；fit 表 `Name`、`DR`、`DL`（缺列在 I/O 边界直接报错） |
-| 成员集合 | **只用该 term 参与 coherence 的成员**：`scored_member_names` 展开后与 fit 表按 `Name` join；解析出的成员数必须等于 `n_scored_members`，任何一个成员在 fit 表里缺失都直接报错（当前 131 个 term 全部覆盖，无缺失） |
+| 成员集合 | **只用该 term 参与 coherence 的成员**：`scored_member_names` 展开后与 fit 表按 `Name` join；解析出的成员数必须等于 `n_scored_members`，任何一个成员在 fit 表里缺失都直接报错（当前 143 个 term 全部覆盖，无缺失） |
 | 变换 | 每个 term 对成员求 `mean(DR)` 与 `mean(DL)`。这是**算术平均**，不是 coherence stage 发布的 `geom_median_DR/DL`：后者是 Weiszfeld 几何中位数、按空间位置加权，而本图问的是"这组基因的平均适应度在哪里" |
-| 画法 | `ax.scatter(s = n_scored_members × 0.35, color=蓝灰, alpha=0.80, edgecolor=white, linewidth=0.4)`；点面积与成员数成正比（n=5 时约 1.8 pt²、n=207 时约 72 pt²） |
-| 尺寸图例 | 绘图区右侧、`loc="upper left", bbox_to_anchor=(1.043, 1.0)`：5 / 20 / 50 / 100 / 200 五个圆 + 数字，标题 `Genes`，无边框、5 pt（标题 5.5 pt） |
+| 画法 | `ax.scatter(s = 30 × log10(n_scored_members), color=蓝灰, alpha=0.80, edgecolor=white, linewidth=0.4)`；点面积按 log10 编码成员数（n=4 时约 18 pt²、n=209 时约 70 pt²），大 term 之间面积差被压缩、小 term 被放大 |
+| 尺寸图例 | 绘图区右侧、`loc="upper left", bbox_to_anchor=(1.043, 1.0)`：5 / 20 / 50 / 100 / 200 五个圆 + 数字，标题 `Scored genes (n)`（面积 = 30 × log10(参与 coherence 打分的成员数)），无边框、5 pt（标题 5.5 pt） |
 | 轴 | 与 D 相同的图版级范围（`figure_limits.py`）：x `Mean DR` = `DR_AXIS_LIMITS`（−1.5…0.3，0.5 单位刻度）；y `Mean DL` = `DL_AXIS_LIMITS`（0…10，2 单位刻度）；均隐藏上、右 spine |
 | 产物 | 并入 `figure3.pdf` |
 
-数据口径：131 个 coherent term 的 `mean DR` 范围 −1.078…−0.486（中位 −0.914），`mean DL` 范围 0…4.153（中位 0.836）；成员数范围 4…207（中位 22）。平均 DR 与几何中位 DR 的相关系数 0.954，平均 DL 与几何中位 DL 为 0.976——两种统计量给出一致的 term 排序，但平均值把长尾成员也算进去，且本面板的成员集合严格等于 coherence 打分集合。
+数据口径：143 个 coherent term 的 `mean DR` 范围 −1.080…−0.452（中位 −0.916），`mean DL` 范围 0…4.170（中位 0.958）；成员数范围 4…209（中位 20）。平均 DR 与几何中位 DR 的相关系数 0.954，平均 DL 与几何中位 DL 为 0.976——两种统计量给出一致的 term 排序，但平均值把长尾成员也算进去，且本面板的成员集合严格等于 coherence 打分集合。
 
 ---
 
@@ -510,27 +517,46 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ### Panel E — 全部基因的 DR-DL 散点 + grid9 九宫格
 
-**版式**：一个 `135 × 135` pt 的容器，在 D 的正下方、A 的列内（左对齐）。内部一个 `107 × 105` pt 的 inset axes：左装饰 28 pt（y 刻度 + 旋转 `DL`）、下装饰 22 pt（x 刻度 + `DR`）、上留 8 pt（给两条 DR 切线的数值标注）。
+**版式**：E 是 D 下方那一行容器（`301 × 135` pt）的左 135 pt，落在 A 的列内（左对齐）。内部一个 `107 × 105` pt 的 inset axes：左装饰 28 pt（y 刻度 + 旋转 `DL`）、下装饰 22 pt（x 刻度 + `DR`）、上留 8 pt（给两条 DR 切线的数值标注）。
 
 | 要素 | 内容 |
 |---|---|
 | 输入 | `results/3b_clustering/HD_DIT_HAP/grid9/final_clusters.tsv` |
-| 必需列 | `DR`、`DL`、`cluster`（缺列在 I/O 边界直接报错）；4,513 个拟合基因 |
+| 必需列 | `A`、`DR`、`DL`、`cluster`（缺列在 I/O 边界直接报错）；4,521 个拟合基因 |
 | 切分口径 | `config/analysis.yaml` 的 grid9 切点在**缩放空间**：DR 只在下侧 clamp 到 −1.3（不会跨过任何切线），DL 先除以 10。因此图上的原始坐标切线是 DR `−0.8 / −0.4`、DL `0.5 / 3.0`（= 缩放空间 0.05 / 0.3 × 10） |
 | 一致性校验 | 每个 cluster 的全部基因必须落在同一个格子；跨格直接报错（防止拿错 variant 的表却画出"看似合理"的网格） |
 | 画法 | 全部基因散点：house 灰 `#A3A3A3`、`s=2`、alpha 0.45、无描边；两条 DR 竖线 + 两条 DL 横线（house 灰、0.6 pt、zorder 在点之上）；每条切线旁 4 pt 灰色数字（DR 标在顶边、DL 标在右边） |
-| 格内标注 | 每格在左缘写 `<id>: <n>`（4.2 pt、`#4D4D4D`、白色 1.2 pt 描边光晕以免被点云淹没）。135 pt 宽下中带只有 18.9 pt，故不加 `C` 前缀、只留 `4: 270` 这类紧凑形式。DL < 0.5 的三格因只有 6 pt 高、且 DL = 0 处有 2,600+ 个点堆成一条线，标签改锚在格子上缘（`va="top"`）；其余格子取垂直中线 |
-| 计数 | 1: 440、2: 332、3: 75、4: 270、5: 106、6: 207、7: 226、8: 290、9: 2,567（9 = WT 格） |
+| 格内标注 | 每格在左缘写 `<name>: <n>`（4.2 pt、`#4D4D4D`、白色 1.2 pt 描边光晕以免被点云淹没）。命名按 panel E 的空间方位：字母 = DL 行（A 底、B 中、C 顶），数字 = DR 列（1 左、2 中、3 右），左下角是 `A1`。135 pt 宽下中带只有 18.9 pt，只留 `A2: 110` 这类紧凑形式。DL < 0.5 的三格因只有 6 pt 高、且 DL = 0 处有 2,600+ 个点堆成一条线，标签改锚在格子上缘（`va="top"`）；其余格子取垂直中线 |
+| 计数 | A1: 437、A2: 110、A3: 2,559、B1: 337、B2: 266、B3: 293、C1: 74、C2: 215、C3: 230（A 行 = DL=0 的 WT 带，A3 是 WT 格） |
 | 轴 | x `DR`（`DR_AXIS_LIMITS` −1.5…0.3，0.5 单位刻度）；y `DL`（`DL_AXIS_LIMITS` 0…10，2 单位刻度）；隐藏上、右 spine |
 | 产物 | 并入 `figure3.pdf` |
 
-数据口径：`final_clusters.tsv` 的 `DR/DL` 是 release 的原始值（未 clamp、未缩放），`cluster` 是 `renumber_by_dr()` 之后的 1…9。因此格内 cluster id 不是简单的行主序：同一 DR 带内按格内平均 DR 排号（如中带自左至右是 C5、C4、C6，右带自左至右是 C9、C8、C7）。
+数据口径：`final_clusters.tsv` 的 `DR/DL` 是 release 的原始值（未 clamp、未缩放），`cluster` 是 `renumber_by_dr()` 之后的 1…9；图上不再用这套 id，格名由每格的 DR/DL bin 直接推出（`grid_cell_name`），所以名称与空间方位一一对应。
 
 ---
 
-### Panel F — GO BP slim 的 term × cluster 点阵
+### Panel F — 每个 grid 格子的 depletion curves（3 × 3 小图）
 
-**版式**：一个 `150 × 277.2` pt 的容器，在 D 右侧，纵向跨第 2–3 行（顶边与 D 对齐、底边与 E 对齐）。内部：左侧 62 pt term 标签列；`66 × 246.2` pt 的矩阵（9 个 cluster 列 × 18 个 term 行）；右侧 3 pt 间距 + 18 pt 图例带。顶部 9 pt 给面板标题，底部 22 pt 给 cluster 刻度与 xlabel。图例带里上方是 30 pt 高的 dot-size legend，下方是 90 pt 高的短色条（不再拉满矩阵高度）。
+**版式**：E/F 那一行容器的右 166 pt、高 130 pt（与 E 顶对齐，底部留 5 pt）。内部 3 列 × 3 行小图，每个小图 `48.67 × 32.33` pt；左侧 14 pt 放 `LFC` 与第一列 y 刻度；下方 11 pt 放最底行的 x 刻度与 `Generations`；每个小图上方 6 pt 标题带、行间 2 pt 间距、列间 3 pt 间距。9 张图共用同一 x 范围（0…12.48 generations）与同一 y 范围（全部曲线的最小/最大值上下各 3% 留白）。
+
+| 要素 | 内容 |
+|---|---|
+| 输入 | `results/3b_clustering/HD_DIT_HAP/grid9/final_clusters.tsv` |
+| 必需列 | `A`、`DR`、`DL`、`cluster`（缺列在 I/O 边界直接报错） |
+| 数据口径 | 每个基因的曲线 = release 的 Gompertz 模型 `A·exp(−exp((DR·e/A)·(DL − t) + 1))`，用该行自己的 A/DR/DL 在 120 个等距 generation 上求值；`A == 0` 的 13 个基因曲线取 0。用 A/DR/DL 重算的曲线与该表 `YES*_fitted` 列的最大偏差 < 0.005 LFC |
+| 采样点 | `GENERATIONS = (0, 2.352, 5.588, 9.104, 12.48)`（上游 config 的 time_points，与 Figure 1 E 面板同一组；只用于 x 轴范围与竖直虚线） |
+| 画法 | 每张小图先画该 cluster 全部基因的曲线（house 灰、0.3 pt、alpha 0.10、`rasterized=True`，4,521 条线不进入矢量流），再画 cluster 均值（house 红 `#c84c3a`、0.9 pt）；水平虚线 `LFC = 0`，竖直虚线在第一个非零采样点（2.352 generations）；上、右 spine 隐藏 |
+| 轴 | x 刻度 0 / 5 / 10（只在最底行标数字），y 刻度 0 / −2.5 / −5 / −7.5（只在第一列标数字）；刻度字 3.4 pt，共享轴标题 `LFC` / `Generations`（4.5 pt） |
+| 标题 | 每张小图上方 `<name> (n=<基因数>)`（4.2 pt、粗体、居中）；小图按 panel E 的方位摆放（A 行在底、C 行在顶），名字即 `A1`…`C3` |
+| 产物 | 并入 `figure3.pdf` |
+
+数据口径：格名与计数来自 `build_grid_cells` 的格子（A1: 437、A2: 110、A3: 2,559、B1: 337、B2: 266、B3: 293、C1: 74、C2: 215、C3: 230），每格画该 cluster 的全部基因；格子数必须正好 9 个（grid9），否则直接报错。
+
+---
+
+### Panel G — GO BP slim 的 term × cluster 点阵
+
+**版式**：一个 `150 × 277.2` pt 的容器，在 D 右侧，纵向跨第 2–3 行（顶边与 D 对齐、底边与 E/F 对齐）。内部：左侧 62 pt term 标签列；`66 × 246.2` pt 的矩阵（9 个 cluster 列 × 18 个 term 行）；右侧 3 pt 间距 + 18 pt 图例带。顶部 9 pt 给面板标题，底部 22 pt 给 cluster 刻度与 xlabel。图例带里上方是 30 pt 高的 dot-size legend，下方是 90 pt 高的短色条（不再拉满矩阵高度）。
 
 | 要素 | 内容 |
 |---|---|
@@ -538,11 +564,11 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 必需列 | `Cluster`、`namespace`、`term_id`、`term`、`p_fdr`、`gene_ratio`（缺列在 I/O 边界直接报错） |
 | 筛选 | 只取 `namespace == "BP"` 的行（slim 表本身已按 FDR 阈值筛过显著性） |
 | 选词 | 每个 cluster 按 `p_fdr` 取前 3 个 term（并列时按 term 名稳定排序），再去重取并集；当前 18 个 term、33 个点 |
-| 行序 | home cluster（该 term 的 `p_fdr` 最小的 cluster）升序，再按最优 `p_fdr`、`term_id` 升序；因此每个 cluster 的 term 成块，块外的点表示该 term 在别的 cluster 也显著 |
-| 切点 | 列 = Panel E 的 cluster 顺序（1…9）；slim 表里出现 E 没有的 cluster 直接报错 |
+| 行序 | home cell（该 term 的 `p_fdr` 最小的格子）按 A1…C3 的空间顺序分块，再按最优 `p_fdr`、`term_id` 升序；因此每个格子的 term 成块，块外的点表示该 term 在别的格子也显著 |
+| 切点 | 列 = Panel E 的格子名顺序（A1, A2, A3, B1, B2, B3, C1, C2, C3）；slim 表里出现 E 没有的 cluster 直接报错 |
 | 标签折行 | term 名在 4.5 pt 下按实测宽度贪心折行，行宽上限 60 pt（`SLIM_LABEL_LINE_PT`）；当前 18 个 term 中 6 个折成 2 行 |
 | 画法 | 每个显著的 (term, cluster) 格一个点：`s = 2 + gene_ratio × 18`（pt²，最大约 8 pt²）、颜色 = `−log10(p_fdr)`（viridis，vmin 0、vmax = ceil(最大值)）、白色 0.3 pt 描边 |
-| 轴与刻度 | 保留左、下 spine（0.5 pt）和刻度线：x 刻度在 9 个 cluster 列上（5 pt 数字，tick 2 pt），y 刻度在 18 个 term 行上（4.5 pt term 名，tick 1.5 pt）；隐藏上、右 spine |
+| 轴与刻度 | 保留左、下 spine（0.5 pt）和刻度线：x 刻度在 9 个格子列上（A1…C3，5 pt 数字，tick 2 pt），y 刻度在 18 个 term 行上（4.5 pt term 名，tick 1.5 pt）；隐藏上、右 spine |
 | dot-size legend | 图例带顶部：`Gene ratio`（3.6 pt）+ 0.02 / 0.1 / 0.2 / 0.3 四个灰点（3.4 pt 数字），点面积与矩阵同一公式 |
 | 色标 | 图例带下方：90 pt 高的竖直 viridis 色条；刻度间隔 10（最大值 < 20 时改 5、< 5 时改 1）；标签 `−log10(FDR)`（旋转 270°、3.4 pt） |
 | 轴标题 | xlabel `Cluster  (dot size = gene ratio)`（5.5 pt，居中于矩阵） |
@@ -582,31 +608,44 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `PANEL_E_WIDTH_PT` / `PANEL_E_HEIGHT_PT` | 135 / 135 | E 容器宽、高（挂在 D 下方，A 的列内） |
 | `PANEL_E_PLOT_WIDTH_PT` / `PANEL_E_LEFT_DECORATION_PT` / `PANEL_E_BOTTOM_DECORATION_PT` / `PANEL_E_TOP_MARGIN_PT` | 107 / 28 / 22 / 8 | E 的 inset 几何 |
 | `GRID_DR_CUTS` / `GRID_DL_CUTS` | (−0.8, −0.4) / (0.5, 3.0) | grid9 切点的原始坐标（必须与 `config/analysis.yaml` 的 grid9 对应） |
+| `GRID_ROW_LETTERS` | `ABC` | 格子命名的行字母（按 DL bin 从底到顶：A = DL<0.5、B = 0.5–3、C = >3；列数字 = DR bin + 1） |
 | `GENE_POINT_SIZE` / `GENE_POINT_ALPHA` | 2 / 0.45 | E 的基因点面积与透明度 |
 | `GRID_LINE_WIDTH_PT` / `GRID_CELL_FONT_PT` / `GRID_CUT_FONT_PT` | 0.6 / 4.2 / 4.0 | E 的网格线宽、格内标注字号、切线数值字号 |
 | `GRID_LABEL_STROKE_PT` | 1.2 | E 的格内标注白色描边光晕宽度 |
 | `GRID_LABEL_X_INSET_PT` / `GRID_LABEL_Y_INSET_PT` | 1.5 / 0.6 | E 的格内标注距格子左缘/上缘的间距（pt） |
 | `GENE_DR_TICK_STEP` / `GENE_DL_TICK_STEP` | 0.5 / 2 | C、E 的 x/y 刻度间隔（两面板共用图版级 DR/DL 范围） |
-| `PANEL_F_WIDTH_PT` / `PANEL_F_HEIGHT_PT` | 150 / 277.2 | F 容器宽、高（277.2 = 2 × 135 + 7.2，跨第 2–3 行） |
-| `PANEL_F_LEFT_LABEL_PT` / `PANEL_F_PLOT_WIDTH_PT` / `PANEL_F_PLOT_HEIGHT_PT` | 62 / 66 / 246.2 | F 的 term 标签列、矩阵宽、矩阵高 |
-| `PANEL_F_TOP_TITLE_PT` / `PANEL_F_BOTTOM_DECORATION_PT` | 9 / 22 | F 的标题带、底部装饰带 |
-| `PANEL_F_LEGEND_GAP_PT` / `PANEL_F_LEGEND_WIDTH_PT` | 3 / 18 | 图例带与矩阵的间距、图例带宽 |
-| `PANEL_F_COLORBAR_WIDTH_PT` / `PANEL_F_COLORBAR_HEIGHT_PT` / `PANEL_F_COLORBAR_TOP_PT` | 4 / 90 / 234 | F 短色条的宽、高、顶边 y（底部 = 144） |
-| `PANEL_F_SIZE_LEGEND_TOP_PT` / `PANEL_F_SIZE_LEGEND_HEIGHT_PT` | 268 / 30 | dot-size legend 图的顶边 y、高度 |
-| `SLIM_NAMESPACE` / `SLIM_TERMS_PER_CLUSTER` | `BP` / 3 | F 取的 GO namespace、每个 cluster 的 term 数 |
-| `SLIM_LABEL_LINE_PT` | 60 | F 的 term 名折行行宽上限（pt，按 4.5 pt 实测宽度） |
-| `SLIM_SIZE_BASE` / `SLIM_SIZE_SCALE` | 2 / 18 | F 的点面积 = base + gene_ratio × scale（pt²） |
+| `PANEL_BOTTOM_ROW_WIDTH_PT` / `PANEL_F_WIDTH_PT` / `PANEL_F_HEIGHT_PT` | 301 / 166 / 130 | D 下方一行容器宽（= D 宽）、F 的宽、高（F 在 135 pt 行内与 E 顶对齐） |
+| `PANEL_F_GRID_COLUMNS` / `PANEL_F_GRID_ROWS` | 3 / 3 | F 的小图行列数（= grid9 的 cluster 数） |
+| `PANEL_F_PLOT_WIDTH_PT` / `PANEL_F_PLOT_HEIGHT_PT` | 48.67 / 32.33 | F 每个小图的绘图区宽、高 |
+| `PANEL_F_LEFT_DECORATION_PT` / `PANEL_F_BOTTOM_DECORATION_PT` / `PANEL_F_TITLE_PT` | 14 / 11 / 6 | F 的左装饰、下装饰、每行标题带高 |
+| `PANEL_F_COLUMN_GAP_PT` / `PANEL_F_ROW_GAP_PT` | 3 / 2 | F 小图的列间距、行间距 |
+| `GENERATIONS` | 0 / 2.352 / 5.588 / 9.104 / 12.48 | release 的五个采样世代（上游 config 的 time_points；与 Figure 1 E 一致） |
+| `CURVE_SAMPLES` / `CURVE_Y_PADDING` | 120 / 0.03 | F 的稠密 generation 采样数、y 范围留白比例 |
+| `CURVE_X_TICK_STEP` / `CURVE_Y_TICK_STEP` | 5 / 2.5 | F 的 x/y 刻度间隔 |
+| `CLUSTER_CURVE_LINE_WIDTH_PT` / `CLUSTER_CURVE_ALPHA` | 0.3 / 0.10 | F 的单个基因曲线线宽、透明度 |
+| `CLUSTER_MEAN_LINE_WIDTH_PT` / `CLUSTER_GUIDE_LINE_WIDTH_PT` | 0.9 / 0.3 | F 的 cluster 均值线宽、虚线宽 |
+| `CLUSTER_MEAN_COLOR` | Cell 槽 0 `#c84c3a` | F 的 cluster 均值颜色（house 红） |
+| `CLUSTER_TITLE_FONT_PT` / `CLUSTER_TICK_FONT_PT` / `CLUSTER_LABEL_FONT_PT` | 4.2 / 3.4 / 4.5 | F 的小图标题、刻度、共享轴标题字号 |
+| `PANEL_G_WIDTH_PT` / `PANEL_G_HEIGHT_PT` | 150 / 277.2 | G 容器宽、高（277.2 = 2 × 135 + 7.2，跨第 2–3 行） |
+| `PANEL_G_LEFT_LABEL_PT` / `PANEL_G_PLOT_WIDTH_PT` / `PANEL_G_PLOT_HEIGHT_PT` | 62 / 66 / 246.2 | G 的 term 标签列、矩阵宽、矩阵高 |
+| `PANEL_G_TOP_TITLE_PT` / `PANEL_G_BOTTOM_DECORATION_PT` | 9 / 22 | G 的标题带、底部装饰带 |
+| `PANEL_G_LEGEND_GAP_PT` / `PANEL_G_LEGEND_WIDTH_PT` | 3 / 18 | 图例带与矩阵的间距、图例带宽 |
+| `PANEL_G_COLORBAR_WIDTH_PT` / `PANEL_G_COLORBAR_HEIGHT_PT` / `PANEL_G_COLORBAR_TOP_PT` | 4 / 90 / 234 | G 短色条的宽、高、顶边 y（底部 = 144） |
+| `PANEL_G_SIZE_LEGEND_TOP_PT` / `PANEL_G_SIZE_LEGEND_HEIGHT_PT` | 268 / 30 | dot-size legend 图的顶边 y、高度 |
+| `SLIM_NAMESPACE` / `SLIM_TERMS_PER_CLUSTER` | `BP` / 3 | G 取的 GO namespace、每个 cluster 的 term 数 |
+| `SLIM_LABEL_LINE_PT` | 60 | G 的 term 名折行行宽上限（pt，按 4.5 pt 实测宽度） |
+| `SLIM_SIZE_BASE` / `SLIM_SIZE_SCALE` | 2 / 18 | G 的点面积 = base + gene_ratio × scale（pt²） |
 | `SLIM_SIZE_LEGEND_VALUES` / `SLIM_SIZE_LEGEND_TITLE` | 0.02 / 0.1 / 0.2 / 0.3 · `Gene ratio` | dot-size legend 的档位与标题 |
-| `SLIM_COLOR_MAP` / `SLIM_CBAR_STEP_LARGE` / `SLIM_CBAR_STEP_SMALL` | `viridis` / 10 / 5 | F 的色带与色标刻度间隔（最大值 < 20 用 5、< 5 用 1） |
-| `SLIM_TITLE_FONT_PT` / `SLIM_ROW_FONT_PT` / `SLIM_TICK_FONT_PT` / `SLIM_CBAR_FONT_PT` / `SLIM_SIZE_LEGEND_FONT_PT` | 5.5 / 4.5 / 5 / 3.4 / 3.4 | F 的标题、term 名、cluster 刻度、色标、size legend 字号 |
-| `SLIM_X_TICK_PAD_PT` | 2 | F 的 cluster 刻度 pad |
+| `SLIM_COLOR_MAP` / `SLIM_CBAR_STEP_LARGE` / `SLIM_CBAR_STEP_SMALL` | `viridis` / 10 / 5 | G 的色带与色标刻度间隔（最大值 < 20 用 5、< 5 用 1） |
+| `SLIM_TITLE_FONT_PT` / `SLIM_ROW_FONT_PT` / `SLIM_TICK_FONT_PT` / `SLIM_CBAR_FONT_PT` / `SLIM_SIZE_LEGEND_FONT_PT` | 5.5 / 4.5 / 5 / 3.4 / 3.4 | G 的标题、term 名、cluster 刻度、色标、size legend 字号 |
+| `SLIM_X_TICK_PAD_PT` | 2 | G 的 cluster 刻度 pad |
 | `COHERENT_Q_MAX` / `COHERENT_Z_CUT` | 0.05 / −2.0 | 与 `config/analysis.yaml` 的 coherence cohort 定义一致，同时决定 B 的虚线和蓝色高亮 |
 | `COHERENT_COLOR` / `INCOHERENT_COLOR` / `BACKGROUND_COLOR` | Cell 槽 3 `#4e5a8a` / Cell 槽 1 `#2f7e8f` / house 灰 `#A3A3A3` | B/C 的 coherent 蓝灰、D 的 incoherent 行色、B/E/D 的背景灰 |
 | `PANEL_B_POINT_SIZE` | 10 | B 两类点面积（pt²，直径 ≈ 3.2 pt） |
 | `PANEL_B_POINT_ALPHA` / `PANEL_B_COHERENT_ALPHA` | 0.50 / 0.80 | B 两类点的透明度 |
 | `PANEL_B_X_LABEL` / `PANEL_B_Y_LABEL` | `Coherence z-score` / `−log10(BH-adjusted p)` | B 轴标题 |
 | `PANEL_C_X_LABEL` / `PANEL_C_Y_LABEL` | `Mean DR` / `Mean DL` | C 轴标题 |
-| `TERM_SIZE_SCALE` | 0.35 | C 的标记面积（pt²）/ 成员数 |
+| `TERM_SIZE_SCALE` | 30 | C 的标记面积（pt²）/ log10(成员数)：面积 = 30 × log10(n) |
 | `TERM_SIZE_LEGEND_VALUES` | 5, 20, 50, 100, 200 | C 的尺寸图例档位 |
 | `TERM_POINT_ALPHA` / `TERM_POINT_EDGE_PT` | 0.80 / 0.4 | C 的点的透明度与白边宽度 |
 | `X_PADDING` / `FDR_HEADROOM` | 0.03 / 1.03 | B 的 z 两侧留白与 FDR 上留白（DR/DL 面板不再按数据留白，改用 `figure_limits.py`） |
@@ -615,7 +654,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `PLOT_TICK_FONT_PT` / `PLOT_LABEL_FONT_PT` | 6 / 6.5 | 刻度与轴标题字号 |
 | `LEGEND_FONT_PT` / `LEGEND_TITLE_FONT_PT` | 5 / 5.5 | 图例字号 |
 
-布局是三行：第 1 行 A、B、C 是三个 root panel，`mp.newline()` 之后第 2 行从 D 开始；D 是 root panel，E 用 `below="D"` 挂在它下面（落在 A 的列里），F 是同一行的第二个 root panel 且 277.2 pt 高，因此跨第 2–3 行。第 1 行与下方块总宽都是 473 pt（画布 515.28 pt 下右侧留约 42 pt）；下方块高 284.4 pt。改 `PANEL_*_HEIGHT_PT` 会改变对应面板高度，列内字母与 axes 顶对齐；F 的高度需要保持 2 × 135 + 7.2 才能让上下边缘与 D/E 对齐（画布高度自动重算）。
+布局是三行：第 1 行 A、B、C 是三个 root panel，`mp.newline()` 之后第 2 行从 D 开始；D 是 root panel，E/F 那一行（一个 301 pt 宽容器）用 `below="D"` 挂在它下面——容器内部再分成 E（左 135）与 F（右 166），F 的字母由 F inset 按 multipanel 的字号/对齐手绘；G 是同一行的第二个 root panel 且 277.2 pt 高，因此跨第 2–3 行。第 1 行与下方块总宽都是 473 pt（画布 515.28 pt 下右侧留约 42 pt）；下方块高 284.4 pt。改 `PANEL_*_HEIGHT_PT` 会改变对应面板高度，列内字母与 axes 顶对齐；G 的高度需要保持 2 × 135 + 7.2 才能让上下边缘与 D/E/F 对齐（画布高度自动重算）。
 
 ---
 

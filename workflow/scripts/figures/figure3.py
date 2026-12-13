@@ -19,8 +19,9 @@ hugs the bottom left.
 
 Panel C sits to the right of B and drops the coherent terms onto the fitness
 axes themselves: one point per term at the mean DR and mean DL of the genes
-that were scored for its coherence test. Marker area is the term's scored size,
-so a small term and a 200-gene complex can be told apart. The means are
+that were scored for its coherence test. Marker area encodes the term's scored
+size on a log10 scale, so a small term and a 200-gene complex can be told
+apart. The means are
 computed here from the release's per-gene DR/DL table over exactly the members
 listed in the term's ``scored_member_names`` cell; this is the term-level
 centre of the same gene set whose median pairwise distance panel B scores, not
@@ -41,38 +42,50 @@ side by side on one scale.
 
 Panel E returns to the gene level and makes the grid partition visible: every
 fitted gene is scattered in raw DR-DL space, two DR cuts and two DL cuts divide
-the plane into nine cells, and each cell is labelled with its cluster id and
-gene count. The cuts are the grid9 variant's (config/analysis.yaml) translated
+the plane into nine cells, and each cell is labelled with its grid name (row
+letter from DL, bottom row first; column digit from DR, left to right) and gene
+count. The cuts are the grid9 variant's (config/analysis.yaml) translated
 back to raw coordinates: DR is not rescaled before clustering (it is only
 clamped below -1.3, which cannot move a gene across a cut), while DL is divided
 by 10, so the scaled 0.05 / 0.3 cuts are drawn at DL 0.5 / 3.0. Cell membership
 is checked against the table's ``cluster`` column, so a table from any other
 partition fails instead of drawing a grid that does not describe it.
 
-Panel F shows the same nine clusters' GO biological-process slim enrichment as
+Panel F sits to E's right, in the rest of the 301 pt lower row, and turns each
+of those nine grid cells into depletion curves: one mini panel per cell, laid
+out like panel E (A row at the bottom, C at the top) and titled with the cell's
+name and gene count; every gene's fitted LFC trajectory is drawn in grey and
+the cell mean in red, both evaluated from the release's Gompertz parameters
+(A, DR, DL) on a dense generation grid. Dashed guides mark LFC = 0 and the
+first non-zero sampling point, and the nine panels share both axes so the cell
+shapes compare directly.
+
+Panel G shows the same nine cells' GO biological-process slim enrichment as
 a term-by-cluster dot matrix. Rows are the union of each cluster's three most
-significant BP slim terms, ordered by the cluster where the term peaks; one dot
+significant BP slim terms, ordered by the cell where the term peaks; one dot
 marks each significant (term, cluster) cell, its colour is -log10(BH-adjusted
-p) and its area is the gene ratio. Cluster columns are the panel E clusters, so
-the two panels share one cluster order. The panel is a narrow column: term names
-are word-wrapped to a 60 pt line budget, the left and bottom axes/ticks stay
-visible, and the gene-ratio size key plus a shortened colour bar sit in a
-compact strip to the right of the matrix.
+p) and its area is the gene ratio. Columns are the panel E cells in the same
+spatial order (A1, A2, A3, B1, ... C3), so the two panels share one cell order.
+The panel is a narrow column: term names are word-wrapped to a 60 pt line
+budget, the left and bottom axes/ticks stay visible, and the gene-ratio size
+key plus a shortened colour bar sit in a compact strip to the right of the
+matrix.
 
 The figure has three rows. Row 1 is A (135 x 135 pt square), B (150 x 135 pt)
 and C (150 x 135 pt). Row 2 starts with D (301 x 135 pt), an examples panel
-that spans the A+B columns, with F (150 x 277.2 pt) at its right spanning rows
-2-3; E (135 x 135 pt) hangs below D, so it sits in A's column. D is the row's
-root panel and E its `below=` child, which makes the row 2 x (7.2 + 135) pt
-tall, exactly F's 7.2 + 277.2 pt, so F's top and bottom align with D and E. A
-is embedded as vector content, scaled from its 184.56 pt page box to its 135 pt
+that spans the A+B columns, with G (150 x 277.2 pt) at its right spanning rows
+2-3; the 301 pt row below D is split between E (135 x 135 pt, in A's column)
+and F (166 x 130 pt, top-aligned with E). D is the row's root panel and the
+E+F row its `below=` child, which makes the row 2 x (7.2 + 135) pt tall,
+exactly G's 7.2 + 277.2 pt, so G's top and bottom align with D and E. A is
+embedded as vector content, scaled from its 184.56 pt page box to its 135 pt
 square, the same pypdf overlay Figure 1 uses for its schematic: matplotlib
 cannot embed a PDF without rasterizing it. The review PNG is rasterized from
 the merged PDF rather than from the canvas.
 
 Panels B, C and D come from the de-duplicated representative set (the stage's
 paper-facing display layer), so one term contributes one point and the coherent
-highlight in B is exactly the set drawn in C and sampled in D. Panels E and F
+highlight in B is exactly the set drawn in C and sampled in D. Panels E, F and G
 instead read the grid9 variant's final clusters and that variant's slim
 enrichment, because their subject is the grid partition, not the coherence
 cohorts.
@@ -89,7 +102,7 @@ Input
 - <HD_DIT_HAP release>/gene_level/fitting_results.tsv
   Columns: Name, DR, DL (one row per fitted gene).
 - results/3b_clustering/<dataset>/grid9/final_clusters.tsv
-  Columns: DR, DL, cluster (one row per fitted gene; raw DR/DL plus the
+  Columns: A, DR, DL, cluster (one row per fitted gene; raw DR/DL plus the
   grid-applied, DR-ascending 1..9 cluster id).
 - results/3c_enrichment/<dataset>/grid9/<pombase_version>/go_enrichment_slim.tsv
   Columns: Cluster, namespace, term_id, term, p_fdr, gene_ratio.
@@ -119,7 +132,7 @@ Usage
 
 Author:   Yusheng Yang (guidance) + Claude (implementation)
 Date:     2026-11-16
-Version:  1.1.0
+Version:  1.2.0
 """
 
 # =============================================================================
@@ -184,10 +197,11 @@ CANVAS_WIDTH_PT = A4_WIDTH_PT - 2 * PAGE_MARGIN_PT  # 515.28
 # All panels are 135 pt tall. Row 1 is A (schematic, 135 square), B (150 wide)
 # and C (150 wide, right of B). Row 2 starts with D, an examples panel that
 # spans the A+B columns (317 pt of columns = 6 label + 301 axes + 10 margin);
-# E (135 square) hangs below D in A's column, and F keeps the tall slim-matrix
-# geometry (150 x 277.2) at D's right, spanning rows 2-3. D+E and F are built as
-# one multipanel row: D is a root with E as its `below=` child, so the row's
-# height is 2 x (7.2 letter + 135) and F's 7.2 + 277.2 matches it exactly.
+# the 301 pt row below D is split between E (135 square, A's column) and the
+# new F (166 wide), and G keeps the tall slim-matrix geometry (150 x 277.2) at
+# D's right, spanning rows 2-3. D+E/F and G are built as one multipanel row: D
+# is a root with the E+F container as its `below=` child, so the row's height is
+# 2 x (7.2 letter + 135) and G's 7.2 + 277.2 matches it exactly.
 PANEL_A_SIZE_PT = 135.0
 # B = 28 left decoration + 102 plot + 16 right histogram + 4 right margin.
 PANEL_B_WIDTH_PT = 150.0
@@ -261,21 +275,45 @@ PANEL_E_TOP_MARGIN_PT = 8.0
 PANEL_E_PLOT_WIDTH_PT = 107.0
 PANEL_E_PLOT_HEIGHT_PT = PANEL_E_HEIGHT_PT - PANEL_E_BOTTOM_DECORATION_PT - PANEL_E_TOP_MARGIN_PT
 
-PANEL_F_WIDTH_PT = 150.0
-PANEL_F_HEIGHT_PT = 277.2
-PANEL_F_LEFT_LABEL_PT = 62.0
-PANEL_F_BOTTOM_DECORATION_PT = 22.0
-PANEL_F_TOP_TITLE_PT = 9.0
-PANEL_F_PLOT_WIDTH_PT = 66.0
-PANEL_F_LEGEND_GAP_PT = 3.0
-PANEL_F_LEGEND_WIDTH_PT = 18.0
-PANEL_F_LEGEND_LEFT_PT = PANEL_F_LEFT_LABEL_PT + PANEL_F_PLOT_WIDTH_PT + PANEL_F_LEGEND_GAP_PT
-PANEL_F_PLOT_HEIGHT_PT = PANEL_F_HEIGHT_PT - PANEL_F_BOTTOM_DECORATION_PT - PANEL_F_TOP_TITLE_PT
-PANEL_F_COLORBAR_WIDTH_PT = 4.0
-PANEL_F_COLORBAR_HEIGHT_PT = 90.0
-PANEL_F_COLORBAR_TOP_PT = 234.0
-PANEL_F_SIZE_LEGEND_TOP_PT = 268.0
-PANEL_F_SIZE_LEGEND_HEIGHT_PT = 30.0
+# The row below D is 301 pt wide: E takes the left 135 pt, F the right 166 pt.
+PANEL_BOTTOM_ROW_WIDTH_PT = PANEL_D_WIDTH_PT
+PANEL_F_WIDTH_PT = PANEL_BOTTOM_ROW_WIDTH_PT - PANEL_E_WIDTH_PT  # 166
+PANEL_F_HEIGHT_PT = 130.0  # top-aligned inside E's 135 pt row
+# F is a 3 x 3 grid of mini panels; each row carries a title band above its plot.
+PANEL_F_GRID_COLUMNS = 3
+PANEL_F_GRID_ROWS = 3
+PANEL_F_LEFT_DECORATION_PT = 14.0  # LFC label + y tick labels
+PANEL_F_BOTTOM_DECORATION_PT = 11.0  # Generations label + x tick labels
+PANEL_F_TITLE_PT = 6.0
+PANEL_F_COLUMN_GAP_PT = 3.0
+PANEL_F_ROW_GAP_PT = 2.0
+PANEL_F_PLOT_WIDTH_PT = (
+    PANEL_F_WIDTH_PT
+    - PANEL_F_LEFT_DECORATION_PT
+    - (PANEL_F_GRID_COLUMNS - 1) * PANEL_F_COLUMN_GAP_PT
+) / PANEL_F_GRID_COLUMNS  # 48.67
+PANEL_F_PLOT_HEIGHT_PT = (
+    PANEL_F_HEIGHT_PT
+    - PANEL_F_BOTTOM_DECORATION_PT
+    - PANEL_F_GRID_ROWS * PANEL_F_TITLE_PT
+    - (PANEL_F_GRID_ROWS - 1) * PANEL_F_ROW_GAP_PT
+) / PANEL_F_GRID_ROWS  # 32.33
+
+PANEL_G_WIDTH_PT = 150.0
+PANEL_G_HEIGHT_PT = 277.2
+PANEL_G_LEFT_LABEL_PT = 62.0
+PANEL_G_BOTTOM_DECORATION_PT = 22.0
+PANEL_G_TOP_TITLE_PT = 9.0
+PANEL_G_PLOT_WIDTH_PT = 66.0
+PANEL_G_LEGEND_GAP_PT = 3.0
+PANEL_G_LEGEND_WIDTH_PT = 18.0
+PANEL_G_LEGEND_LEFT_PT = PANEL_G_LEFT_LABEL_PT + PANEL_G_PLOT_WIDTH_PT + PANEL_G_LEGEND_GAP_PT
+PANEL_G_PLOT_HEIGHT_PT = PANEL_G_HEIGHT_PT - PANEL_G_BOTTOM_DECORATION_PT - PANEL_G_TOP_TITLE_PT
+PANEL_G_COLORBAR_WIDTH_PT = 4.0
+PANEL_G_COLORBAR_HEIGHT_PT = 90.0
+PANEL_G_COLORBAR_TOP_PT = 234.0
+PANEL_G_SIZE_LEGEND_TOP_PT = 268.0
+PANEL_G_SIZE_LEGEND_HEIGHT_PT = 30.0
 
 # Panel B draws the marginal histograms on the same bin grid as the main plot;
 # 40 bins keep the count profile smooth at this size without inventing detail.
@@ -304,9 +342,11 @@ Q_COLUMN = "q_value_coherent"
 GENE_COLUMN = "Name"
 DR_COLUMN = "DR"
 DL_COLUMN = "DL"
+AMPLITUDE_COLUMN = "A"
 MEMBER_SEPARATOR = ","
 
-# Panel E reads the grid variant's final clusters; panel F the matching slim table.
+# Panels E and F read the grid variant's final clusters; panel G the matching
+# slim table.
 CLUSTER_COLUMN = "cluster"
 SLIM_CLUSTER_COLUMN = "Cluster"
 ONTOLOGY_COLUMN = "namespace"
@@ -314,7 +354,7 @@ TERM_ID_COLUMN = "term_id"
 TERM_COLUMN = "term"
 FDR_COLUMN = "p_fdr"
 GENE_RATIO_COLUMN = "gene_ratio"
-GRID_CLUSTER_COLUMNS = (DR_COLUMN, DL_COLUMN, CLUSTER_COLUMN)
+GRID_CLUSTER_COLUMNS = (AMPLITUDE_COLUMN, DR_COLUMN, DL_COLUMN, CLUSTER_COLUMN)
 SLIM_COLUMNS = (
     SLIM_CLUSTER_COLUMN,
     ONTOLOGY_COLUMN,
@@ -330,6 +370,9 @@ SLIM_COLUMNS = (
 # 0.05 / 0.3 cuts become DL 0.5 / 3.0 here.
 GRID_DR_CUTS = (-0.8, -0.4)
 GRID_DL_CUTS = (0.5, 3.0)
+# Cells are named by row letter (DL, bottom row first) and column digit (DR,
+# left to right): A1 is the bottom-left cell, C3 the top-right.
+GRID_ROW_LETTERS = "ABC"
 SLIM_NAMESPACE = "BP"
 SLIM_TERMS_PER_CLUSTER = 3
 
@@ -360,9 +403,9 @@ PANEL_B_X_LABEL = "Coherence z-score"
 PANEL_B_Y_LABEL = r"FDR (BH-adjusted $p$)"
 PANEL_C_X_LABEL = "Mean DR"
 PANEL_C_Y_LABEL = "Mean DL"
-TERM_SIZE_LEGEND_TITLE = "Genes"
+TERM_SIZE_LEGEND_TITLE = "Scored genes (n)"
 TERM_SIZE_LEGEND_VALUES = (5, 20, 50, 100, 200)
-TERM_SIZE_SCALE = 0.35  # marker area in pt^2 per scored gene
+TERM_SIZE_SCALE = 30.0  # marker area in pt^2 per log10(scored gene)
 TERM_POINT_ALPHA = 0.80
 TERM_POINT_EDGE_PT = 0.4
 TERM_POINT_EDGE_COLOR = "white"
@@ -395,7 +438,28 @@ GENE_DL_TICK_STEP = 2.0
 PANEL_E_X_LABEL = "DR"
 PANEL_E_Y_LABEL = "DL"
 
-# --- Panel F: GO BP slim term x cluster dot matrix --------------------------
+# --- Panel F: per-cluster depletion curves ----------------------------------
+# The release's five sampling generations (upstream config's time_points), the
+# same points Figure 1's trajectory panel draws.
+GENERATIONS = (0.0, 2.352, 5.588, 9.104, 12.48)
+CURVE_SAMPLES = 120
+CURVE_Y_PADDING = 0.03
+CURVE_X_TICK_STEP = 5.0
+CURVE_Y_TICK_STEP = 2.5
+# Thousands of gene curves share one 48 x 34 pt mini axes: hairlines, so dense
+# regions darken by overplotting while single genes stay visible.
+CLUSTER_CURVE_LINE_WIDTH_PT = 0.3
+CLUSTER_CURVE_ALPHA = 0.10
+CLUSTER_MEAN_LINE_WIDTH_PT = 0.9
+CLUSTER_GUIDE_LINE_WIDTH_PT = 0.3
+CLUSTER_TITLE_FONT_PT = 4.2
+CLUSTER_TICK_FONT_PT = 3.4
+CLUSTER_LABEL_FONT_PT = 4.5
+CLUSTER_MEAN_COLOR = cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0]  # house red
+CURVE_X_LABEL = "Generations"
+CURVE_Y_LABEL = "LFC"
+
+# --- Panel G: GO BP slim term x cluster dot matrix --------------------------
 SLIM_COLOR_MAP = "viridis"
 SLIM_DOT_EDGE_COLOR = "white"
 SLIM_DOT_EDGE_PT = 0.3
@@ -503,6 +567,15 @@ class GridCell:
 
 
 @dataclass(kw_only=True, slots=True, frozen=True)
+class ClusterCurves:
+    """Every fitted gene's dense LFC curve on the shared generation grid."""
+
+    generations: np.ndarray
+    curves: np.ndarray
+    cluster: np.ndarray
+
+
+@dataclass(kw_only=True, slots=True, frozen=True)
 class SlimDot:
     """One significant (term, cluster) cell of the BP slim matrix."""
 
@@ -514,11 +587,12 @@ class SlimDot:
 
 @dataclass(kw_only=True, slots=True, frozen=True)
 class SlimPanel:
-    """The BP slim matrix: row order, cluster order, dots and the colour ceiling."""
+    """The BP slim matrix: row order, cell order and names, dots and the colour ceiling."""
 
     term_ids: tuple[str, ...]
     terms: tuple[str, ...]
     clusters: tuple[int, ...]
+    labels: tuple[str, ...]
     dots: tuple[SlimDot, ...]
     color_max: float
     terms_per_cluster: int
@@ -702,7 +776,7 @@ def build_gene_cloud(table: pd.DataFrame) -> GeneCloud:
 
 
 def build_grid_cells(cloud: GeneCloud) -> tuple[GridCell, ...]:
-    """Return each cluster's single grid cell and gene count, failing on a straddle."""
+    """Return each cluster's grid cell and count, bottom row left-to-right first."""
     frame = pd.DataFrame(
         {
             CLUSTER_COLUMN: cloud.cluster,
@@ -716,21 +790,47 @@ def build_grid_cells(cloud: GeneCloud) -> tuple[GridCell, ...]:
         raise ValueError(
             "a cluster's genes straddle a grid cut; the table is not the grid9 partition"
         )
-    cell_bins = grouped[["dr_bin", "dl_bin"]].first()
-    counts = grouped.size()
+    cells = grouped[["dr_bin", "dl_bin"]].first().assign(n_genes=grouped.size())
+    cells = cells.sort_values(["dl_bin", "dr_bin"])
     return tuple(
         GridCell(
             cluster=int(cluster),
-            dr_bin=int(cell_bins.loc[cluster, "dr_bin"]),
-            dl_bin=int(cell_bins.loc[cluster, "dl_bin"]),
-            n_genes=int(counts.loc[cluster]),
+            dr_bin=int(cells.loc[cluster, "dr_bin"]),
+            dl_bin=int(cells.loc[cluster, "dl_bin"]),
+            n_genes=int(cells.loc[cluster, "n_genes"]),
         )
-        for cluster in cell_bins.index.to_numpy()
+        for cluster in cells.index
     )
 
 
-def slim_candidate_terms(table: pd.DataFrame, top_per_cluster: int) -> pd.DataFrame:
-    """Return the union of each cluster's top BP slim terms, ordered by home cluster."""
+def grid_cell_name(cell: GridCell) -> str:
+    """Return the cell's name: DL row letter (bottom up) + DR column digit (left to right)."""
+    return f"{GRID_ROW_LETTERS[cell.dl_bin]}{cell.dr_bin + 1}"
+
+
+def build_cluster_curves(table: pd.DataFrame) -> ClusterCurves:
+    """Return every fitted gene's dense Gompertz curve and its grid cluster."""
+    amplitude = table[AMPLITUDE_COLUMN].to_numpy(dtype=float)
+    if not np.isfinite(amplitude).all():
+        raise ValueError("the grid cluster table carries a non-finite amplitude")
+    rate = table[DR_COLUMN].to_numpy(dtype=float)
+    lag = table[DL_COLUMN].to_numpy(dtype=float)
+    generations = np.linspace(GENERATIONS[0], GENERATIONS[-1], CURVE_SAMPLES)
+    with np.errstate(divide="ignore", invalid="ignore"):  # A == 0 is masked below
+        alpha = (rate * np.e) / amplitude
+    exponent = alpha[:, None] * (lag[:, None] - generations[None, :]) + 1.0
+    curves = amplitude[:, None] * np.exp(-np.exp(np.clip(exponent, -700.0, 700.0)))
+    return ClusterCurves(
+        generations=generations,
+        curves=np.where(amplitude[:, None] == 0, 0.0, curves),
+        cluster=table[CLUSTER_COLUMN].to_numpy(dtype=int),
+    )
+
+
+def slim_candidate_terms(
+    table: pd.DataFrame, top_per_cluster: int, rank_of: dict[int, int]
+) -> pd.DataFrame:
+    """Return the union of each cluster's top BP slim terms, ordered by home cell."""
     bp = table.loc[table[ONTOLOGY_COLUMN] == SLIM_NAMESPACE]
     if bp.empty:
         raise ValueError(f"the slim table has no {SLIM_NAMESPACE} rows")
@@ -740,16 +840,18 @@ def slim_candidate_terms(table: pd.DataFrame, top_per_cluster: int) -> pd.DataFr
     strongest = strongest.set_index(TERM_ID_COLUMN)
 
     terms = top[[TERM_ID_COLUMN, TERM_COLUMN]].drop_duplicates(TERM_ID_COLUMN).copy()
-    terms["home_cluster"] = terms[TERM_ID_COLUMN].map(strongest[SLIM_CLUSTER_COLUMN])
+    terms["home_rank"] = terms[TERM_ID_COLUMN].map(strongest[SLIM_CLUSTER_COLUMN]).map(rank_of)
     terms["best_fdr"] = terms[TERM_ID_COLUMN].map(strongest[FDR_COLUMN])
-    return terms.sort_values(["home_cluster", "best_fdr", TERM_ID_COLUMN])
+    return terms.sort_values(["home_rank", "best_fdr", TERM_ID_COLUMN])
 
 
 def build_slim_panel(
-    table: pd.DataFrame, clusters: tuple[int, ...], top_per_cluster: int
+    table: pd.DataFrame, cells: tuple[GridCell, ...], top_per_cluster: int
 ) -> SlimPanel:
-    """Return the BP slim dot matrix over the same cluster order as panel E."""
-    terms = slim_candidate_terms(table, top_per_cluster)
+    """Return the BP slim dot matrix in panel E's cell order and names."""
+    clusters = tuple(cell.cluster for cell in cells)
+    rank_of = {cell.cluster: index for index, cell in enumerate(cells)}
+    terms = slim_candidate_terms(table, top_per_cluster, rank_of)
     is_selected = (table[ONTOLOGY_COLUMN] == SLIM_NAMESPACE) & table[TERM_ID_COLUMN].isin(
         terms[TERM_ID_COLUMN]
     )
@@ -776,6 +878,7 @@ def build_slim_panel(
         term_ids=tuple(str(term_id) for term_id in terms[TERM_ID_COLUMN]),
         terms=tuple(str(term) for term in terms[TERM_COLUMN]),
         clusters=clusters,
+        labels=tuple(grid_cell_name(cell) for cell in cells),
         dots=dots,
         color_max=float(np.ceil(max(dot.significance for dot in dots))),
         terms_per_cluster=top_per_cluster,
@@ -818,16 +921,18 @@ def draw_figure(
     examples: tuple[ExampleGroup, ...],
     genes: GeneCloud,
     cells: tuple[GridCell, ...],
+    curves: ClusterCurves,
     slim: SlimPanel,
 ) -> tuple[cns.multipanel, Axes]:
-    """Draw row 1 (A, B, C) and row 2 (D above E, with F at its right).
+    """Draw row 1 (A, B, C) and row 2 (D above E+F, with G at its right).
 
-    D spans the A+B columns; E hangs below D, so it lands in A's column; F is a
-    tall root to D's right, spanning both lower rows. Returns the multipanel
-    itself, not just its figure: cnsplots keeps the measured-layout draw
-    callback as a weak reference, so the caller must hold the object until the
-    file is written or the panels stay unmeasured. Panel A's axes is returned
-    so the caller can read its settled box for the pypdf overlay.
+    D spans the A+B columns; the E+F container hangs below D, so E lands in A's
+    column and F in the rest of the row; G is a tall root to D's right, spanning
+    both lower rows. Returns the multipanel itself, not just its figure:
+    cnsplots keeps the measured-layout draw callback as a weak reference, so
+    the caller must hold the object until the file is written or the panels
+    stay unmeasured. Panel A's axes is returned so the caller can read its
+    settled box for the pypdf overlay.
     """
     mp = cns.multipanel(max_width=CANVAS_WIDTH_PT, unit="pt")
 
@@ -869,26 +974,60 @@ def draw_figure(
     blank_container(container_d)
     render_panel_d(container_d, examples, genes)
 
-    container_f = mp.panel(
-        "F",
-        width=PANEL_F_WIDTH_PT,
-        height=PANEL_F_HEIGHT_PT,
+    container_g = mp.panel(
+        "G",
+        width=PANEL_G_WIDTH_PT,
+        height=PANEL_G_HEIGHT_PT,
         margin_right=0,
         margin_bottom=0,
     )
-    blank_container(container_f)
-    render_panel_f(container_f, slim)
+    blank_container(container_g)
+    render_panel_g(container_g, slim)
 
-    container_e = mp.panel(
+    container_ef = mp.panel(
         "E",
-        width=PANEL_E_WIDTH_PT,
+        width=PANEL_BOTTOM_ROW_WIDTH_PT,
         height=PANEL_E_HEIGHT_PT,
         below="D",
         margin_bottom=0,
     )
-    blank_container(container_e)
-    render_panel_e(container_e, genes, cells)
+    blank_container(container_ef)
+    render_bottom_row(container_ef, genes, cells, curves)
     return mp, schematic_ax
+
+
+def render_bottom_row(
+    container: Axes, genes: GeneCloud, cells: tuple[GridCell, ...], curves: ClusterCurves
+) -> None:
+    """Draw E in the left 135 pt and F in the right 166 pt of the bottom row."""
+    e_ax = container.inset_axes((0, 0, PANEL_E_WIDTH_PT / PANEL_BOTTOM_ROW_WIDTH_PT, 1))
+    blank_container(e_ax)
+    render_panel_e(e_ax, genes, cells)
+    f_ax = container.inset_axes(
+        (
+            PANEL_E_WIDTH_PT / PANEL_BOTTOM_ROW_WIDTH_PT,
+            (PANEL_E_HEIGHT_PT - PANEL_F_HEIGHT_PT) / PANEL_E_HEIGHT_PT,
+            PANEL_F_WIDTH_PT / PANEL_BOTTOM_ROW_WIDTH_PT,
+            PANEL_F_HEIGHT_PT / PANEL_E_HEIGHT_PT,
+        )
+    )
+    blank_container(f_ax)
+    render_panel_f(f_ax, curves, cells)
+    # multipanel would put a panel's letter just left of its axes' top-left
+    # corner; F is not a panel of its own, so its letter is drawn the same way.
+    # It hangs off the F inset rather than the shared container: multipanel
+    # measures a container's texts as top decoration, which would stretch the
+    # row by the letter's height and pull G's bottom off E/F's.
+    f_ax.text(
+        0.0,
+        1.0,
+        "F",
+        transform=f_ax.transAxes,
+        ha="right",
+        va="bottom",
+        fontsize=cns.settings.title_fontsize,
+        fontweight=cns.settings.panel_label_fontweight,
+    )
 
 
 def blank_container(container: Axes) -> None:
@@ -1072,32 +1211,33 @@ def render_panel_b_marginals(
     q_background, q_coherent = stacked_counts(cloud.fdr, cloud.coherent, fdr_edges)
 
     # Empty bins are skipped: a zero-height bar still renders as a hairline at
-    # the baseline, which would draw a false rule across the histogram.
-    z_occupied = (z_background + z_coherent) > 0
+    # its baseline, which would draw a false rule across the histogram.
     z_highlighted = z_coherent > 0
-    top_ax.bar(
-        z_edges[:-1][z_occupied],
-        z_background[z_occupied],
-        width=np.diff(z_edges)[z_occupied],
-        align="edge",
-        color=BACKGROUND_COLOR,
-        linewidth=0,
-    )
+    z_shaded = z_background > 0
     top_ax.bar(
         z_edges[:-1][z_highlighted],
         z_coherent[z_highlighted],
-        bottom=z_background[z_highlighted],
         width=np.diff(z_edges)[z_highlighted],
         align="edge",
         color=COHERENT_COLOR,
         linewidth=0,
     )
-    q_occupied = (q_background + q_coherent) > 0
+    top_ax.bar(
+        z_edges[:-1][z_shaded],
+        z_background[z_shaded],
+        bottom=z_coherent[z_shaded],
+        width=np.diff(z_edges)[z_shaded],
+        align="edge",
+        color=BACKGROUND_COLOR,
+        linewidth=0,
+    )
     q_highlighted = q_coherent > 0
+    q_shaded = q_background > 0
     right_ax.barh(
-        fdr_edges[:-1][q_occupied],
-        q_background[q_occupied],
-        height=np.diff(fdr_edges)[q_occupied],
+        fdr_edges[:-1][q_shaded],
+        q_background[q_shaded],
+        left=q_coherent[q_shaded],
+        height=np.diff(fdr_edges)[q_shaded],
         align="edge",
         color=BACKGROUND_COLOR,
         linewidth=0,
@@ -1105,7 +1245,6 @@ def render_panel_b_marginals(
     right_ax.barh(
         fdr_edges[:-1][q_highlighted],
         q_coherent[q_highlighted],
-        left=q_background[q_highlighted],
         height=np.diff(fdr_edges)[q_highlighted],
         align="edge",
         color=COHERENT_COLOR,
@@ -1163,7 +1302,7 @@ def render_panel_c(container: Axes, terms: tuple[CoherentTerm, ...], height_pt: 
     ax.scatter(
         mean_dr[inside],
         mean_dl[inside],
-        s=sizes[inside] * TERM_SIZE_SCALE,
+        s=TERM_SIZE_SCALE * np.log10(sizes[inside]),
         color=COHERENT_COLOR,
         alpha=TERM_POINT_ALPHA,
         edgecolors=TERM_POINT_EDGE_COLOR,
@@ -1192,7 +1331,7 @@ def add_panel_c_size_legend(ax: Axes) -> None:
             markerfacecolor=COHERENT_COLOR,
             markeredgecolor=TERM_POINT_EDGE_COLOR,
             markeredgewidth=TERM_POINT_EDGE_PT,
-            markersize=np.sqrt(size * TERM_SIZE_SCALE),
+            markersize=np.sqrt(TERM_SIZE_SCALE * np.log10(size)),
         )
         for size in TERM_SIZE_LEGEND_VALUES
     ]
@@ -1409,7 +1548,7 @@ def add_grid_cell_labels(
     x_limits: tuple[float, float],
     y_limits: tuple[float, float],
 ) -> None:
-    """Write each cell's cluster id and gene count on the cell's left edge."""
+    """Write each cell's grid name and gene count on the cell's left edge."""
     dr_edges = (x_limits[0], *GRID_DR_CUTS, x_limits[1])
     dl_edges = (y_limits[0], *GRID_DL_CUTS, y_limits[1])
     x_offset = (x_limits[1] - x_limits[0]) * GRID_LABEL_X_INSET_PT / PANEL_E_PLOT_WIDTH_PT
@@ -1429,7 +1568,7 @@ def add_grid_cell_labels(
         ax.text(
             x,
             y,
-            f"{cell.cluster}: {cell.n_genes:,}",
+            f"{grid_cell_name(cell)}: {cell.n_genes:,}",
             ha="left",
             va=vertical,
             fontsize=GRID_CELL_FONT_PT,
@@ -1442,6 +1581,116 @@ def add_grid_cell_labels(
 def label_path_effects() -> list[pe.AbstractPathEffect]:
     """Return the white halo that keeps panel E's grid labels legible over the cloud."""
     return [pe.withStroke(linewidth=GRID_LABEL_STROKE_PT, foreground="white")]
+
+
+def render_panel_f(container: Axes, panel: ClusterCurves, cells: tuple[GridCell, ...]) -> None:
+    """Draw one mini panel per grid cell: grey gene curves and the red cell mean."""
+    container.set_xlim(0, PANEL_F_WIDTH_PT)
+    container.set_ylim(0, PANEL_F_HEIGHT_PT)
+    if len(cells) != PANEL_F_GRID_COLUMNS * PANEL_F_GRID_ROWS:
+        raise ValueError(
+            f"panel F expects {PANEL_F_GRID_COLUMNS * PANEL_F_GRID_ROWS} grid cells, "
+            f"found {len(cells)}"
+        )
+    x_limits = (float(panel.generations[0]), float(panel.generations[-1]))
+    y_limits = padded_limits(float(panel.curves.min()), float(panel.curves.max()), CURVE_Y_PADDING)
+
+    for cell in cells:
+        # The mini grid mirrors panel E: A (dl_bin 0) at the bottom, C at the top.
+        row = PANEL_F_GRID_ROWS - 1 - cell.dl_bin
+        column = cell.dr_bin
+        left_pt = PANEL_F_LEFT_DECORATION_PT + column * (
+            PANEL_F_PLOT_WIDTH_PT + PANEL_F_COLUMN_GAP_PT
+        )
+        bottom_pt = PANEL_F_BOTTOM_DECORATION_PT + (PANEL_F_GRID_ROWS - 1 - row) * (
+            PANEL_F_PLOT_HEIGHT_PT + PANEL_F_TITLE_PT + PANEL_F_ROW_GAP_PT
+        )
+        ax = container.inset_axes(
+            (
+                left_pt / PANEL_F_WIDTH_PT,
+                bottom_pt / PANEL_F_HEIGHT_PT,
+                PANEL_F_PLOT_WIDTH_PT / PANEL_F_WIDTH_PT,
+                PANEL_F_PLOT_HEIGHT_PT / PANEL_F_HEIGHT_PT,
+            )
+        )
+        is_member = panel.cluster == cell.cluster
+        draw_cluster_curves(ax, panel, is_member, x_limits, y_limits, row, column)
+        container.text(
+            left_pt + PANEL_F_PLOT_WIDTH_PT / 2,
+            bottom_pt + PANEL_F_PLOT_HEIGHT_PT + 0.6,
+            f"{grid_cell_name(cell)} (n={cell.n_genes:,})",
+            ha="center",
+            va="bottom",
+            fontsize=CLUSTER_TITLE_FONT_PT,
+            fontweight="bold",
+        )
+
+    container.text(
+        3.0,
+        PANEL_F_BOTTOM_DECORATION_PT + (PANEL_F_HEIGHT_PT - PANEL_F_BOTTOM_DECORATION_PT) / 2,
+        CURVE_Y_LABEL,
+        ha="center",
+        va="center",
+        rotation=90,
+        fontsize=CLUSTER_LABEL_FONT_PT,
+    )
+    container.text(
+        (PANEL_F_LEFT_DECORATION_PT + PANEL_F_WIDTH_PT) / 2,
+        1.0,
+        CURVE_X_LABEL,
+        ha="center",
+        va="bottom",
+        fontsize=CLUSTER_LABEL_FONT_PT,
+    )
+
+
+def draw_cluster_curves(
+    ax: Axes,
+    panel: ClusterCurves,
+    is_member: np.ndarray,
+    x_limits: tuple[float, float],
+    y_limits: tuple[float, float],
+    row: int,
+    column: int,
+) -> None:
+    """Draw one cluster's gene curves and mean over the shared generation grid."""
+    ax.plot(
+        panel.generations,
+        panel.curves[is_member].T,
+        color=BACKGROUND_COLOR,
+        linewidth=CLUSTER_CURVE_LINE_WIDTH_PT,
+        alpha=CLUSTER_CURVE_ALPHA,
+        rasterized=True,
+        zorder=1,
+    )
+    ax.plot(
+        panel.generations,
+        panel.curves[is_member].mean(axis=0),
+        color=CLUSTER_MEAN_COLOR,
+        linewidth=CLUSTER_MEAN_LINE_WIDTH_PT,
+        zorder=3,
+    )
+    ax.axhline(
+        0.0, color=FURNITURE_COLOR, linestyle="--", linewidth=CLUSTER_GUIDE_LINE_WIDTH_PT, zorder=2
+    )
+    ax.axvline(
+        GENERATIONS[1],
+        color=FURNITURE_COLOR,
+        linestyle="--",
+        linewidth=CLUSTER_GUIDE_LINE_WIDTH_PT,
+        zorder=2,
+    )
+    ax.set_xlim(*x_limits)
+    ax.set_ylim(*y_limits)
+    ax.set_xticks(tick_values(*x_limits, CURVE_X_TICK_STEP))
+    ax.set_yticks(tick_values(*y_limits, CURVE_Y_TICK_STEP))
+    ax.tick_params(axis="both", labelsize=CLUSTER_TICK_FONT_PT, length=1.2, width=0.3, pad=0.8)
+    ax.tick_params(axis="x", labelbottom=row == PANEL_F_GRID_ROWS - 1)
+    ax.tick_params(axis="y", labelleft=column == 0)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
+    for side in ("left", "bottom"):
+        ax.spines[side].set_linewidth(0.4)
 
 
 def wrap_slim_terms(terms: tuple[str, ...]) -> list[str]:
@@ -1473,16 +1722,16 @@ def _wrap_labels(labels: tuple[str, ...], font_pt: float, line_pt: float) -> lis
     return [_wrap_words(label, font, engine, line_pt) for label in labels]
 
 
-def render_panel_f(container: Axes, panel: SlimPanel) -> None:
+def render_panel_g(container: Axes, panel: SlimPanel) -> None:
     """Draw the BP slim term x cluster matrix with a size key and a short colour bar."""
-    container.set_xlim(0, PANEL_F_WIDTH_PT)
-    container.set_ylim(0, PANEL_F_HEIGHT_PT)
+    container.set_xlim(0, PANEL_G_WIDTH_PT)
+    container.set_ylim(0, PANEL_G_HEIGHT_PT)
     ax = container.inset_axes(
         (
-            PANEL_F_LEFT_LABEL_PT / PANEL_F_WIDTH_PT,
-            PANEL_F_BOTTOM_DECORATION_PT / PANEL_F_HEIGHT_PT,
-            PANEL_F_PLOT_WIDTH_PT / PANEL_F_WIDTH_PT,
-            PANEL_F_PLOT_HEIGHT_PT / PANEL_F_HEIGHT_PT,
+            PANEL_G_LEFT_LABEL_PT / PANEL_G_WIDTH_PT,
+            PANEL_G_BOTTOM_DECORATION_PT / PANEL_G_HEIGHT_PT,
+            PANEL_G_PLOT_WIDTH_PT / PANEL_G_WIDTH_PT,
+            PANEL_G_PLOT_HEIGHT_PT / PANEL_G_HEIGHT_PT,
         )
     )
     x_of = {cluster: index for index, cluster in enumerate(panel.clusters)}
@@ -1507,7 +1756,7 @@ def render_panel_f(container: Axes, panel: SlimPanel) -> None:
     ax.set_xlim(-0.5, len(panel.clusters) - 0.5)
     ax.set_ylim(-0.5, len(panel.term_ids) - 0.5)
     ax.set_xticks(range(len(panel.clusters)))
-    ax.set_xticklabels([str(cluster) for cluster in panel.clusters])
+    ax.set_xticklabels(list(panel.labels))
     ax.set_yticks(range(len(panel.term_ids)))
     ax.set_yticklabels(list(reversed(wrap_slim_terms(panel.terms))))
     ax.set_xlabel(SLIM_X_LABEL, fontsize=SLIM_X_LABEL_FONT_PT, labelpad=2.0)
@@ -1523,7 +1772,7 @@ def render_panel_f(container: Axes, panel: SlimPanel) -> None:
     panel_title = f"{SLIM_TITLE}  ·  top {panel.terms_per_cluster}/cluster"
     container.text(
         0,
-        PANEL_F_HEIGHT_PT - 1,
+        PANEL_G_HEIGHT_PT - 1,
         panel_title,
         ha="left",
         va="top",
@@ -1535,16 +1784,16 @@ def render_panel_f(container: Axes, panel: SlimPanel) -> None:
 
 def add_slim_size_legend(container: Axes) -> None:
     """Draw the gene-ratio dot-size key above the colour bar."""
-    height = PANEL_F_SIZE_LEGEND_HEIGHT_PT
+    height = PANEL_G_SIZE_LEGEND_HEIGHT_PT
     legend_ax = container.inset_axes(
         (
-            PANEL_F_LEGEND_LEFT_PT / PANEL_F_WIDTH_PT,
-            (PANEL_F_SIZE_LEGEND_TOP_PT - height) / PANEL_F_HEIGHT_PT,
-            PANEL_F_LEGEND_WIDTH_PT / PANEL_F_WIDTH_PT,
-            height / PANEL_F_HEIGHT_PT,
+            PANEL_G_LEGEND_LEFT_PT / PANEL_G_WIDTH_PT,
+            (PANEL_G_SIZE_LEGEND_TOP_PT - height) / PANEL_G_HEIGHT_PT,
+            PANEL_G_LEGEND_WIDTH_PT / PANEL_G_WIDTH_PT,
+            height / PANEL_G_HEIGHT_PT,
         )
     )
-    legend_ax.set_xlim(0, PANEL_F_LEGEND_WIDTH_PT)
+    legend_ax.set_xlim(0, PANEL_G_LEGEND_WIDTH_PT)
     legend_ax.set_ylim(0, height)
     legend_ax.set_axis_off()
     legend_ax.text(
@@ -1578,10 +1827,10 @@ def add_slim_colorbar(container: Axes, normalizer: Normalize, color_max: float) 
     """Draw a short -log10(FDR) colour bar below the size key."""
     cax = container.inset_axes(
         (
-            PANEL_F_LEGEND_LEFT_PT / PANEL_F_WIDTH_PT,
-            (PANEL_F_COLORBAR_TOP_PT - PANEL_F_COLORBAR_HEIGHT_PT) / PANEL_F_HEIGHT_PT,
-            PANEL_F_COLORBAR_WIDTH_PT / PANEL_F_WIDTH_PT,
-            PANEL_F_COLORBAR_HEIGHT_PT / PANEL_F_HEIGHT_PT,
+            PANEL_G_LEGEND_LEFT_PT / PANEL_G_WIDTH_PT,
+            (PANEL_G_COLORBAR_TOP_PT - PANEL_G_COLORBAR_HEIGHT_PT) / PANEL_G_HEIGHT_PT,
+            PANEL_G_COLORBAR_WIDTH_PT / PANEL_G_WIDTH_PT,
+            PANEL_G_COLORBAR_HEIGHT_PT / PANEL_G_HEIGHT_PT,
         )
     )
     ColorbarBase(cax, cmap=SLIM_COLOR_MAP, norm=normalizer, orientation="vertical")
@@ -1694,8 +1943,8 @@ def run(config: Figure3Config) -> tuple[float, float]:
     examples = build_example_groups(representatives, fitting, EXAMPLE_GROUPS_PER_ROW)
     genes = build_gene_cloud(grid_clusters)
     cells = build_grid_cells(genes)
-    gene_clusters = tuple(int(cluster) for cluster in np.unique(genes.cluster))
-    slim = build_slim_panel(go_slim, gene_clusters, SLIM_TERMS_PER_CLUSTER)
+    curves = build_cluster_curves(grid_clusters)
+    slim = build_slim_panel(go_slim, cells, SLIM_TERMS_PER_CLUSTER)
     logger.info(
         f"Panel B: {len(cloud.z):,} terms ({int(cloud.coherent.sum()):,} coherent); "
         f"panel C: {len(terms):,} coherent terms"
@@ -1703,10 +1952,11 @@ def run(config: Figure3Config) -> tuple[float, float]:
     logger.info("Panel D: " + "; ".join(f"{group.label} (z={group.z:.2f})" for group in examples))
     logger.info(
         f"Panel E: {len(genes.dr):,} genes over {len(cells)} grid cells; "
-        f"panel F: {len(slim.term_ids)} BP slim terms, {len(slim.dots)} dots"
+        f"panel F: {len(cells)} cell curve panels; "
+        f"panel G: {len(slim.term_ids)} BP slim terms, {len(slim.dots)} dots"
     )
 
-    mp, schematic_ax = draw_figure(cloud, terms, examples, genes, cells, slim)
+    mp, schematic_ax = draw_figure(cloud, terms, examples, genes, cells, curves, slim)
     assert mp.fig is not None
     # cnsplots sets savefig.bbox to "tight", which would crop the page to the
     # drawn artists and shift panel A's box away from the overlay below; keep
@@ -1747,7 +1997,7 @@ def parse_args() -> argparse.Namespace:
         "--grid-clusters",
         type=Path,
         required=True,
-        help="grid9 final_clusters.tsv (DR + DL + cluster)",
+        help="grid9 final_clusters.tsv (A + DR + DL + cluster)",
     )
     parser.add_argument(
         "--go-slim",
