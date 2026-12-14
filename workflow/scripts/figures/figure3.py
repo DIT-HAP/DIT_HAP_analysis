@@ -105,7 +105,7 @@ Input
   Columns: A, DR, DL, cluster (one row per fitted gene; raw DR/DL plus the
   grid-applied, DR-ascending 1..9 cluster id).
 - results/3c_enrichment/<dataset>/grid9/<pombase_version>/go_enrichment_slim.tsv
-  Columns: Cluster, namespace, term_id, term, p_fdr, gene_ratio.
+  Columns: Cluster, namespace, term_id, term, p_fdr, query_fraction.
 - resources/figures/figure3a.pdf
   One page whose page box is its content box (184.56 x 184.56 pt); it is
   scaled to the 135 x 135 pt panel square at assembly time.
@@ -353,7 +353,7 @@ ONTOLOGY_COLUMN = "namespace"
 TERM_ID_COLUMN = "term_id"
 TERM_COLUMN = "term"
 FDR_COLUMN = "p_fdr"
-GENE_RATIO_COLUMN = "gene_ratio"
+QUERY_FRACTION_COLUMN = "query_fraction"
 GRID_CLUSTER_COLUMNS = (AMPLITUDE_COLUMN, DR_COLUMN, DL_COLUMN, CLUSTER_COLUMN)
 SLIM_COLUMNS = (
     SLIM_CLUSTER_COLUMN,
@@ -361,7 +361,7 @@ SLIM_COLUMNS = (
     TERM_ID_COLUMN,
     TERM_COLUMN,
     FDR_COLUMN,
-    GENE_RATIO_COLUMN,
+    QUERY_FRACTION_COLUMN,
 )
 
 # The grid9 cuts in RAW DR/DL space. config/analysis.yaml holds them in scaled
@@ -466,9 +466,9 @@ SLIM_DOT_EDGE_PT = 0.3
 SLIM_SIZE_BASE = 2.0
 SLIM_SIZE_SCALE = 18.0
 SLIM_SIZE_LEGEND_VALUES = (0.02, 0.1, 0.2, 0.3)
-SLIM_SIZE_LEGEND_TITLE = "Gene ratio"
+SLIM_SIZE_LEGEND_TITLE = "Query fraction"
 SLIM_TITLE = "GO BP slim enrichment"
-SLIM_X_LABEL = "Cluster  (dot size = gene ratio)"
+SLIM_X_LABEL = "Cluster  (dot size = query fraction)"
 SLIM_CBAR_LABEL = r"$-\log_{10}$(FDR)"
 SLIM_LABEL_LINE_PT = 60.0
 SLIM_TITLE_FONT_PT = 5.5
@@ -582,7 +582,7 @@ class SlimDot:
     term_id: str
     cluster: int
     significance: float
-    gene_ratio: float
+    query_fraction: float
 
 
 @dataclass(kw_only=True, slots=True, frozen=True)
@@ -868,10 +868,10 @@ def build_slim_panel(
             term_id=str(term_id),
             cluster=int(cluster),
             significance=float(-np.log10(fdr)),
-            gene_ratio=float(gene_ratio),
+            query_fraction=float(query_fraction),
         )
-        for term_id, cluster, fdr, gene_ratio in selected[
-            [TERM_ID_COLUMN, SLIM_CLUSTER_COLUMN, FDR_COLUMN, GENE_RATIO_COLUMN]
+        for term_id, cluster, fdr, query_fraction in selected[
+            [TERM_ID_COLUMN, SLIM_CLUSTER_COLUMN, FDR_COLUMN, QUERY_FRACTION_COLUMN]
         ].itertuples(index=False, name=None)
     )
     return SlimPanel(
@@ -1739,13 +1739,13 @@ def render_panel_g(container: Axes, panel: SlimPanel) -> None:
     x = np.array([x_of[dot.cluster] for dot in panel.dots])
     y = np.array([len(panel.term_ids) - 1 - row_of[dot.term_id] for dot in panel.dots])
     significance = np.array([dot.significance for dot in panel.dots])
-    gene_ratio = np.array([dot.gene_ratio for dot in panel.dots])
+    query_fraction = np.array([dot.query_fraction for dot in panel.dots])
     normalizer = Normalize(vmin=0.0, vmax=panel.color_max)
 
     ax.scatter(
         x,
         y,
-        s=SLIM_SIZE_BASE + gene_ratio * SLIM_SIZE_SCALE,
+        s=SLIM_SIZE_BASE + query_fraction * SLIM_SIZE_SCALE,
         c=significance,
         cmap=SLIM_COLOR_MAP,
         norm=normalizer,

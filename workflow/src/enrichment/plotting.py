@@ -4,7 +4,7 @@ Enrichment Plotting
 
 Data preparation and rendering for the enrichment stage's two figure families:
 
-- the per-variant GO dotplot (cluster x term, colour = significance, size = gene ratio)
+- the per-variant GO dotplot (cluster x term, colour = significance, size = query fraction)
 - the cross-variant pair (a term x variant significance heatmap, and the count of
   significant terms per cluster for each variant)
 
@@ -38,11 +38,14 @@ Output
 # Standard library
 from collections.abc import Iterable
 from pathlib import Path
+import textwrap
 
 # Local project
 import cnsplots as cns
 from loguru import logger
 from matplotlib import font_manager
+from matplotlib.backends.backend_pdf import PdfPages
+from matplotlib.figure import Figure
 from matplotlib.font_manager import FontProperties
 
 # Data processing / plotting
@@ -54,9 +57,11 @@ import pandas as pd
 from enrichment.schema import EnrichmentCol
 from figures import (
     DENSITY_CMAP,
+    HOUSE_FIGURE_DPI,
     PANEL_SIZES_PX,
     PanelShape,
     apply_house_style,
+    content_bounds,
     house_colors,
     save_dual,
 )
@@ -71,13 +76,18 @@ FDR_FLOOR = 1e-50
 # is written in. Panel boxes come from the house shapes; tick sizes are read back
 # from the resolved cnsplots style at draw time rather than restated here.
 MATRIX_PT = PANEL_SIZES_PX[PanelShape.SQUARE][0]  # the dot matrix or heatmap block
+# Minimum height keeps the stacked size + colorbar legends uncrushed on small namespaces.
+MIN_MATRIX_HEIGHT_PT = 175
+DEFAULT_WRAP_WIDTH = 100
 ROW_GUTTER_PT = 3  # air between one categorical row's tick label and the next
-# cns.dotplot measures its legend area in millimetres, not points; 20 mm is the
-# API default and the width this canvas reserves for it.
-LEGEND_MM = 20
+DOTPLOT_ROW_GUTTER_PT = 0.9  # 30% of the baseline row gutter for dense dotplots
+DOTPLOT_LINESPACING = 0.95  # tight multi-line wrapping inside dotplot tick labels
+# cns.dotplot measures its legend area in millimetres; 24 mm gives the
+# "Query fraction" title room inside its axes, plus a small right pad.
+LEGEND_MM = 24
 LABEL_PAD_PT = 4  # gutter left of the longest row label
 TICK_PAD_PT = 2
-RIGHT_PAD_PT = 8  # the size legend overruns its own axes by ~6 pt
+RIGHT_PAD_PT = 20  # margin right of the size legend title
 TITLE_PT = 18  # title band above the matrix
 FOOTER_PT = 40  # x tick labels, their 15 pt labelpad and the xlabel
 HEATMAP_TICK_ANGLE_DEG = 45  # variant names do not fit on a 12 pt column unrotated
@@ -95,12 +105,12 @@ PT_PER_MM = 72 / 25.4
 # Column names double as the cns.dotplot legend titles, so they are written for
 # display rather than as the tidy frame's identifiers.
 DOTPLOT_COLOR_COLUMN = "-log10(FDR)"
-DOTPLOT_SIZE_COLUMN = "Gene ratio"
+DOTPLOT_SIZE_COLUMN = "Query fraction"
 DOTPLOT_COLUMNS = [
     EnrichmentCol.CLUSTER,
     EnrichmentCol.TERM_ID,
     EnrichmentCol.P_FDR,
-    EnrichmentCol.GENE_RATIO,
+    EnrichmentCol.QUERY_FRACTION,
 ]
 
 
@@ -118,28 +128,87 @@ def _row_pitch_pt() -> float:
     return _tick_font_pt() + ROW_GUTTER_PT
 
 
+def _dotplot_row_pitch_pt(categories: list[str]) -> float:
+    """Minimum uniform row pitch clearing all adjacent wrapped label pairs."""
+    return compact_row_pitch(
+        categories,
+        line_height=_tick_font_pt(),
+        line_spacing=DOTPLOT_LINESPACING,
+        gutter=DOTPLOT_ROW_GUTTER_PT,
+    )
+
+
+def compact_row_pitch(
+    labels: Iterable[str],
+    line_height: float,
+    line_spacing: float,
+    gutter: float,
+) -> float:
+    """Minimum uniform pitch clearing every adjacent pair of wrapped labels."""
+    half_spans = [0.5 * line_height * (1 + line_spacing * label.count("\n")) for label in labels]
+    if len(half_spans) < 2:
+        return max((2 * span for span in half_spans), default=line_height) + gutter
+    return max(half_spans[i] + half_spans[i + 1] + gutter for i in range(len(half_spans) - 1))
+
+
 # =============================================================================
 # DOTPLOT — DATA
 # =============================================================================
-def dotplot_terms(enrichment: pd.DataFrame, top_terms_per_cluster: int) -> pd.DataFrame:
-    """Return the union of each cluster's most significant terms, grouped by home cluster.
+def disambiguate_term_labels(terms: pd.DataFrame) -> pd.Series:
+    """Return unique display names indexed by ``term_id`` when distinct IDs share a label."""
+    base = terms.set_index(EnrichmentCol.TERM_ID)[EnrichmentCol.TERM].astype(str)
+    dups = base.duplicated(keep=False)
+    if not dups.any():
+        return base
 
-    A term's home cluster is the one where it reaches its smallest p-value. Ordering
-    rows by home cluster keeps each block's dots in one column, so the panel reads as
-    blocks (``cluster`` then ``namespace`` then significance) instead of a scatter.
-    """
-    ranked = enrichment.sort_values([EnrichmentCol.CLUSTER, EnrichmentCol.P_FDR])
-    top = ranked.groupby(EnrichmentCol.CLUSTER, sort=True).head(top_terms_per_cluster)
+    def _context(term_id: str) -> str:
+        if " > " in term_id:
+            parts = [part.strip() for part in term_id.split(" > ")]
+            if len(parts) > 1:
+                return parts[1]
+        return term_id
 
+    candidate = base.copy()
+    for term_id in base.index[dups]:
+        candidate.loc[term_id] = f"{base.loc[term_id]} [{_context(str(term_id))}]"
+
+    still_dup = candidate.duplicated(keep=False)
+    for term_id in candidate.index[still_dup]:
+        candidate.loc[term_id] = f"{base.loc[term_id]} [{term_id}]"
+    return candidate
+
+
+def wrap_term_labels(labels: Iterable[str], width: int = DEFAULT_WRAP_WIDTH) -> list[str]:
+    """Wrap long term names cleanly on word boundaries without mid-word breaks."""
+    return [
+        textwrap.fill(str(label), width=width, break_long_words=False, break_on_hyphens=False)
+        for label in labels
+    ]
+
+
+def dotplot_terms(
+    enrichment: pd.DataFrame, top_terms_per_cluster: int | None = None
+) -> pd.DataFrame:
+    """Return candidate terms (all or top N per cluster) grouped by strongest home cluster."""
     columns = [EnrichmentCol.NAMESPACE, EnrichmentCol.TERM_ID, EnrichmentCol.TERM]
-    terms = top[columns].drop_duplicates(EnrichmentCol.TERM_ID).copy()
+    if enrichment.empty:
+        return pd.DataFrame(columns=pd.Index([*columns, "home_cluster", "best_p"]))
 
+    ranked = enrichment.sort_values([EnrichmentCol.CLUSTER, EnrichmentCol.P_FDR], kind="stable")
+    top = (
+        ranked
+        if top_terms_per_cluster is None
+        else ranked.groupby(EnrichmentCol.CLUSTER, sort=True).head(top_terms_per_cluster)
+    )
+
+    terms = top[columns].drop_duplicates(EnrichmentCol.TERM_ID).copy()
     strongest = top.loc[top.groupby(EnrichmentCol.TERM_ID)[EnrichmentCol.P_FDR].idxmin()]
     strongest = strongest.set_index(EnrichmentCol.TERM_ID)
     terms["home_cluster"] = terms[EnrichmentCol.TERM_ID].map(strongest[EnrichmentCol.CLUSTER])
     terms["best_p"] = terms[EnrichmentCol.TERM_ID].map(strongest[EnrichmentCol.P_FDR])
     return terms.sort_values(
-        ["home_cluster", EnrichmentCol.NAMESPACE, "best_p", EnrichmentCol.TERM_ID]
+        ["home_cluster", EnrichmentCol.NAMESPACE, "best_p", EnrichmentCol.TERM_ID],
+        kind="stable",
     )
 
 
@@ -160,12 +229,17 @@ def dotplot_matrix(
 # DOTPLOT — RENDER
 # =============================================================================
 def dotplot_plot_frame(
-    enrichment: pd.DataFrame, terms: pd.DataFrame, fdr_floor: float = FDR_FLOOR
+    enrichment: pd.DataFrame,
+    terms: pd.DataFrame,
+    fdr_floor: float = FDR_FLOOR,
+    wrap_width: int = DEFAULT_WRAP_WIDTH,
 ) -> pd.DataFrame:
     """Shape the selected cells into the x / y-category / colour / size frame cns.dotplot reads."""
     matrix = dotplot_matrix(enrichment, terms, fdr_floor)
     clusters = matrix[EnrichmentCol.CLUSTER].astype(int)
-    names = terms.set_index(EnrichmentCol.TERM_ID)[EnrichmentCol.TERM]
+    unique_labels = disambiguate_term_labels(terms)
+    wrapped = wrap_term_labels(unique_labels.loc[terms[EnrichmentCol.TERM_ID]], width=wrap_width)
+    label_map = dict(zip(terms[EnrichmentCol.TERM_ID], wrapped, strict=True))
     return pd.DataFrame(
         {
             # An ordered categorical keeps cluster 10 after cluster 9; the plotter
@@ -176,12 +250,12 @@ def dotplot_plot_frame(
                 ordered=True,
             ),
             "term": pd.Categorical(
-                matrix[EnrichmentCol.TERM_ID].map(names),
-                categories=list(terms[EnrichmentCol.TERM]),
+                matrix[EnrichmentCol.TERM_ID].map(label_map),
+                categories=wrapped,
                 ordered=True,
             ),
             DOTPLOT_COLOR_COLUMN: matrix["neg_log10_fdr"],
-            DOTPLOT_SIZE_COLUMN: matrix[EnrichmentCol.GENE_RATIO],
+            DOTPLOT_SIZE_COLUMN: matrix[EnrichmentCol.QUERY_FRACTION],
         }
     )
 
@@ -198,11 +272,12 @@ def _installed_house_font() -> str:
 
 
 def label_width_pt(names: Iterable[str]) -> float:
-    """Width the longest label needs at the house tick size, in points."""
+    """Width the longest display line needs at the house tick size, in points."""
     font = FontProperties(family=_installed_house_font(), size=_tick_font_pt())
     engine = TextToPath()
-    widths = [engine.get_text_width_height_descent(str(name), font, False)[0] for name in names]
-    return max(widths)
+    lines = [line for name in names for line in (str(name).splitlines() or [""])]
+    widths = [engine.get_text_width_height_descent(line, font, False)[0] for line in lines]
+    return max(widths, default=0.0)
 
 
 def rotated_label_height_pt(names: Iterable[str], angle_deg: float) -> float:
@@ -212,32 +287,33 @@ def rotated_label_height_pt(names: Iterable[str], angle_deg: float) -> float:
     return float(width_pt * np.sin(angle) + _tick_font_pt() * np.cos(angle))
 
 
-def plot_dotplot(
+def _render_dotplot_figure(
     enrichment: pd.DataFrame,
     terms: pd.DataFrame,
-    output_stem: Path,
     title: str,
     fdr_floor: float = FDR_FLOOR,
-) -> None:
-    """Render the cluster x term dotplot to ``output_stem``.pdf and .review.png."""
-    apply_house_style()
+    wrap_width: int = DEFAULT_WRAP_WIDTH,
+) -> Figure:
+    """Draw one dotplot figure sized to fit wrapped y-labels and stacked legends."""
+    frame = dotplot_plot_frame(enrichment, terms, fdr_floor, wrap_width=wrap_width)
+    categories = list(frame["term"].cat.categories)
+    row_pitch = _dotplot_row_pitch_pt(categories)
+    matrix_height = max(MIN_MATRIX_HEIGHT_PT, row_pitch * len(terms))
+    n_clusters = len(frame[EnrichmentCol.CLUSTER].cat.categories)
+    # Cap marker diameter at one compact row height so few-cluster namespaces do not bloat.
+    max_dot_diameter = min(
+        MATRIX_PT / n_clusters,
+        matrix_height / len(terms),
+        _tick_font_pt() + DOTPLOT_ROW_GUTTER_PT,
+    )
 
-    if terms.empty:
-        _plot_empty_dotplot(output_stem, title)
-        return
-
-    frame = dotplot_plot_frame(enrichment, terms, fdr_floor)
     legend_pt = LEGEND_MM * PT_PER_MM
-    label_col_pt = LABEL_PAD_PT + TICK_PAD_PT + label_width_pt(terms[EnrichmentCol.TERM])
-    # The canvas grows around a fixed 100 pt matrix: the plotter reserves the legend
-    # area inside the host axes, so the matrix keeps its size whatever the labels cost.
+    label_col_pt = LABEL_PAD_PT + TICK_PAD_PT + label_width_pt(categories)
     width = round(label_col_pt + MATRIX_PT + legend_pt + RIGHT_PAD_PT)
-    height = round(TITLE_PT + _row_pitch_pt() * len(terms) + FOOTER_PT)
+    height = round(TITLE_PT + matrix_height + FOOTER_PT)
 
     cns.figure(width=width, height=height, unit="pt")
     figure = plt.gcf()
-    # add_axes, not subplots: pycomplexheatmap's colorbar calls subplots_adjust(bottom=0),
-    # which would wipe out the footer this canvas budgets for.
     host = figure.add_axes(
         (
             label_col_pt / width,
@@ -247,10 +323,6 @@ def plot_dotplot(
         )
     )
 
-    # value= collapses the pivot to a single numeric column: without it the
-    # plotter aggregates every numeric column and pycomplexheatmap's stack()
-    # yields four. The *_na=NaN fills keep the matrix sparse, so an untested
-    # cluster-by-term cell is blank instead of a dot at the zero end of the scale.
     plotter = cns.dotplot(
         data=frame,
         x=EnrichmentCol.CLUSTER,
@@ -258,27 +330,96 @@ def plot_dotplot(
         color=DOTPLOT_COLOR_COLUMN,
         size=DOTPLOT_SIZE_COLUMN,
         value=DOTPLOT_COLOR_COLUMN,
+        legend_width=LEGEND_MM,
         value_na=np.nan,
         s_na=np.nan,
         c_na=np.nan,
         ax=host,
         xticklabels_rotation=0,
-        # extend="neither" squares off the colorbar ends the plotter rounds by default;
-        # %.0f drops the three decimals its auto ticks carry at this data range.
+        max_s=max_dot_diameter**2,
+        dot_legend_kws={"frameon": False, "labelspacing": 0.65, "handletextpad": 0.6},
         cmap_legend_kws={"extend": "neither", "format": "%.0f"},
-        xlabel="Cluster  (dot size = gene ratio)",
+        xlabel="Cluster  (dot size = query fraction)",
         ylabel="",
         cmap=DENSITY_CMAP,
     )
     plotter.hm_ax.set_title(title, loc="left")
-    # The plotter leaves x tick labels centre-anchored on the axis line, so they
-    # ride over the ticks. Re-anchor them at the top and centre them on the tick
-    # (cnsplots right-aligns them for its rotated default, which is wrong at 0).
     plt.setp(plotter.hm_ax.get_xticklabels(), ha="center", va="top")
+    plt.setp(plotter.hm_ax.get_yticklabels(), linespacing=DOTPLOT_LINESPACING)
+    return figure
 
+
+def plot_dotplot(
+    enrichment: pd.DataFrame,
+    terms: pd.DataFrame,
+    output_stem: Path,
+    title: str,
+    fdr_floor: float = FDR_FLOOR,
+    wrap_width: int = DEFAULT_WRAP_WIDTH,
+) -> None:
+    """Render a single-page cluster x term dotplot to ``output_stem``.pdf and .review.png."""
+    apply_house_style()
+
+    if terms.empty:
+        _plot_empty_dotplot(output_stem, title)
+        return
+
+    figure = _render_dotplot_figure(enrichment, terms, title, fdr_floor, wrap_width)
     save_dual(output_stem)
     plt.close(figure)
     logger.success(f"Wrote dotplot -> {output_stem}.pdf")
+
+
+def plot_multipage_dotplot(
+    enrichment: pd.DataFrame,
+    output_stem: Path,
+    title_prefix: str,
+    top_terms_per_cluster: int | None = None,
+    fdr_floor: float = FDR_FLOOR,
+    wrap_width: int = DEFAULT_WRAP_WIDTH,
+) -> int:
+    """Render one PDF page per namespace at each page's own fitted dimensions."""
+    apply_house_style()
+
+    if enrichment.empty:
+        _plot_empty_dotplot(output_stem, title_prefix)
+        return 0
+
+    output_stem.parent.mkdir(parents=True, exist_ok=True)
+    pdf_path = output_stem.parent / f"{output_stem.name}.pdf"
+    review_path = output_stem.parent / f"{output_stem.name}.review.png"
+
+    page_count = 0
+    with PdfPages(pdf_path) as pdf:
+        for namespace, ns_df in enrichment.groupby(EnrichmentCol.NAMESPACE, sort=True):
+            terms = dotplot_terms(ns_df, top_terms_per_cluster)
+            if terms.empty:
+                continue
+            title = f"{title_prefix} — {namespace} ({len(terms)} terms)"
+            figure = _render_dotplot_figure(ns_df, terms, title, fdr_floor, wrap_width)
+            bounds = content_bounds(figure)
+            pdf.savefig(
+                figure,
+                dpi=HOUSE_FIGURE_DPI,
+                bbox_inches=bounds,
+                transparent=False,
+            )
+            if page_count == 0:
+                cns.savefig(
+                    review_path,
+                    fig=figure,
+                    dpi=HOUSE_FIGURE_DPI,
+                    bbox_inches=bounds,
+                    transparent=False,
+                )
+            plt.close(figure)
+            page_count += 1
+
+    if page_count == 0:
+        _plot_empty_dotplot(output_stem, title_prefix)
+        return 0
+    logger.success(f"Wrote {page_count}-page dotplot -> {pdf_path}")
+    return page_count
 
 
 def _plot_empty_dotplot(output_stem: Path, title: str) -> None:

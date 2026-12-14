@@ -1,4 +1,4 @@
-"""Tests for network enrichment: cache logic + formatting (no live API calls)."""
+"""Tests for STRING network enrichment: cache logic, namespace recovery, and schema."""
 
 from pathlib import Path
 import sys
@@ -6,14 +6,13 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import pandas as pd
+import pytest
 from workflow.src.enrichment.network import (
-    RevigoNetworkConfig,
     _cache_key,
     _cache_load,
     _cache_store,
-    annotate_go_with_revigo,
+    backfill_string_namespaces,
     format_string_enrichment_results,
-    revigo_analysis,
     stringdb_enrichment,
 )
 
@@ -46,75 +45,57 @@ def test_stringdb_enrichment_uses_cache_without_network(tmp_path):
     seeded = pd.DataFrame({"term_id": ["GO:X"], "namespace": ["KEGG Pathways"], "p_fdr": [0.001]})
     _cache_store(tmp_path, key, seeded)
 
-    # If this touches the network, the test environment would fail/slow; cache hit avoids it.
     result = stringdb_enrichment(query, bg, cache_dir=tmp_path)
     pd.testing.assert_frame_equal(result, seeded)
 
 
-def test_revigo_analysis_uses_cache_without_network(tmp_path):
-    """A pre-seeded REVIGO cache entry short-circuits the API call."""
-    enrich_df = pd.DataFrame({"term_id": ["GO:0001", "GO:0002"], "p_fdr": [0.01, 0.02]})
-    key = _cache_key("revigo", "0.7", "GO:0001:0.01,GO:0002:0.02")
-    seeded = pd.DataFrame({"Term ID": ["GO:0001"], "Representative": ["mitosis"]})
-    _cache_store(tmp_path, key, seeded)
-
-    result = revigo_analysis(enrich_df, cut_off=0.7, cache_dir=tmp_path)
-    pd.testing.assert_frame_equal(result, seeded)
-
-
-def test_annotate_go_with_revigo_uses_configured_cutoffs(tmp_path):
-    """annotate_go_with_revigo runs one REVIGO round per configured cutoff."""
-    enrichment_dir = tmp_path / "enrichment"
-    enrichment_dir.mkdir()
-    go_df = pd.DataFrame(
-        {"Cluster": [1], "namespace": ["BP"], "term_id": ["GO:0001"], "p_fdr": [0.01]}
-    )
-    go_df.to_csv(enrichment_dir / "go_enrichment_full.tsv", sep="\t", index=False)
-
-    cache_dir = tmp_path / "cache"
-    key = _cache_key("revigo", "0.9", "GO:0001:0.01")
-    seeded = pd.DataFrame(
-        {
-            "Term ID": ["GO:0001"],
-            "Dispensability": [0.1],
-            "Eliminated": [False],
-            "Representative": ["mitosis"],
-        }
-    )
-    _cache_store(cache_dir, key, seeded)
-
-    config = RevigoNetworkConfig(
-        enrichment_dir=enrichment_dir,
-        output_dir=tmp_path / "out",
-        cache_dir=cache_dir,
-        revigo_cutoffs=[0.9],
-    )
-    result = annotate_go_with_revigo(config)
-
-    # Only the single configured cutoff (0.9) produced suffixed columns; the
-    # hardcoded defaults (0.7, 0.5) must not appear.
-    assert "Representative_0.9" in result.columns
-    assert "Representative_0.7" not in result.columns
-    assert "Representative_0.5" not in result.columns
-
-
-def test_format_string_enrichment_maps_namespaces_and_schema():
-    """STRING results are renamed to the shared schema with human-readable namespaces."""
+def test_format_string_enrichment_maps_namespaces_and_unified_metrics():
+    """STRING results map categories (including FYPO/Pfam/unknown) and emit unified metrics."""
     raw = pd.DataFrame(
         {
-            "term": ["KEGG:1"],
-            "category": ["KEGG"],
-            "description": ["Ribosome"],
-            "p_value": [0.001],
-            "fdr": [0.01],
-            "number_of_genes": [5],
-            "number_of_genes_in_background": [50],
-            "preferredNames": ["a,b,c,d,e"],
+            "term": ["KEGG:1", "FYPO:0001", "PF00118", "CUSTOM:9"],
+            "category": ["KEGG", "FYPO", "Pfam", "NewSource"],
+            "description": ["Ribosome", "Inviable", "Chaperonin", "Custom"],
+            "p_value": [0.001, 0.002, 0.003, 0.004],
+            "fdr": [0.01, 0.02, 0.03, 0.04],
+            "number_of_genes": [5, 4, 2, 1],
+            "number_of_genes_in_background": [50, 20, 5, 10],
+            "preferredNames": ["e,d,c,b,a", "a,b,c,d", "a,b", "a"],
         }
     )
-    out = format_string_enrichment_results(raw, ["a", "b"], ["a", "b", "c"])
-    assert "term_id" in out.columns
-    assert "p_fdr" in out.columns
-    assert out["namespace"].iloc[0] == "KEGG Pathways"
-    assert out["study_n"].iloc[0] == 2
-    assert out["pop_n"].iloc[0] == 3
+    query = [f"g{i}" for i in range(10)]
+    bg = [f"g{i}" for i in range(100)]
+    out = format_string_enrichment_results(raw, query, bg)
+
+    assert list(out["namespace"]) == [
+        "KEGG Pathways",
+        "Fission Yeast Phenotype Ontology (FYPO)",
+        "Protein Domains (Pfam)",
+        "NewSource",
+    ]
+    assert out["study_n"].iloc[0] == 10
+    assert out["pop_n"].iloc[0] == 100
+    assert out["query_fraction"].iloc[0] == pytest.approx(0.5)
+    assert out["term_coverage"].iloc[0] == pytest.approx(0.1)
+    assert out["fold_enrichment"].iloc[0] == pytest.approx((5 / 10) / (50 / 100))
+    assert out["study_items"].iloc[0] == "a,b,c,d,e"
+    assert "gene_ratio" not in out.columns
+    assert "odds_ratio" in out.columns
+
+
+def test_backfill_string_namespaces_recovers_fypo_and_pfam():
+    """Legacy cached STRING frames with NaN namespaces are deterministically recovered."""
+    df = pd.DataFrame(
+        {
+            "Cluster": [1, 1, 1, 1],
+            "term_id": ["GO:0001", "FYPO:0002061", "PF00118", "UNKNOWN:1"],
+            "namespace": ["Biological Process (Gene Ontology)", None, None, None],
+        }
+    )
+    repaired = backfill_string_namespaces(df)
+    assert list(repaired["namespace"]) == [
+        "Biological Process (Gene Ontology)",
+        "Fission Yeast Phenotype Ontology (FYPO)",
+        "Protein Domains (Pfam)",
+        "STRING Other",
+    ]

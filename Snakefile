@@ -101,14 +101,28 @@ rule all:
         # f"results/clustering/{_DATASET}/variant_metrics_comparison.tsv",
         # f"results/clustering/{_DATASET}/all_variants_cluster_scatter.pdf",
         # Enrichment (per variant), its dotplot, and the cross-variant pair.
-        # The network rules (STRING / REVIGO) stay out of `rule all` on purpose:
-        # they hit external APIs, so they are only built when named explicitly.
+        # STRING stays opt-in (external API on first run) so it is only built when named explicitly.
         # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_full_filtered.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_representatives.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/fypo_enrichment_representatives.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/mondo_enrichment_representatives.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/kegg_pathway_enrichment_representatives.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/kegg_brite_enrichment_representatives.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/string_enrichment_representatives.tsv",
         # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_dotplot.pdf",
         # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/go_enrichment_dotplot.html",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/fypo_enrichment_dotplot.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/fypo_enrichment_dotplot.html",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/mondo_enrichment_dotplot.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/mondo_enrichment_dotplot.html",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/kegg_pathway_enrichment_dotplot.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/kegg_pathway_enrichment_dotplot.html",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/kegg_brite_enrichment_dotplot.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/kegg_brite_enrichment_dotplot.html",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/string_enrichment_dotplot.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/string_enrichment_dotplot.html",
         # f"results/3c_enrichment/{_DATASET}/{_REF}/variant_enrichment_heatmap.pdf",
         # f"results/3c_enrichment/{_DATASET}/{_REF}/variant_enrichment_counts.pdf",
-        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/network/go_enrichment_full_revigo.tsv",
         # ML AutoML (target x mode; uses selected_variant):
         # f"results/5a_ml/models/{_DATASET}/{_REF}/DR_Explain/metrics.tsv",
         # f"results/5a_ml/models/{_DATASET}/{_REF}/DL_Explain/metrics.tsv",

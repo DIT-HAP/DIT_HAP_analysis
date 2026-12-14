@@ -5,27 +5,38 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from matplotlib.legend import Legend
+from matplotlib.lines import Line2D
+import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 from workflow.src.enrichment.plotting import (
     DOTPLOT_COLOR_COLUMN,
+    DOTPLOT_ROW_GUTTER_PT,
     DOTPLOT_SIZE_COLUMN,
+    _dotplot_row_pitch_pt,
+    _render_dotplot_figure,
+    _row_pitch_pt,
+    _tick_font_pt,
+    disambiguate_term_labels,
     dotplot_matrix,
     dotplot_plot_frame,
     dotplot_terms,
     label_width_pt,
+    plot_multipage_dotplot,
     rotated_label_height_pt,
     significant_term_counts,
     term_display_names,
     variant_heatmap_matrix,
+    wrap_term_labels,
 )
 
-COLUMNS = ["Cluster", "namespace", "term_id", "term", "p_fdr", "gene_ratio"]
+COLUMNS = ["Cluster", "namespace", "term_id", "term", "p_fdr", "query_fraction"]
 
 
 def _enrichment(rows: list[list]) -> pd.DataFrame:
     """Build a filtered-GO frame with the columns the plotting helpers read."""
-    return pd.DataFrame(rows, columns=COLUMNS)
+    return pd.DataFrame(rows, columns=pd.Index(COLUMNS))
 
 
 def _two_cluster_frame() -> pd.DataFrame:
@@ -146,3 +157,68 @@ def test_rotated_label_height_pt_collapses_to_one_line_at_zero_degrees():
         rotated_label_height_pt(pd.Series(["x"]), 0)
     )
     assert rotated_label_height_pt(names, 90) == pytest.approx(label_width_pt(names))
+
+
+def test_dotplot_terms_without_cap_keeps_every_term():
+    """Omitting top_terms_per_cluster keeps every unique term across all clusters."""
+    terms = dotplot_terms(_two_cluster_frame(), top_terms_per_cluster=None)
+    assert set(terms["term_id"]) == {"GO:1", "GO:2", "GO:3", "GO:4"}
+
+
+def test_disambiguate_and_wrap_term_labels_avoid_collisions():
+    """Duplicate term names get unique tags and long names wrap cleanly per line."""
+    frame = _enrichment(
+        [
+            [1, "kegg_brite", "spo1:A > Eukaryotes > Large subunit", "Large subunit", 1e-4, 0.2],
+            [1, "kegg_brite", "spo1:A > Mitochondria > Large subunit", "Large subunit", 1e-3, 0.1],
+            [1, "kegg_brite", "spo2", "Ribosome", 1e-5, 0.3],
+        ]
+    )
+    labels = disambiguate_term_labels(frame)
+    assert labels["spo2"] == "Ribosome"
+    assert labels["spo1:A > Eukaryotes > Large subunit"] == "Large subunit [Eukaryotes]"
+    assert labels["spo1:A > Mitochondria > Large subunit"] == "Large subunit [Mitochondria]"
+
+    long_name = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"
+    wrapped = wrap_term_labels([long_name], width=30)
+    assert "\n" in wrapped[0]
+    assert label_width_pt(wrapped) < label_width_pt([long_name])
+
+
+def test_plot_multipage_dotplot_writes_one_page_per_namespace(tmp_path):
+    """plot_multipage_dotplot emits a multi-page PDF separated by namespace + page-1 PNG."""
+    stem = tmp_path / "multi_dotplot"
+    pages = plot_multipage_dotplot(_two_cluster_frame(), stem, title_prefix="grid9")
+    assert pages == 2
+    assert (tmp_path / "multi_dotplot.pdf").exists()
+    assert (tmp_path / "multi_dotplot.review.png").exists()
+
+
+def test_render_dotplot_figure_caps_dot_size_on_sparse_namespaces():
+    """Sparse-cluster namespaces must not inflate dots past one row pitch."""
+    frame = _two_cluster_frame()
+    ns_df = frame[frame["namespace"] == "BP"]
+    terms = dotplot_terms(ns_df)
+    figure = _render_dotplot_figure(ns_df, terms, title="sparse")
+    try:
+        legends = [legend for ax in figure.axes for legend in ax.findobj(match=Legend)]
+        max_handle_size = max(
+            float(handle.get_markersize())
+            for legend in legends
+            for handle in legend.legend_handles
+            if isinstance(handle, Line2D)
+        )
+        assert max_handle_size <= _tick_font_pt() + DOTPLOT_ROW_GUTTER_PT + 1e-6
+    finally:
+        plt.close(figure)
+
+
+def test_dotplot_row_pitch_stays_compact_for_single_and_isolated_wrapped_rows():
+    """Single-line dotplots use compact 30% gutter and avoid full 2x inflation for rare wraps."""
+    compact_pitch = _dotplot_row_pitch_pt(["short term A", "short term B"])
+    assert compact_pitch == pytest.approx(_tick_font_pt() + DOTPLOT_ROW_GUTTER_PT)
+    assert compact_pitch < _row_pitch_pt()
+
+    isolated_wrap = _dotplot_row_pitch_pt(["line 1", "line 1\nline 2", "line 1"])
+    adjacent_wraps = _dotplot_row_pitch_pt(["line 1\nline 2", "line 1\nline 2"])
+    assert isolated_wrap < adjacent_wraps
