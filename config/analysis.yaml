@@ -103,6 +103,14 @@ enrichment:
     scope: per_namespace         # "per_namespace" | "pooled"
     rep_mode: balanced           # "balanced" | "p_fdr"
     force_representatives: []    # term_ids forced as their cluster/family representative
+  # Cross-source merge: concatenate the chosen source tables, then run the same
+  # two-layer dedup once over the union. `scope: pooled` is what makes redundancy
+  # collapse ACROSS sources (per_namespace only ever groups within one namespace).
+  # Pick any subset of the per-source dedup inputs; `string` needs its opt-in
+  # table built first (external API).
+  merge:
+    sources: [go, kegg_pathway, kegg_brite]
+    scope: pooled                # "per_namespace" | "pooled"
   # Figures read finalized/representative TSVs. Dotplots render all representative
   # terms (multi-page PDF by namespace); heatmap rows use each variant's top N.
   dotplot_wrap_width: 100
