@@ -199,12 +199,17 @@ def wrap_term_labels(labels: Iterable[str], width: int = DEFAULT_WRAP_WIDTH) -> 
 def dotplot_terms(
     enrichment: pd.DataFrame, top_terms_per_cluster: int | None = None
 ) -> pd.DataFrame:
-    """Return candidate terms (all or top N per cluster) grouped by strongest home cluster."""
+    """Return candidate terms (all or top N per cluster) grouped by strongest home cluster.
+
+    Within a home cluster, rows keep the input table's order — dedup writes its
+    output in study-item hierarchical-clustering order, so the plot follows it.
+    """
     columns = [EnrichmentCol.NAMESPACE, EnrichmentCol.TERM_ID, EnrichmentCol.TERM]
     if enrichment.empty:
         return pd.DataFrame(columns=pd.Index([*columns, "home_cluster", "best_p"]))
 
-    ranked = enrichment.sort_values([EnrichmentCol.CLUSTER, EnrichmentCol.P_FDR], kind="stable")
+    work = enrichment.assign(_input_order=range(len(enrichment)))
+    ranked = work.sort_values([EnrichmentCol.CLUSTER, EnrichmentCol.P_FDR], kind="stable")
     top = (
         ranked
         if top_terms_per_cluster is None
@@ -216,10 +221,8 @@ def dotplot_terms(
     strongest = strongest.set_index(EnrichmentCol.TERM_ID)
     terms["home_cluster"] = terms[EnrichmentCol.TERM_ID].map(strongest[EnrichmentCol.CLUSTER])
     terms["best_p"] = terms[EnrichmentCol.TERM_ID].map(strongest[EnrichmentCol.P_FDR])
-    return terms.sort_values(
-        ["home_cluster", EnrichmentCol.NAMESPACE, "best_p", EnrichmentCol.TERM_ID],
-        kind="stable",
-    )
+    terms["_home_pos"] = terms[EnrichmentCol.TERM_ID].map(strongest["_input_order"])
+    return terms.sort_values(["home_cluster", "_home_pos"], kind="stable").drop(columns="_home_pos")
 
 
 def dotplot_matrix(

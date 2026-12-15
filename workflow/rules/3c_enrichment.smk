@@ -15,6 +15,7 @@
 # Size filtering contract:
 #   - GO (MF dropped) and KEGG pathway/BRITE filter pop_count < 350 (unified with
 #     coherence.max_term_genes) and FDR < fdr_threshold.
+#   - Every source drops study_n <= 1 (a one-gene query has no ORA signal).
 #   - FYPO, MONDO, and STRING stay unfiltered by pop_count/namespace.
 
 _ENRICH = config["enrichment"]

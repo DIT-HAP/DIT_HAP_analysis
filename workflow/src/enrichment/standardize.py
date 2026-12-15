@@ -134,6 +134,10 @@ def standardize_enrichment_table(
     out[EnrichmentCol.SOURCE] = source
     out = out.drop(columns=_LEGACY_ALIAS_COLUMNS, errors="ignore")
 
+    # A single-gene study set carries no meaningful ORA signal; require study_n > 1.
+    if not out.empty:
+        out = out.loc[out[EnrichmentCol.STUDY_N] > 1].copy()
+
     if fdr_max is not None and not out.empty:
         out = out.loc[out[EnrichmentCol.P_FDR] < fdr_max].copy()
 

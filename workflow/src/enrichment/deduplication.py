@@ -39,7 +39,7 @@ from dataclasses import dataclass
 # Data processing
 import numpy as np
 import pandas as pd
-from scipy.cluster.hierarchy import fcluster, linkage
+from scipy.cluster.hierarchy import fcluster, leaves_list, linkage, optimal_leaf_ordering
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import connected_components
 
@@ -54,11 +54,13 @@ DEDUP_SCOPES = ("per_namespace", "pooled")
 REP_MODES = ("balanced", "p_fdr")
 
 # Balanced representative-selection defaults: significance dominates while breaking
-# near-ties toward mid-sized (~70 background genes), concise term names.
+# near-ties toward mid-sized (~70 background genes), high fold enrichment, and
+# concise term names.
 _FDR_FLOOR = 1e-300
-_SIG_WEIGHT = 0.68
-_SIZE_WEIGHT = 0.18
-_BREVITY_WEIGHT = 0.14
+_SIG_WEIGHT = 0.50
+_SIZE_WEIGHT = 0.15
+_EFFECT_WEIGHT = 0.20
+_BREVITY_WEIGHT = 0.15
 _TARGET_POP_LOG10 = float(np.log10(70.0))
 _SIZE_SPREAD_LOG10 = 0.75
 _BREVITY_FREE_CHARS = 40.0
@@ -194,6 +196,19 @@ def _single_linkage_clusters(sets: list[set[str]], threshold: float) -> list[int
     return _relabel_by_first_appearance(labels.tolist())
 
 
+def _jaccard_linkage(sets: list[set[str]], linkage_method: str) -> np.ndarray:
+    """SciPy linkage tree over 1 - Jaccard distance between gene sets."""
+    n = len(sets)
+    inter, sizes = pairwise_intersections(sets)
+    union = sizes[:, None] + sizes[None, :] - inter
+    with np.errstate(divide="ignore", invalid="ignore"):
+        jaccard = np.where(union > 0, inter / union, 0.0)
+    distance = 1.0 - jaccard
+    np.fill_diagonal(distance, 0.0)
+    upper_i, upper_j = np.triu_indices(n, k=1)
+    return linkage(distance[upper_i, upper_j], method=linkage_method)
+
+
 def cluster_by_jaccard(sets: list[set[str]], threshold: float, linkage_method: str) -> list[int]:
     """Cluster gene sets by Jaccard similarity >= threshold under the chosen linkage."""
     n = len(sets)
@@ -202,16 +217,32 @@ def cluster_by_jaccard(sets: list[set[str]], threshold: float, linkage_method: s
     if linkage_method == "single":
         return _single_linkage_clusters(sets, threshold)
 
-    inter, sizes = pairwise_intersections(sets)
-    union = sizes[:, None] + sizes[None, :] - inter
-    with np.errstate(divide="ignore", invalid="ignore"):
-        jaccard = np.where(union > 0, inter / union, 0.0)
-    distance = 1.0 - jaccard
-    np.fill_diagonal(distance, 0.0)
-    upper_i, upper_j = np.triu_indices(n, k=1)
-    tree = linkage(distance[upper_i, upper_j], method=linkage_method)
+    tree = _jaccard_linkage(sets, linkage_method)
     labels = fcluster(tree, t=1.0 - threshold, criterion="distance")
     return _relabel_by_first_appearance(labels.tolist())
+
+
+def _overlap_distance(sets: list[set[str]]) -> np.ndarray:
+    """Condensed 1 - overlap-coefficient distances: |A∩B| / min(|A|, |B|)."""
+    n = len(sets)
+    inter, sizes = pairwise_intersections(sets)
+    smaller = np.minimum(sizes[:, None], sizes[None, :])
+    with np.errstate(divide="ignore", invalid="ignore"):
+        overlap = np.where(smaller > 0, inter / smaller, 0.0)
+    distance = 1.0 - overlap
+    np.fill_diagonal(distance, 0.0)
+    upper_i, upper_j = np.triu_indices(n, k=1)
+    return distance[upper_i, upper_j]
+
+
+def order_by_hierarchical_clustering(sets: list[set[str]]) -> list[int]:
+    """Leaf order of an overlap-distance, average-linkage HC refined by optimal leaf ordering."""
+    if len(sets) < 3:
+        return list(range(len(sets)))
+    distances = _overlap_distance(sets)
+    tree = linkage(distances, method="average")
+    ordered_tree = optimal_leaf_ordering(tree, distances)
+    return leaves_list(ordered_tree).tolist()
 
 
 # =============================================================================
@@ -304,8 +335,15 @@ def assign_family_parents(
 # =============================================================================
 # REPRESENTATIVE SELECTION & ORCHESTRATION
 # =============================================================================
+def _display_name_length(pool: pd.DataFrame) -> pd.Series:
+    """Combined term + term_id length; KEGG BRITE carries hierarchy in term_id."""
+    return (
+        pool[EnrichmentCol.TERM].astype(str) + pool[EnrichmentCol.TERM_ID].astype(str)
+    ).str.len()
+
+
 def _balanced_scores(pool: pd.DataFrame) -> pd.Series:
-    """Combine significance, mid-size term sweet spot, and concise-name score."""
+    """Combine significance, mid-size sweet spot, fold enrichment, and brevity."""
     p_values = pool[EnrichmentCol.P_FDR].astype(float).clip(lower=_FDR_FLOOR)
     neg_log10_p = -np.log10(p_values)
     best_p = float(neg_log10_p.max())
@@ -314,13 +352,26 @@ def _balanced_scores(pool: pd.DataFrame) -> pd.Series:
     pop = pool[EnrichmentCol.POP_COUNT].astype(float).clip(lower=1.0)
     size_bonus = np.exp(-0.5 * ((np.log10(pop) - _TARGET_POP_LOG10) / _SIZE_SPREAD_LOG10) ** 2)
 
-    name_len = pool[EnrichmentCol.TERM].astype(str).str.len().astype(float)
+    log_fold = np.log10(pool[EnrichmentCol.FOLD_ENRICHMENT].astype(float).clip(lower=1e-9))
+    fold_span = float(log_fold.max() - log_fold.min())
+    effect = (
+        (log_fold - log_fold.min()) / fold_span
+        if fold_span > 0
+        else pd.Series(1.0, index=pool.index)
+    )
+
+    name_len = _display_name_length(pool).astype(float)
     brevity = np.clip(
         1.0 - np.maximum(0.0, name_len - _BREVITY_FREE_CHARS) / _BREVITY_PENALTY_SPAN,
         _BREVITY_MIN,
         1.0,
     )
-    score = _SIG_WEIGHT * sig_rel + _SIZE_WEIGHT * size_bonus + _BREVITY_WEIGHT * brevity
+    score = (
+        _SIG_WEIGHT * sig_rel
+        + _SIZE_WEIGHT * size_bonus
+        + _EFFECT_WEIGHT * effect
+        + _BREVITY_WEIGHT * brevity
+    )
     return pd.Series(score, index=pool.index).round(4)
 
 
@@ -344,7 +395,7 @@ def pick_representative(pool: pd.DataFrame, rep_mode: str) -> int:
         )
         return int(ordered.index.to_numpy()[0])
 
-    name_len = pool[EnrichmentCol.TERM].astype(str).str.len().astype(int)
+    name_len = _display_name_length(pool).astype(int)
     ordered = pool.assign(
         _score=_balanced_scores(pool),
         _depth=depth,
@@ -449,6 +500,31 @@ def _annotate_l2_families(
     return sub
 
 
+def _order_clusters_by_hc(result: pd.DataFrame) -> pd.DataFrame:
+    """Order each cluster's families by hierarchical clustering of representative gene sets."""
+    ordered_parts: list[pd.DataFrame] = []
+    for _, cluster_df in result.groupby(EnrichmentCol.CLUSTER, sort=True):
+        reps = cluster_df.loc[cluster_df["is_representative"]]
+        sets = [parse_gene_items(cell) for cell in reps[EnrichmentCol.STUDY_ITEMS]]
+        leaf_order = order_by_hierarchical_clustering(sets)
+        term_ids = reps[EnrichmentCol.TERM_ID].to_numpy()
+        ranks = {term_ids[leaf_index]: position for position, leaf_index in enumerate(leaf_order)}
+        cluster_df = cluster_df.assign(_hc_rank=cluster_df["representative_term_id"].map(ranks))
+        ordered_parts.append(
+            cluster_df.sort_values(
+                by=[
+                    "_hc_rank",
+                    "is_representative",
+                    EnrichmentCol.P_FDR,
+                    EnrichmentCol.TERM_ID,
+                ],
+                ascending=[True, False, True, True],
+                kind="stable",
+            )
+        )
+    return pd.concat(ordered_parts, ignore_index=True).drop(columns="_hc_rank")
+
+
 def deduplicate_enrichment(enrichment: pd.DataFrame, params: DedupParams) -> pd.DataFrame:
     """Run two-layer redundancy reduction over an enrichment table (no rows dropped)."""
     if enrichment.empty:
@@ -473,13 +549,4 @@ def deduplicate_enrichment(enrichment: pd.DataFrame, params: DedupParams) -> pd.
         parts.append(sub)
 
     result = pd.concat(parts, ignore_index=True)
-    return result.sort_values(
-        by=[
-            EnrichmentCol.CLUSTER,
-            "is_representative",
-            EnrichmentCol.P_FDR,
-            EnrichmentCol.TERM_ID,
-        ],
-        ascending=[True, False, True, True],
-        kind="stable",
-    ).reset_index(drop=True)
+    return _order_clusters_by_hc(result)

@@ -18,6 +18,7 @@ from enrichment.deduplication import (
     cluster_by_jaccard,
     deduplicate_enrichment,
     filter_by_pop_count,
+    order_by_hierarchical_clustering,
     parse_gene_items,
     pick_representative,
 )
@@ -125,6 +126,7 @@ def test_deduplicate_enrichment_collapses_l1_and_l2_and_honors_forced():
             ],
             "depth": [8, 7, 5, 6],
             "p_fdr": [1e-10, 1e-9, 1e-12, 1e-5],
+            "fold_enrichment": [4.0, 4.5, 5.0, 2.0],
             "query_fraction": [0.20, 0.20, 0.30, 0.10],
             "study_count": [4, 4, 6, 3],
             "pop_count": [60, 65, 120, 40],
@@ -165,6 +167,7 @@ def test_deduplicate_enrichment_works_without_pop_items_or_depth_for_kegg_string
             "term_id": ["sce03010", "sce03008", "sce00190"],
             "term": ["Ribosome", "Ribosome biogenesis in eukaryotes", "Oxidative phosphorylation"],
             "p_fdr": [1e-12, 1e-8, 1e-6],
+            "fold_enrichment": [5.0, 4.0, 2.0],
             "query_fraction": [0.25, 0.20, 0.15],
             "study_count": [6, 5, 4],
             "pop_count": [120, 90, 50],
@@ -186,6 +189,7 @@ def test_pick_representative_balanced_prefers_concise_midsize_over_long_leaf():
                 "replication fork processing",
             ],
             "p_fdr": [1.4e-3, 2.8e-3],
+            "fold_enrichment": [5.0, 5.0],
             "pop_count": [14, 33],
             "depth": [10, 8],
         }
@@ -218,6 +222,7 @@ def test_dedup_enrichment_config_validate_and_cli_run(tmp_path):
             "term_id": ["k1", "k2", "k3"],
             "term": ["Pathway A", "Pathway A child", "Huge Metabolic Pathways"],
             "p_fdr": [1e-6, 1e-4, 1e-3],
+            "fold_enrichment": [5.0, 4.0, 2.0],
             "query_fraction": [0.2, 0.15, 0.4],
             "study_count": [5, 4, 20],
             "pop_count": [80, 60, 580],
@@ -268,3 +273,104 @@ def test_standardize_enrichment_table_computes_metrics_and_preserves_optional_co
     string_std = standardize_enrichment_table(raw_string, source="string")
     assert list(string_std.columns) == list(STANDARD_COLUMNS)
     assert len(string_std) == 2  # unfiltered when fdr_max/pop_count_max omitted
+
+
+def test_deduplicate_enrichment_orders_each_cluster_by_study_item_hc():
+    """Within a cluster, rows follow hierarchical clustering of representative study_items."""
+    df = pd.DataFrame(
+        {
+            "Cluster": [1, 1, 1, 1],
+            "namespace": ["BP"] * 4,
+            "term_id": ["GO:1", "GO:2", "GO:3", "GO:4"],
+            "term": ["alpha set", "alpha extension", "omega set", "omega extension"],
+            "p_fdr": [1e-6, 1e-5, 1e-7, 1e-4],
+            "fold_enrichment": [5.0, 5.0, 4.0, 4.0],
+            "query_fraction": [0.2, 0.2, 0.2, 0.2],
+            "study_count": [4, 4, 4, 4],
+            "pop_count": [50, 50, 50, 50],
+            "study_items": ["a,b,c,d", "a,b,c,e", "w,x,y,z", "w,x,y,q"],
+        }
+    )
+    out = deduplicate_enrichment(df, _default_params(scope="pooled"))
+    reps = out.loc[out["is_representative"]]
+    ids = list(reps["term_id"])
+
+    assert len(ids) == 4
+    assert abs(ids.index("GO:1") - ids.index("GO:2")) == 1
+    assert abs(ids.index("GO:3") - ids.index("GO:4")) == 1
+
+
+def test_standardize_enrichment_table_drops_single_gene_study_sets():
+    """Rows whose study set has only one gene (study_n <= 1) are dropped."""
+    raw = pd.DataFrame(
+        {
+            "Cluster": [1, 1],
+            "namespace": ["BP", "BP"],
+            "term_id": ["GO:1", "GO:2"],
+            "term": ["process A", "process B"],
+            "p_uncorrected": [1e-6, 1e-6],
+            "p_fdr": [1e-5, 1e-5],
+            "study_count": [1, 2],
+            "study_n": [1, 5],
+            "pop_count": [10, 10],
+            "pop_n": [100, 100],
+            "study_items": ["g1", "g2,g3"],
+        }
+    )
+    full = standardize_enrichment_table(raw, source="go")
+    assert list(full["term_id"]) == ["GO:2"]
+
+
+def test_deduplicate_enrichment_applies_leaf_order_in_the_right_direction():
+    """Output order equals the HC leaf order (leaf index -> position, not its inverse)."""
+    genes = ["g1,g2,g3,g4", "g1,g2,g3,g5", "g1,g2,g5,g6", "h1,h2,h3,h4", "h1,h2,h3,h5"]
+    df = pd.DataFrame(
+        {
+            "Cluster": [1] * 5,
+            "namespace": ["BP"] * 5,
+            "term_id": ["GO:1", "GO:2", "GO:3", "GO:4", "GO:5"],
+            "term": ["t1", "t2", "t3", "t4", "t5"],
+            "p_fdr": [1e-6, 1e-5, 1e-4, 1e-7, 1e-8],
+            "fold_enrichment": [5.0] * 5,
+            "query_fraction": [0.2] * 5,
+            "study_count": [4] * 5,
+            "pop_count": [50] * 5,
+            "study_items": genes,
+        }
+    )
+    out = deduplicate_enrichment(df, _default_params(scope="pooled"))
+    reps = out.loc[out["is_representative"]]
+    leaf_order = order_by_hierarchical_clustering([parse_gene_items(g) for g in genes])
+    expected = list(df["term_id"].iloc[leaf_order])
+    assert list(reps["term_id"]) == expected
+
+
+def test_pick_representative_balanced_prefers_higher_fold_enrichment():
+    """With significance, size, and name length tied, the larger fold enrichment wins."""
+    pool = pd.DataFrame(
+        {
+            "term_id": ["GO:a", "GO:b"],
+            "term": ["process A", "process B"],
+            "p_fdr": [1e-5, 1e-5],
+            "pop_count": [50, 50],
+            "fold_enrichment": [2.0, 8.0],
+        }
+    )
+    assert pick_representative(pool, "balanced") == 1
+
+
+def test_pick_representative_balanced_counts_term_id_in_brevity():
+    """KEGG BRITE hierarchy can live in term_id, so brevity measures term + term_id."""
+    pool = pd.DataFrame(
+        {
+            "term_id": [
+                "short",
+                "spo03009:A > B > C > D > E > F > G > H > I > J > K > L > M > N > O > P",
+            ],
+            "term": ["same name", "same name"],
+            "p_fdr": [1e-5, 1e-5],
+            "pop_count": [50, 50],
+            "fold_enrichment": [5.0, 5.0],
+        }
+    )
+    assert pick_representative(pool, "balanced") == 0

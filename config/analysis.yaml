@@ -98,7 +98,10 @@ enrichment:
   dedup:
     jaccard_threshold: 0.65      # aligned with coherence.dedup_jaccard_threshold
     linkage: complete            # aligned with coherence.dedup_linkage
-    overlap_min: 0.8             # aligned with coherence/build_signal_families.py
+    # Stricter than coherence's 0.8: strict subset makes containment transitive,
+    # so a chain of merges cannot drop 20% of the genes per hop and weld two
+    # unrelated terms into one family.
+    overlap_min: 1.0
     ratio_min: 0.2               # aligned with coherence/build_signal_families.py
     scope: per_namespace         # "per_namespace" | "pooled"
     rep_mode: balanced           # "balanced" | "p_fdr"
