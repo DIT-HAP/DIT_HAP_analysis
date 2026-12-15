@@ -15,6 +15,7 @@
 # Size filtering contract:
 #   - GO (MF dropped) and KEGG pathway/BRITE filter pop_count < 350 (unified with
 #     coherence.max_term_genes) and FDR < fdr_threshold.
+#   - Every source drops study_n <= 1 (a one-gene query has no ORA signal).
 #   - FYPO, MONDO, and STRING stay unfiltered by pop_count/namespace.
 
 _ENRICH = config["enrichment"]
@@ -43,6 +44,16 @@ _DEDUP_INPUTS = {
     "kegg_brite": f"{_ERAW}/kegg_brite_enrichment_full_filtered.tsv",
     "string": f"{_ERAW}/string_enrichment_full.tsv",
 }
+
+# Cross-source merge picks a subset of the dedup inputs by name.
+_ENRICH_MERGE = _ENRICH.get("merge", {})
+_MERGE_SOURCES = list(_ENRICH_MERGE.get("sources", []))
+_MERGE_SCOPE = _ENRICH_MERGE.get("scope", "pooled")
+_unknown_merge_sources = set(_MERGE_SOURCES) - set(_DEDUP_INPUTS)
+if _unknown_merge_sources:
+    raise ValueError(
+        f"enrichment.merge.sources has unknown entries: {sorted(_unknown_merge_sources)}"
+    )
 
 wildcard_constraints:
     ontology="|".join(_ENRICH_ONTOLOGIES),
@@ -367,4 +378,164 @@ rule plot_variant_enrichment_comparison:
             --output-dir {params.output_dir} \
             --top-terms {params.top_terms} \
             --fdr-threshold {params.fdr_threshold} &> {log}
+        """
+
+
+# --- 7. Cross-source merge (config.enrichment.merge.sources) ---
+# Concatenate the selected source tables, then dedup once over the union. With
+# `scope: pooled` (the merge default) redundancy collapses across sources, not
+# merely inside each source's namespace.
+rule merge_enrichment_sources:
+    input:
+        tables=lambda wc: [_DEDUP_INPUTS[source] for source in _MERGE_SOURCES],
+    output:
+        merged=f"{_ERAW}/merged_enrichment_full.tsv",
+    params:
+        sources=" ".join(_MERGE_SOURCES),
+    log:
+        "logs/3c_enrichment/merge_sources_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/biopython.yml"
+    message:
+        "*** [enrichment] Merging sources ({params.sources}) for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/merge_enrichment_sources.py \
+            --input {input.tables} \
+            --output {output.merged} &> {log}
+        """
+
+
+rule deduplicate_merged_enrichment:
+    input:
+        merged=f"{_ERAW}/merged_enrichment_full.tsv",
+    output:
+        all_terms=f"{_ERAW}/merged_enrichment_deduplicated.tsv",
+        representatives=f"{_ERAW}/merged_enrichment_representatives.tsv",
+    params:
+        jaccard_threshold=_ENRICH_DEDUP["jaccard_threshold"],
+        linkage=_ENRICH_DEDUP["linkage"],
+        overlap_min=_ENRICH_DEDUP["overlap_min"],
+        ratio_min=_ENRICH_DEDUP["ratio_min"],
+        scope=_MERGE_SCOPE,
+        rep_mode=_ENRICH_DEDUP["rep_mode"],
+        force=lambda wc: " ".join(_ENRICH_DEDUP.get("force_representatives", []) or []),
+    log:
+        "logs/3c_enrichment/deduplicate_merged_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/biopython.yml"
+    message:
+        "*** [enrichment] Deduplicating merged sources for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/deduplicate_enrichment.py \
+            --input {input.merged} \
+            --output-all {output.all_terms} \
+            --output-representatives {output.representatives} \
+            --jaccard-threshold {params.jaccard_threshold} \
+            --linkage {params.linkage} \
+            --overlap-min {params.overlap_min} \
+            --ratio-min {params.ratio_min} \
+            --scope {params.scope} \
+            --rep-mode {params.rep_mode} \
+            --force-representatives {params.force} &> {log}
+        """
+
+
+rule plot_merged_enrichment:
+    input:
+        enrichment=f"{_ERAW}/merged_enrichment_representatives.tsv",
+    output:
+        dotplot=f"{_ERAW}/merged_enrichment_dotplot.pdf",
+        preview=f"{_ERAW}/merged_enrichment_dotplot.review.png",
+    params:
+        wrap_width=_ENRICH["dotplot_wrap_width"],
+    log:
+        "logs/3c_enrichment/plot_merged_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/cnsplots.yml"
+    message:
+        "*** [enrichment] Plotting merged dotplot for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/plot_enrichment.py \
+            --enrichment {input.enrichment} \
+            --output {output.dotplot} \
+            --variant-label "{wildcards.variant} (merged)" \
+            --wrap-width {params.wrap_width} &> {log}
+        """
+
+
+rule plot_merged_enrichment_interactive:
+    input:
+        enrichment=f"{_ERAW}/merged_enrichment_representatives.tsv",
+    output:
+        page=f"{_ERAW}/merged_enrichment_dotplot.html",
+    params:
+        wrap_width=_ENRICH["dotplot_wrap_width"],
+    log:
+        "logs/3c_enrichment/plot_interactive_merged_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/cnsplots.yml"
+    message:
+        "*** [enrichment] Writing interactive merged page for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/plot_enrichment_interactive.py \
+            --enrichment {input.enrichment} \
+            --output {output.page} \
+            --variant-label "{wildcards.variant} (merged)" \
+            --wrap-width {params.wrap_width} &> {log}
+        """
+
+
+# One chart for the whole merged table: all sources in the same cluster column,
+# y labels tagged with their source (e.g. "(go bp)").
+rule plot_merged_enrichment_combined:
+    input:
+        enrichment=f"{_ERAW}/merged_enrichment_representatives.tsv",
+    output:
+        page=f"{_ERAW}/merged_enrichment_combined_dotplot.html",
+    params:
+        wrap_width=_ENRICH["dotplot_wrap_width"],
+    log:
+        "logs/3c_enrichment/plot_combined_merged_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/cnsplots.yml"
+    message:
+        "*** [enrichment] Writing combined all-source page for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/plot_enrichment_interactive.py \
+            --enrichment {input.enrichment} \
+            --output {output.page} \
+            --variant-label "{wildcards.variant} (merged, all sources)" \
+            --wrap-width {params.wrap_width} \
+            --combined &> {log}
+        """
+
+
+# Static twin of the combined page: one tall PDF page, same source-tagged labels.
+rule plot_merged_enrichment_combined_pdf:
+    input:
+        enrichment=f"{_ERAW}/merged_enrichment_representatives.tsv",
+    output:
+        dotplot=f"{_ERAW}/merged_enrichment_combined_dotplot.pdf",
+        preview=f"{_ERAW}/merged_enrichment_combined_dotplot.review.png",
+    params:
+        wrap_width=_ENRICH["dotplot_wrap_width"],
+    log:
+        "logs/3c_enrichment/plot_combined_pdf_merged_{dataset}_{variant}_{pombase_version}.log",
+    conda:
+        "../envs/cnsplots.yml"
+    message:
+        "*** [enrichment] Plotting combined all-source dotplot for {wildcards.dataset}/{wildcards.variant}..."
+    shell:
+        """
+        python workflow/scripts/enrichment/plot_enrichment.py \
+            --enrichment {input.enrichment} \
+            --output {output.dotplot} \
+            --variant-label "{wildcards.variant} (merged, all sources)" \
+            --wrap-width {params.wrap_width} \
+            --combined &> {log}
         """

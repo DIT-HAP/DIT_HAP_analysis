@@ -178,6 +178,16 @@ def disambiguate_term_labels(terms: pd.DataFrame) -> pd.Series:
     return candidate
 
 
+def source_tags(enrichment: pd.DataFrame) -> pd.Series:
+    """Map term_id -> display tag: ``go bp`` for multi-namespace sources, else ``fypo``."""
+    meta = enrichment.drop_duplicates(EnrichmentCol.TERM_ID).set_index(EnrichmentCol.TERM_ID)
+    namespace_counts = meta.groupby(EnrichmentCol.SOURCE)[EnrichmentCol.NAMESPACE].nunique()
+    multi_namespace = meta[EnrichmentCol.SOURCE].isin(namespace_counts[namespace_counts > 1].index)
+    tags = meta[EnrichmentCol.SOURCE].astype(str)
+    lowercase_namespace = meta[EnrichmentCol.NAMESPACE].astype(str).str.lower()
+    return tags.where(~multi_namespace, tags + " " + lowercase_namespace)
+
+
 def wrap_term_labels(labels: Iterable[str], width: int = DEFAULT_WRAP_WIDTH) -> list[str]:
     """Wrap long term names cleanly on word boundaries without mid-word breaks."""
     return [
@@ -189,12 +199,17 @@ def wrap_term_labels(labels: Iterable[str], width: int = DEFAULT_WRAP_WIDTH) -> 
 def dotplot_terms(
     enrichment: pd.DataFrame, top_terms_per_cluster: int | None = None
 ) -> pd.DataFrame:
-    """Return candidate terms (all or top N per cluster) grouped by strongest home cluster."""
+    """Return candidate terms (all or top N per cluster) grouped by strongest home cluster.
+
+    Within a home cluster, rows keep the input table's order — dedup writes its
+    output in study-item hierarchical-clustering order, so the plot follows it.
+    """
     columns = [EnrichmentCol.NAMESPACE, EnrichmentCol.TERM_ID, EnrichmentCol.TERM]
     if enrichment.empty:
         return pd.DataFrame(columns=pd.Index([*columns, "home_cluster", "best_p"]))
 
-    ranked = enrichment.sort_values([EnrichmentCol.CLUSTER, EnrichmentCol.P_FDR], kind="stable")
+    work = enrichment.assign(_input_order=range(len(enrichment)))
+    ranked = work.sort_values([EnrichmentCol.CLUSTER, EnrichmentCol.P_FDR], kind="stable")
     top = (
         ranked
         if top_terms_per_cluster is None
@@ -206,10 +221,8 @@ def dotplot_terms(
     strongest = strongest.set_index(EnrichmentCol.TERM_ID)
     terms["home_cluster"] = terms[EnrichmentCol.TERM_ID].map(strongest[EnrichmentCol.CLUSTER])
     terms["best_p"] = terms[EnrichmentCol.TERM_ID].map(strongest[EnrichmentCol.P_FDR])
-    return terms.sort_values(
-        ["home_cluster", EnrichmentCol.NAMESPACE, "best_p", EnrichmentCol.TERM_ID],
-        kind="stable",
-    )
+    terms["_home_pos"] = terms[EnrichmentCol.TERM_ID].map(strongest["_input_order"])
+    return terms.sort_values(["home_cluster", "_home_pos"], kind="stable").drop(columns="_home_pos")
 
 
 def dotplot_matrix(
@@ -233,12 +246,16 @@ def dotplot_plot_frame(
     terms: pd.DataFrame,
     fdr_floor: float = FDR_FLOOR,
     wrap_width: int = DEFAULT_WRAP_WIDTH,
+    label_tags: pd.Series | None = None,
 ) -> pd.DataFrame:
     """Shape the selected cells into the x / y-category / colour / size frame cns.dotplot reads."""
     matrix = dotplot_matrix(enrichment, terms, fdr_floor)
     clusters = matrix[EnrichmentCol.CLUSTER].astype(int)
-    unique_labels = disambiguate_term_labels(terms)
-    wrapped = wrap_term_labels(unique_labels.loc[terms[EnrichmentCol.TERM_ID]], width=wrap_width)
+    names = disambiguate_term_labels(terms).loc[terms[EnrichmentCol.TERM_ID]].to_numpy()
+    if label_tags is not None:
+        tags = terms[EnrichmentCol.TERM_ID].map(label_tags).to_numpy()
+        names = names + " (" + tags + ")"
+    wrapped = wrap_term_labels(names, width=wrap_width)
     label_map = dict(zip(terms[EnrichmentCol.TERM_ID], wrapped, strict=True))
     return pd.DataFrame(
         {
@@ -293,9 +310,12 @@ def _render_dotplot_figure(
     title: str,
     fdr_floor: float = FDR_FLOOR,
     wrap_width: int = DEFAULT_WRAP_WIDTH,
+    label_tags: pd.Series | None = None,
 ) -> Figure:
     """Draw one dotplot figure sized to fit wrapped y-labels and stacked legends."""
-    frame = dotplot_plot_frame(enrichment, terms, fdr_floor, wrap_width=wrap_width)
+    frame = dotplot_plot_frame(
+        enrichment, terms, fdr_floor, wrap_width=wrap_width, label_tags=label_tags
+    )
     categories = list(frame["term"].cat.categories)
     row_pitch = _dotplot_row_pitch_pt(categories)
     matrix_height = max(MIN_MATRIX_HEIGHT_PT, row_pitch * len(terms))
@@ -420,6 +440,28 @@ def plot_multipage_dotplot(
         return 0
     logger.success(f"Wrote {page_count}-page dotplot -> {pdf_path}")
     return page_count
+
+
+def plot_combined_dotplot(
+    enrichment: pd.DataFrame,
+    output_stem: Path,
+    title: str,
+    fdr_floor: float = FDR_FLOOR,
+    wrap_width: int = DEFAULT_WRAP_WIDTH,
+) -> None:
+    """Render every namespace into one tall page, with y labels tagged by source."""
+    apply_house_style()
+    terms = dotplot_terms(enrichment)
+    if terms.empty:
+        _plot_empty_dotplot(output_stem, title)
+        return
+
+    figure = _render_dotplot_figure(
+        enrichment, terms, title, fdr_floor, wrap_width, label_tags=source_tags(enrichment)
+    )
+    save_dual(output_stem)
+    plt.close(figure)
+    logger.success(f"Wrote combined dotplot -> {output_stem}.pdf")
 
 
 def _plot_empty_dotplot(output_stem: Path, title: str) -> None:

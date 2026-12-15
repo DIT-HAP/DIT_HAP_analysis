@@ -98,11 +98,22 @@ enrichment:
   dedup:
     jaccard_threshold: 0.65      # aligned with coherence.dedup_jaccard_threshold
     linkage: complete            # aligned with coherence.dedup_linkage
-    overlap_min: 0.8             # aligned with coherence/build_signal_families.py
+    # Stricter than coherence's 0.8: strict subset makes containment transitive,
+    # so a chain of merges cannot drop 20% of the genes per hop and weld two
+    # unrelated terms into one family.
+    overlap_min: 1.0
     ratio_min: 0.2               # aligned with coherence/build_signal_families.py
     scope: per_namespace         # "per_namespace" | "pooled"
     rep_mode: balanced           # "balanced" | "p_fdr"
     force_representatives: []    # term_ids forced as their cluster/family representative
+  # Cross-source merge: concatenate the chosen source tables, then run the same
+  # two-layer dedup once over the union. `scope: pooled` is what makes redundancy
+  # collapse ACROSS sources (per_namespace only ever groups within one namespace).
+  # Pick any subset of the per-source dedup inputs; `string` needs its opt-in
+  # table built first (external API).
+  merge:
+    sources: [go, kegg_pathway, kegg_brite]
+    scope: pooled                # "per_namespace" | "pooled"
   # Figures read finalized/representative TSVs. Dotplots render all representative
   # terms (multi-page PDF by namespace); heatmap rows use each variant's top N.
   dotplot_wrap_width: 100

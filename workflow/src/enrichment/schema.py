@@ -129,6 +129,7 @@ DEDUP_REQUIRED_COLUMNS = [
     EnrichmentCol.TERM_ID,
     EnrichmentCol.TERM,
     EnrichmentCol.P_FDR,
+    EnrichmentCol.FOLD_ENRICHMENT,
     EnrichmentCol.STUDY_ITEMS,
     EnrichmentCol.POP_COUNT,
 ]

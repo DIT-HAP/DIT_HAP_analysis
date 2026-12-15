@@ -222,3 +222,15 @@ def test_dotplot_row_pitch_stays_compact_for_single_and_isolated_wrapped_rows():
     isolated_wrap = _dotplot_row_pitch_pt(["line 1", "line 1\nline 2", "line 1"])
     adjacent_wraps = _dotplot_row_pitch_pt(["line 1\nline 2", "line 1\nline 2"])
     assert isolated_wrap < adjacent_wraps
+
+
+def test_dotplot_terms_keeps_input_order_within_home_cluster():
+    """Dedup writes HC order; dotplot_terms must not re-sort within a home cluster."""
+    frame = _enrichment(
+        [
+            [1, "CC", "GO:3", "component C", 1e-4, 0.2],
+            [1, "BP", "GO:1", "process A", 1e-5, 0.1],
+        ]
+    )
+    terms = dotplot_terms(frame, top_terms_per_cluster=None)
+    assert list(terms["term_id"]) == ["GO:3", "GO:1"]

@@ -123,6 +123,11 @@ rule all:
         # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/string_enrichment_dotplot.html",
         # f"results/3c_enrichment/{_DATASET}/{_REF}/variant_enrichment_heatmap.pdf",
         # f"results/3c_enrichment/{_DATASET}/{_REF}/variant_enrichment_counts.pdf",
+        # Cross-source merge (config.enrichment.merge.sources) -> pooled dedup + dotplot:
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/merged_enrichment_representatives.tsv",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/merged_enrichment_dotplot.pdf",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/merged_enrichment_combined_dotplot.html",
+        # f"results/3c_enrichment/{_DATASET}/{_SELECTED_VARIANT}/{_REF}/merged_enrichment_combined_dotplot.pdf",
         # ML AutoML (target x mode; uses selected_variant):
         # f"results/5a_ml/models/{_DATASET}/{_REF}/DR_Explain/metrics.tsv",
         # f"results/5a_ml/models/{_DATASET}/{_REF}/DL_Explain/metrics.tsv",

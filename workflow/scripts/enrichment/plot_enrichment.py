@@ -7,6 +7,8 @@ Cluster Enrichment Dotplot
 Per-source multi-page enrichment dotplot (one page per ``namespace``, without
 top-N truncation so every representative term is shown). Long term names wrap
 automatically onto multiple lines while each PDF page keeps its own fitted size.
+``--combined`` draws all namespaces as one tall page and tags each y label with
+its source, e.g. ``(go bp)``.
 
 Input
 -----
@@ -45,7 +47,11 @@ SRC_DIR = SCRIPT_DIR.parents[1] / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
-from enrichment.plotting import DEFAULT_WRAP_WIDTH, plot_multipage_dotplot
+from enrichment.plotting import (
+    DEFAULT_WRAP_WIDTH,
+    plot_combined_dotplot,
+    plot_multipage_dotplot,
+)
 from enrichment.schema import ENRICHMENT_COLUMNS
 from logging_setup import setup_logger
 
@@ -63,6 +69,7 @@ class DotplotConfig:
     variant_label: str
     top_terms_per_cluster: int | None = None
     wrap_width: int = DEFAULT_WRAP_WIDTH
+    combined: bool = False
 
     @property
     def output_stem(self) -> Path:
@@ -86,7 +93,17 @@ class DotplotConfig:
 # 3. CORE LOGIC
 # =============================================================================
 def run(config: DotplotConfig, enrichment: pd.DataFrame) -> None:
-    """Render one PDF page per namespace across all selected terms."""
+    """Render one PDF page per namespace, or one combined page when ``--combined``."""
+    if config.combined:
+        plot_combined_dotplot(
+            enrichment,
+            config.output_stem,
+            title=config.variant_label,
+            wrap_width=config.wrap_width,
+        )
+        logger.info(f"Plotted {enrichment['term_id'].nunique()} terms on one combined page")
+        return
+
     pages = plot_multipage_dotplot(
         enrichment,
         config.output_stem,
@@ -121,6 +138,11 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_WRAP_WIDTH,
         help=f"Maximum characters per wrapped y-label line (default: {DEFAULT_WRAP_WIDTH})",
     )
+    parser.add_argument(
+        "--combined",
+        action="store_true",
+        help="One page for all namespaces; y labels get a (source namespace) tag",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable DEBUG logging")
     return parser.parse_args()
 
@@ -135,6 +157,7 @@ def main() -> int:
         variant_label=args.variant_label,
         top_terms_per_cluster=args.top_terms_per_cluster,
         wrap_width=args.wrap_width,
+        combined=args.combined,
     )
 
     try:

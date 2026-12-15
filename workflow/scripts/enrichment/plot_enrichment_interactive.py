@@ -12,6 +12,10 @@ multiple lines while hover tooltips carry full unwrapped names, FDR,
 enriched genes. Clicking any term highlights its dots across clusters inside
 that namespace; double-clicking clears the selection.
 
+``--combined`` instead draws one chart over the whole table (cross-source merged
+tables), with each y label suffixed by its source tag, e.g. ``(go bp)`` or
+``(fypo)``.
+
 Input
 -----
 - Standardized enrichment TSV (e.g. ``{source}_enrichment_representatives.tsv``)
@@ -57,6 +61,7 @@ from enrichment.plotting import (
     disambiguate_term_labels,
     dotplot_matrix,
     dotplot_terms,
+    source_tags,
     wrap_term_labels,
 )
 from enrichment.schema import ENRICHMENT_COLUMNS, EnrichmentCol
@@ -99,6 +104,7 @@ class InteractiveConfig:
     variant_label: str
     top_terms_per_cluster: int | None = None
     wrap_width: int = DEFAULT_WRAP_WIDTH
+    combined: bool = False
 
     def validate(self) -> None:
         """Raise if the input table is missing or options are non-positive, then create dir."""
@@ -124,22 +130,28 @@ def _truncate_genes(study_items: str) -> str:
     return ", ".join(genes[:GENE_TRUNCATE]) + f" … (+{len(genes) - GENE_TRUNCATE} more)"
 
 
-def prepare_namespace_rows(
-    ns_df: pd.DataFrame,
+def prepare_dotplot_rows(
+    enrichment: pd.DataFrame,
     top_terms_per_cluster: int | None,
     wrap_width: int,
+    label_tags: pd.Series | None = None,
 ) -> tuple[pd.DataFrame, list[str]]:
-    """Build plot rows and ordered wrapped labels for one namespace slice."""
-    terms = dotplot_terms(ns_df, top_terms_per_cluster)
-    matrix = dotplot_matrix(ns_df, terms)
-    unique_names = disambiguate_term_labels(terms)
-    wrapped = wrap_term_labels(unique_names.loc[terms[EnrichmentCol.TERM_ID]], width=wrap_width)
+    """Build plot rows and ordered wrapped labels for one slice (or the whole table)."""
+    terms = dotplot_terms(enrichment, top_terms_per_cluster)
+    matrix = dotplot_matrix(enrichment, terms)
+    names = disambiguate_term_labels(terms).loc[terms[EnrichmentCol.TERM_ID]].to_numpy()
+    if label_tags is not None:
+        tags = terms[EnrichmentCol.TERM_ID].map(label_tags).to_numpy()
+        names = names + " (" + tags + ")"
+    wrapped = wrap_term_labels(names, width=wrap_width)
     label_map = dict(zip(terms[EnrichmentCol.TERM_ID], wrapped, strict=True))
 
     term_meta = terms.set_index(EnrichmentCol.TERM_ID)[
         [EnrichmentCol.TERM, EnrichmentCol.NAMESPACE]
     ]
-    metrics = ns_df[TOOLTIP_COLUMNS].drop_duplicates([EnrichmentCol.CLUSTER, EnrichmentCol.TERM_ID])
+    metrics = enrichment[TOOLTIP_COLUMNS].drop_duplicates(
+        [EnrichmentCol.CLUSTER, EnrichmentCol.TERM_ID]
+    )
 
     rows = matrix.join(term_meta, on=EnrichmentCol.TERM_ID)
     rows = rows.merge(
@@ -158,6 +170,7 @@ def _build_namespace_chart(
     label_order: list[str],
     subtitle: str,
     panel_index: int,
+    cluster_domain: list[int],
 ) -> Any:
     """Build one scrollable dotplot subchart for a single namespace."""
     term_pick = alt.selection_point(
@@ -170,13 +183,18 @@ def _build_namespace_chart(
         gutter=HTML_ROW_GUTTER_PX,
     )
     height = max(140, round(row_px * len(label_order)))
-    n_clusters = max(int(rows[EnrichmentCol.CLUSTER].nunique()), 1)
+    n_clusters = max(len(cluster_domain), 1)
     max_diameter = min(row_px - 1.0, CHART_WIDTH_PX / n_clusters - 2.0, MAX_CIRCLE_DIAMETER_PX)
     max_area = round(math.pi * (max_diameter / 2.0) ** 2, 1)
 
     base: Any = alt.Chart(rows).mark_circle(stroke="#4d4d4d", strokeWidth=0.4)
     chart = base.encode(
-        x=alt.X("Cluster:O", title="Cluster", axis=alt.Axis(labelAngle=0)),
+        x=alt.X(
+            "Cluster:O",
+            title="Cluster",
+            axis=alt.Axis(labelAngle=0),
+            scale=alt.Scale(domain=cluster_domain),
+        ),
         y=alt.Y(
             "label:N",
             sort=label_order,
@@ -226,15 +244,29 @@ def build_stacked_chart(enrichment: pd.DataFrame, config: InteractiveConfig) -> 
         base: Any = alt.Chart(empty_df).mark_text(text="no significant terms")
         return base.properties(width=CHART_WIDTH_PX, height=120, title=config.variant_label)
 
+    # Every panel shares the full cluster axis, so absent clusters stay blank
+    # instead of narrowing that panel's x-axis.
+    cluster_domain = sorted(enrichment[EnrichmentCol.CLUSTER].unique().tolist())
+
     panels: list[Any] = []
-    for idx, (namespace, ns_df) in enumerate(
-        enrichment.groupby(EnrichmentCol.NAMESPACE, sort=True)
-    ):
-        rows, label_order = prepare_namespace_rows(
-            ns_df, config.top_terms_per_cluster, config.wrap_width
+    if config.combined:
+        rows, label_order = prepare_dotplot_rows(
+            enrichment,
+            config.top_terms_per_cluster,
+            config.wrap_width,
+            label_tags=source_tags(enrichment),
         )
-        subtitle = f"{namespace} ({len(label_order)} terms)"
-        panels.append(_build_namespace_chart(rows, label_order, subtitle, idx))
+        subtitle = f"all sources ({len(label_order)} terms)"
+        panels.append(_build_namespace_chart(rows, label_order, subtitle, 0, cluster_domain))
+    else:
+        for idx, (namespace, ns_df) in enumerate(
+            enrichment.groupby(EnrichmentCol.NAMESPACE, sort=True)
+        ):
+            rows, label_order = prepare_dotplot_rows(
+                ns_df, config.top_terms_per_cluster, config.wrap_width
+            )
+            subtitle = f"{namespace} ({len(label_order)} terms)"
+            panels.append(_build_namespace_chart(rows, label_order, subtitle, idx, cluster_domain))
 
     stacked: Any = alt.vconcat(*panels, spacing=VCONCAT_SPACING_PX).resolve_scale(y="independent")
     return stacked.properties(
@@ -272,6 +304,11 @@ def parse_args() -> argparse.Namespace:
         default=DEFAULT_WRAP_WIDTH,
         help=f"Maximum characters per wrapped y-label line (default: {DEFAULT_WRAP_WIDTH})",
     )
+    parser.add_argument(
+        "--combined",
+        action="store_true",
+        help="One chart for all namespaces; y labels get a (source namespace) tag",
+    )
     parser.add_argument("-v", "--verbose", action="store_true", help="Enable DEBUG logging")
     return parser.parse_args()
 
@@ -286,6 +323,7 @@ def main() -> int:
         variant_label=args.variant_label,
         top_terms_per_cluster=args.top_terms_per_cluster,
         wrap_width=args.wrap_width,
+        combined=args.combined,
     )
 
     try:
