@@ -152,7 +152,7 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 | 画法 | **左块 = 上插入图 + 上下两个热图**。上 **22 pt**：`vlines + scatter` 双向插入图，x = ORF 坐标，forward (+) 固定向上 `+1`、reverse (−) 固定向下 `−1`，**高度不编码任何量**；forward 用 palette 2 赭黄 `#e1a22e`、reverse 用 palette 6 紫 `#8b6fa8`，竖线 0.8 pt、圆点 10 pt²；y 轴无刻度、无标题。同一 axes 的 y = 0 处画**基因模型**：intron 一条 0.5 pt 横线 + CDS `barh` 实心块（palette 3 蓝 `#4e5a8a`，高 0.5 数据单位），画在插入之上，插入茎像从基因体上下长出；bar 两端外标 `5'` / `3'`（1 pt offset，`clip_on=False`）。下方 76 pt 上下叠两个 `imshow` 热图（`aspect="auto"`、`interpolation="nearest"`）：**上 = 插入 LFC、下 = 归一化权重**；两者的 **x 轴 = 42 个插入方向**（按 5′→3′ 从左到右，同一位点 + 左 − 右）、**y 轴 = 5 个世代 YES0…YES4**（从上到下）。LFC 用珊瑚 accent 单色相 ramp（深珊瑚 `-8` → 白 `0.6`，`Normalize(-8, 0.6)`），权重用白 → 青 single-hue ramp（`Normalize(0, 0.14)`）。每个热图上方 10 pt 带内：名称（`log₂ LFC` / `Weight`）作标题放**热图左上**；**1/3 宽**的渐变条**右缘与热图右缘对齐**，范围文字（`-8 → 0.6` / `0 → 0.14`）在条正下方**居中**。**中/右**：过渡箭头、`Weighted aggregation`、单行分式公式（`\frac{\sum_i w_i\cdot\mathrm{LFC}_{i,t}}{\sum_i w_i}`，上下堆叠的分子/分母）整体**垂直居中**于 120 pt 面板，右侧 aggregate 本身不变（灰色位点轨迹 1.0 pt、alpha 0.3，珊瑚 gene-level 3.0 pt；零线灰虚线） |
 | 图例 | 插入图右侧一组无边框、**一列两行**：`Forward (+)` / `Reverse (-)`（赭黄/紫圆点，与实际 marker 同形同色）；`loc="center left"`、锚点 `(1.12, 0.5)`，即图例整体与插入图 axes **上下中心对齐**。右侧 `Insertion-level LFC`/`Gene-level LFC` 保持原样（aggregate axes 顶部、一列两行、水平锚点 0.7） |
 | 轴 | 插入图：x = ORF 坐标（0/1,000/2,000/3,000，千分位）+ `Position along gene (bp)`；y 无刻度。两个热图：x = 插入方向（42 列，无刻度），容器 `text()` 在下方写 `Insertions (5'→3')`；y = `Generations`（0/2.4/5.6/9.1/12.5，4.5 pt；`Generations` 标题只在上面那个热图左侧）。右侧 aggregate x `Generations`、y `Gene-level LFC (log₂)`，刻度 0…−8、y 上限 +1.5 不变 |
-| 版式 | 容器仍 **353.33 × 120** pt；左装饰 25 pt、左 axes 宽 100 pt。上插入图 **100 × 22**，其 bp 刻度 + 坐标轴标题占 **18 pt**；下方 **76 pt** 给两个热图：每个 block 34 pt（图像 24 + 上方 scale 带 10），中间 **8 pt** 缝；热图区与 bp 装饰带之间再留 **4 pt**。中间过渡区 **103.33 × 120**、右 axes **100 × 120** 不变；热图下方 26 pt `margin_bottom` 放 `Insertions (5'→3')` |
+| 版式 | 容器仍 **353.33 × 120** pt；左装饰 25 pt、左 axes 宽 **120 pt**。上插入图 **120 × 22**，其 bp 刻度 + 坐标轴标题占 **18 pt**；下方 **76 pt** 给两个热图：每个 block 34 pt（图像 24 + 上方 scale 带 10），中间 **8 pt** 缝；热图区与 bp 装饰带之间再留 **4 pt**。中间过渡区收窄为 **83.33 × 120**、右 axes **100 × 120** 不变（`AGG_RIGHT_X_PT` 仍为 253.33）；热图下方 26 pt `margin_bottom` 放 `Insertions (5'→3')` |
 | 产物 | 并入 `figure1.pdf` |
 
 数据口径：权重来自上游 `-log10(padj)` 再按基因-时间点归一化；新图的棒棒糖只表示"该位点有 + / − 插入"，不再画 padj 或归一化权重。热图画的是**归一化后**的 `Weight`（与公式里的 `w_i` 同一口径）；由于 YES0 的 LFC 恒为 0、YES0/YES1 的权重在基因内均匀，LFC 热图最上面一行与权重热图最上面两行是平色。两个方向的 `Weight` 相加即该位点的归一化权重；`site_lfc` 是这两个方向的权重加权均值，因此 `Σ(site_weight · site_lfc)` 与逐方向求和完全等价，右侧珊瑚曲线可由灰色轨迹严格复现。
@@ -190,10 +190,10 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 | `FACS_LFC_SIGN` | −1 | FACS LFC 符号翻转，与 release 的"耗竭为负"对齐 |
 | `AGGREGATION_GENE_ID` | `SPBC21.06c` | F 的示例基因（cdc7，固定不做逐次选择） |
 | `AGG_PANEL_WIDTH_PT` / `AGG_PANEL_HEIGHT_PT` | 353.33 / 120 | D 容器尺寸（左块 22+18+80 = 120） |
-| `AGG_LEFT_DECORATION_PT` / `AGG_LEFT_AXES_WIDTH_PT` | 25 / 100 | D 左侧 y 装饰宽、插入图与热图区总宽 |
+| `AGG_LEFT_DECORATION_PT` / `AGG_LEFT_AXES_WIDTH_PT` | 25 / 120 | D 左侧 y 装饰宽、插入图与热图区总宽（过渡列收窄 20 pt 让给左块） |
 | `AGG_LOLLIPOP_HEIGHT_PT` / `AGG_GENE_X_DECORATION_PT` | 22 / 18 | 上插入图高度、其 bp 刻度 + 标题占高 |
 | `AGG_HEATMAP_SCALE_BAND_PT` / `AGG_HEATMAP_IMAGE_HEIGHT_PT` / `AGG_HEATMAP_GAP_PT` | 10 / 24 / 8 | 每热图上方 scale 带、热图本体、两热图间缝（两个 34 pt block + 8 = 76，另 4 pt 留给 bp 带） |
-| `AGG_TRANSITION_WIDTH_PT` / `AGG_TRANSITION_HEIGHT_PT` | 103.33 / 120 | 中间过渡区尺寸 |
+| `AGG_TRANSITION_WIDTH_PT` / `AGG_TRANSITION_HEIGHT_PT` | 83.33 / 120 | 中间过渡区尺寸（容纳 7 pt 标签 + 10 pt 分式，总宽约 72 pt） |
 | `AGG_RIGHT_DECORATION_PT` / `AGG_RIGHT_X_PT` | 25 / 253.33 | 右侧 y 装饰宽、aggregate axes 左缘 |
 | `AGG_BELOW_DECORATION_PT` | 26 | D 的 `Insertions (5'→3')` 装饰带（`margin_bottom`） |
 | `INSERTION_STEM_LINE_WIDTH_PT` / `INSERTION_MARKER_SIZE_PT2` | 0.8 / 10 | 插入图竖线宽、圆点面积（pt²） |
@@ -205,7 +205,8 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 | `INSERTION_LFC_HEATMAP_LIMITS` / `INSERTION_WEIGHT_HEATMAP_MAX` | (−8, 0.6) / 0.14 | 两个热图的色阶范围（LFC 深珊瑚→白，权重白→青） |
 | `HEATMAP_SCALE_STRIP_WIDTH` / `HEATMAP_SCALE_TITLE_Y` / `HEATMAP_SCALE_TEXT_Y` | 1/3 / 0.70 / 0.25 | 渐变条宽度（右对齐）、标题纵向位置、范围文字纵向位置 |
 | `HEATMAP_TICK_FONT_PT` / `HEATMAP_SCALE_TITLE_FONT_PT` | 4.5 / 5.0 | 世代行标签、scale 带文字字号 |
-| `AGG_ARROW_Y` / `AGG_LABEL_Y` / `AGG_FORMULA_Y` | 0.48 / 0.52 / 0.44 | 中间过渡块箭头/标题/公式的纵向位置（整体居中于 120 pt） |
+| `AGG_ARROW_Y` / `AGG_LABEL_Y` / `AGG_FORMULA_Y` | 0.48 / 0.52 / 0.32 | 中间过渡块箭头/标题/公式的纵向位置（`AGG_FORMULA_Y` 为公式块垂直中心，整体居中于 120 pt） |
+| `AGGREGATION_LHS_FONT_PT` / `AGGREGATION_RHS_FONT_PT` / `AGGREGATION_FORMULA_GAP` | 7.0 / 10.0 / 0.02 | 公式等号左侧标签与右侧分式的字号（pt）、两段间距（过渡 axes 宽度比例）；右侧 10 pt 分式宽约 35.5 pt，与左侧 7 pt 标签合计约 72 pt，在 83.33 pt 过渡列内居中 |
 | `AGGREGATE_HEADROOM` | 1.5 | 右图 y = 0 上方的空带（给两行图例；刻度仍到 0） |
 | `AGGREGATION_TOLERANCE` | 1e-2 | 图内加权聚合与 release gene-level 行的最大允许偏差 |
 

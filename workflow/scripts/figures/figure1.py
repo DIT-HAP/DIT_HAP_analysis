@@ -114,6 +114,7 @@ import cnsplots as cns
 from loguru import logger
 from matplotlib.artist import Artist
 from matplotlib.axes import Axes
+from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.colors import Colormap, LinearSegmentedColormap, Normalize
 from matplotlib.container import BarContainer
 from matplotlib.figure import Figure
@@ -309,10 +310,8 @@ AGGREGATION_LFC_LIMITS = (-8, 0)
 AGGREGATION_X_LIMITS = (-0.3, 12.8)
 AGGREGATE_AXIS_LABEL = r"Gene-level LFC ($\log_2$)"
 TRANSITION_LABEL = "Weighted\naggregation"
-AGGREGATION_FORMULA = (
-    r"$\mathrm{LFC}_{\mathrm{gene},t}="
-    r"\frac{\sum_i w_i\cdot\mathrm{LFC}_{i,t}}{\sum_i w_i}$"
-)
+AGGREGATION_LHS = r"$\mathrm{LFC}_{\mathrm{gene},t}=$"
+AGGREGATION_RHS = r"$\frac{\sum_i w_i\cdot\mathrm{LFC}_{i,t}}{\sum_i w_i}$"
 DIRECTION_LEGEND_LABELS = ("Forward (+)", "Reverse (-)")
 AGGREGATE_LEGEND_LABELS = ("Insertion-level LFC", "Gene-level LFC")
 # The heatmaps run insertions (5' -> 3' left to right) against the five sampled
@@ -373,14 +372,15 @@ AGGREGATE_Y_LIMITS = (AGGREGATION_LFC_LIMITS[0], AGGREGATION_LFC_LIMITS[1] + AGG
 AGGREGATION_TOLERANCE = 1e-2
 
 # --- Panel D geometry (353.33 x 120) ---------------------------------------
-# The left block keeps the compact 5/6 width (25 pt decoration, 100 pt axes).
-# Its top is the insertion map (fixed-height lollipop + gene model) with its bp
-# axis; the rest stacks the LFC and weight heatmaps, each with a 10 pt depth-
-# scale band above it. The right block is unchanged.
+# The left block is 120 pt wide (25 pt decoration) after taking 20 pt of slack
+# from the transition column; the right block is unchanged. Its top is the
+# insertion map (fixed-height lollipop + gene model) with its bp axis; the rest
+# stacks the LFC and weight heatmaps, each with a 10 pt depth-scale band above
+# it.
 AGG_HORIZONTAL_SCALE = 5.0 / 6.0
 AGG_PANEL_HEIGHT_PT = 120.0
 AGG_LEFT_DECORATION_PT = 30.0 * AGG_HORIZONTAL_SCALE  # 25; tick labels + labels
-AGG_LEFT_AXES_WIDTH_PT = 120.0 * AGG_HORIZONTAL_SCALE  # 100
+AGG_LEFT_AXES_WIDTH_PT = 120.0 * AGG_HORIZONTAL_SCALE + 20.0  # 120
 AGG_LOLLIPOP_HEIGHT_PT = 22.0
 AGG_GENE_X_DECORATION_PT = 18.0  # bp tick labels + "Position along gene (bp)"
 AGG_HEATMAP_SCALE_BAND_PT = 10.0
@@ -392,7 +392,7 @@ AGG_WEIGHT_SCALE_BOTTOM_PT = AGG_WEIGHT_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIG
 AGG_LFC_BLOCK_BOTTOM_PT = AGG_HEATMAP_BLOCK_HEIGHT_PT + AGG_HEATMAP_GAP_PT  # 42
 AGG_LFC_SCALE_BOTTOM_PT = AGG_LFC_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIGHT_PT  # 66
 AGG_TRANSITION_X_PT = AGG_LEFT_DECORATION_PT + AGG_LEFT_AXES_WIDTH_PT
-AGG_TRANSITION_WIDTH_PT = 100.0 * AGG_HORIZONTAL_SCALE + 20.0  # 103.33
+AGG_TRANSITION_WIDTH_PT = 100.0 * AGG_HORIZONTAL_SCALE  # 83.33
 AGG_TRANSITION_HEIGHT_PT = AGG_PANEL_HEIGHT_PT
 AGG_RIGHT_DECORATION_PT = 30.0 * AGG_HORIZONTAL_SCALE  # 25
 AGG_RIGHT_X_PT = AGG_TRANSITION_X_PT + AGG_TRANSITION_WIDTH_PT + AGG_RIGHT_DECORATION_PT
@@ -411,7 +411,10 @@ AGG_BELOW_DECORATION_PT = 26.0
 # with the vertical middle of the left and right blocks.
 AGG_ARROW_Y = 0.48  # fraction of the transition axes
 AGG_LABEL_Y = 0.52
-AGG_FORMULA_Y = 0.44
+AGG_FORMULA_Y = 0.32  # vertical centre of the equation
+AGGREGATION_LHS_FONT_PT = 7.0
+AGGREGATION_RHS_FONT_PT = 10.0
+AGGREGATION_FORMULA_GAP = 0.02  # fraction of the transition axes
 # One region per inset axes: (left, bottom, width, height) in container points.
 AGG_SUB_AXES_PT = {
     "lollipop": (
@@ -1333,6 +1336,15 @@ def render_heatmap_scale(ax: Axes, cmap: Colormap, limits: tuple[float, float], 
     )
 
 
+def text_width_fraction(ax: Axes, text: str, fontsize: float) -> float:
+    """Measure a text's rendered width as a fraction of the axes width."""
+    renderer = cast(FigureCanvasAgg, ax.figure.canvas).get_renderer()
+    artist = ax.text(0, 0, text, fontsize=fontsize)
+    width_px = artist.get_window_extent(renderer).width
+    artist.remove()
+    return width_px / ax.get_window_extent(renderer).width
+
+
 def render_transition_axis(ax: Axes) -> None:
     """Draw the right arrow, its label and the weighted-aggregation formula."""
     ax.set_axis_off()
@@ -1351,7 +1363,25 @@ def render_transition_axis(ax: Axes) -> None:
         )
     )
     ax.text(0.5, AGG_LABEL_Y, TRANSITION_LABEL, ha="center", va="bottom")
-    ax.text(0.5, AGG_FORMULA_Y, AGGREGATION_FORMULA, ha="center", va="top", fontsize=7)
+    lhs_w = text_width_fraction(ax, AGGREGATION_LHS, AGGREGATION_LHS_FONT_PT)
+    rhs_w = text_width_fraction(ax, AGGREGATION_RHS, AGGREGATION_RHS_FONT_PT)
+    x_start = 0.5 - (lhs_w + AGGREGATION_FORMULA_GAP + rhs_w) / 2
+    ax.text(
+        x_start,
+        AGG_FORMULA_Y,
+        AGGREGATION_LHS,
+        ha="left",
+        va="center",
+        fontsize=AGGREGATION_LHS_FONT_PT,
+    )
+    ax.text(
+        x_start + lhs_w + AGGREGATION_FORMULA_GAP,
+        AGG_FORMULA_Y,
+        AGGREGATION_RHS,
+        ha="left",
+        va="center",
+        fontsize=AGGREGATION_RHS_FONT_PT,
+    )
 
 
 def render_aggregate_axis(ax: Axes, data: AggregationPanelData) -> None:
