@@ -311,7 +311,7 @@ AGGREGATE_AXIS_LABEL = r"Gene-level LFC ($\log_2$)"
 TRANSITION_LABEL = "Weighted\naggregation"
 AGGREGATION_FORMULA = (
     r"$\mathrm{LFC}_{\mathrm{gene},t}="
-    r"\sum_i w_i\cdot\mathrm{LFC}_{i,t}\,/\,\sum_i w_i$"
+    r"\frac{\sum_i w_i\cdot\mathrm{LFC}_{i,t}}{\sum_i w_i}$"
 )
 DIRECTION_LEGEND_LABELS = ("Forward (+)", "Reverse (-)")
 AGGREGATE_LEGEND_LABELS = ("Insertion-level LFC", "Gene-level LFC")

@@ -506,7 +506,10 @@ EQUATION_FONT_PT = 6.5
 PLOT_TICK_FONT_PT = 6.5
 PLOT_LABEL_FONT_PT = 7.0
 EQUATION_LINE_GAP_PT = 0.7
-EQUATION_LINE_SPACING_PT = 9.0
+FRACTION_BLOCK_GAP_PT = 1.0
+FRACTION_ROW_SPACING_PT = 7.5
+FRACTION_BAR_PAD_PT = 1.0
+FRACTION_BAR_WIDTH_PT = 0.4
 CHIP_PAD_PT = 0.8
 CHIP_ROUNDING_PT = 1.0
 CURVE_SAMPLES = 300
@@ -793,23 +796,35 @@ def y_tick_values(low: float, high: float) -> np.ndarray:
     return np.arange(first, last + Y_TICK_STEP / 2, Y_TICK_STEP)
 
 
-def equation_lines() -> tuple[tuple[FormulaPiece, ...], tuple[FormulaPiece, ...]]:
-    """Return the Gompertz equation split over two lines, the parameters chipped."""
-    line_one = (
-        FormulaPiece(r"$\mathrm{LFC}(t)=$"),
-        FormulaPiece(r"$A$", AMPLITUDE_COLOR, to_rgba(AMPLITUDE_COLOR, CHIP_ALPHA)),
-        FormulaPiece(r"$\cdot\exp(-\exp[$"),
+@dataclass(frozen=True)
+class EquationLayout:
+    """Gompertz equation pieces: first line, stacked fraction, and trailing factor."""
+
+    first_line: tuple[FormulaPiece, ...]
+    numerator: tuple[FormulaPiece, ...]
+    denominator: tuple[FormulaPiece, ...]
+    tail: tuple[FormulaPiece, ...]
+
+
+def equation_layout() -> EquationLayout:
+    """Return the Gompertz equation split into rows, the parameters chipped."""
+    return EquationLayout(
+        first_line=(
+            FormulaPiece(r"$\mathrm{LFC}(t)=$"),
+            FormulaPiece(r"$A$", AMPLITUDE_COLOR, to_rgba(AMPLITUDE_COLOR, CHIP_ALPHA)),
+            FormulaPiece(r"$\cdot\exp(-\exp[$"),
+        ),
+        numerator=(
+            FormulaPiece(r"$DR$", RATE_COLOR, to_rgba(RATE_COLOR, CHIP_ALPHA)),
+            FormulaPiece(r"$\cdot e$"),
+        ),
+        denominator=(FormulaPiece(r"$A$", AMPLITUDE_COLOR, to_rgba(AMPLITUDE_COLOR, CHIP_ALPHA)),),
+        tail=(
+            FormulaPiece(r"$($"),
+            FormulaPiece(r"$DL$", LAG_COLOR, to_rgba(LAG_COLOR, CHIP_ALPHA)),
+            FormulaPiece(r"$-t)+1])$"),
+        ),
     )
-    line_two = (
-        FormulaPiece(r"$($"),
-        FormulaPiece(r"$DR$", RATE_COLOR, to_rgba(RATE_COLOR, CHIP_ALPHA)),
-        FormulaPiece(r"$\cdot e/$"),
-        FormulaPiece(r"$A$", AMPLITUDE_COLOR, to_rgba(AMPLITUDE_COLOR, CHIP_ALPHA)),
-        FormulaPiece(r"$)($"),
-        FormulaPiece(r"$DL$", LAG_COLOR, to_rgba(LAG_COLOR, CHIP_ALPHA)),
-        FormulaPiece(r"$-t)+1])$"),
-    )
-    return line_one, line_two
 
 
 # =============================================================================
@@ -1597,20 +1612,67 @@ def text_extent_pt(container: Axes, text: str, fontsize: float) -> tuple[float, 
 
 
 def draw_equation(container: Axes) -> None:
-    """Draw the two equation lines, centred in the formula box, with colour chips."""
-    line_one, line_two = equation_lines()
+    """Draw the two-line equation with a stacked fraction, centred in the formula box."""
+    layout = equation_layout()
     center_y = FORMULA_BOX_Y_PT + FORMULA_BOX_HEIGHT_PT / 2
-    line_one_y = center_y + EQUATION_LINE_SPACING_PT / 2
-    line_two_y = center_y - EQUATION_LINE_SPACING_PT / 2
-    draw_equation_line(container, line_one, line_one_y)
-    draw_equation_line(container, line_two, line_two_y)
+    fraction_h = (
+        FRACTION_ROW_SPACING_PT
+        + (row_height(container, layout.numerator) + row_height(container, layout.denominator)) / 2
+    )
+    line_h = row_height(container, layout.first_line)
+    top_y = center_y + (line_h + FRACTION_BLOCK_GAP_PT + fraction_h) / 2
+    line_y = top_y - line_h / 2
+    fraction_y = top_y - line_h - FRACTION_BLOCK_GAP_PT - fraction_h / 2
+
+    draw_equation_row(
+        container,
+        layout.first_line,
+        FLOW_CENTER_X_PT - row_width(container, layout.first_line) / 2,
+        line_y,
+    )
+
+    # Second line: tall parentheses around the stacked fraction, then the trailing factor.
+    open_text = r"$($"
+    close_text = r"$)$"
+    open_h = text_extent_pt(container, open_text, EQUATION_FONT_PT)[1]
+    paren_font_pt = EQUATION_FONT_PT * fraction_h / open_h
+    open_w = text_extent_pt(container, open_text, paren_font_pt)[0]
+    close_w = text_extent_pt(container, close_text, paren_font_pt)[0]
+    fraction_w = max(
+        row_width(container, layout.numerator), row_width(container, layout.denominator)
+    )
+    tail_w = row_width(container, layout.tail)
+    total_w = open_w + fraction_w + close_w + tail_w + 3 * EQUATION_LINE_GAP_PT
+    x_pt = FLOW_CENTER_X_PT - total_w / 2
+    container.text(
+        x_pt, fraction_y, open_text, ha="left", va="center", fontsize=paren_font_pt, zorder=5
+    )
+    x_pt += open_w + EQUATION_LINE_GAP_PT
+    draw_fraction(container, layout.numerator, layout.denominator, x_pt, fraction_y, fraction_w)
+    x_pt += fraction_w + EQUATION_LINE_GAP_PT
+    container.text(
+        x_pt, fraction_y, close_text, ha="left", va="center", fontsize=paren_font_pt, zorder=5
+    )
+    x_pt += close_w + EQUATION_LINE_GAP_PT
+    draw_equation_row(container, layout.tail, x_pt, fraction_y)
 
 
-def draw_equation_line(container: Axes, pieces: tuple[FormulaPiece, ...], y_pt: float) -> None:
-    """Lay one equation line out left-to-right, centred, drawing each chip behind its text."""
+def row_width(container: Axes, pieces: tuple[FormulaPiece, ...]) -> float:
+    """Measure one equation row's width in points."""
     widths = [text_extent_pt(container, piece.text, EQUATION_FONT_PT)[0] for piece in pieces]
-    total = sum(widths) + EQUATION_LINE_GAP_PT * (len(pieces) - 1)
-    x_pt = FLOW_CENTER_X_PT - total / 2
+    return sum(widths) + EQUATION_LINE_GAP_PT * (len(pieces) - 1)
+
+
+def row_height(container: Axes, pieces: tuple[FormulaPiece, ...]) -> float:
+    """Measure one equation row's tallest text in points."""
+    return max(text_extent_pt(container, piece.text, EQUATION_FONT_PT)[1] for piece in pieces)
+
+
+def draw_equation_row(
+    container: Axes, pieces: tuple[FormulaPiece, ...], x_pt: float, y_pt: float
+) -> None:
+    """Draw one equation row left-to-right, with each chip behind its text."""
+    widths = [text_extent_pt(container, piece.text, EQUATION_FONT_PT)[0] for piece in pieces]
     for piece, width_pt in zip(pieces, widths, strict=True):
         artist = container.text(
             x_pt,
@@ -1625,6 +1687,39 @@ def draw_equation_line(container: Axes, pieces: tuple[FormulaPiece, ...], y_pt: 
         if piece.chip is not None:
             draw_chip(container, artist, piece.chip)
         x_pt += width_pt + EQUATION_LINE_GAP_PT
+
+
+def draw_fraction(
+    container: Axes,
+    numerator: tuple[FormulaPiece, ...],
+    denominator: tuple[FormulaPiece, ...],
+    x_pt: float,
+    center_y_pt: float,
+    width_pt: float,
+) -> None:
+    """Stack numerator over denominator around a horizontal bar."""
+    numerator_w = row_width(container, numerator)
+    denominator_w = row_width(container, denominator)
+    draw_equation_row(
+        container,
+        numerator,
+        x_pt + (width_pt - numerator_w) / 2,
+        center_y_pt + FRACTION_ROW_SPACING_PT / 2,
+    )
+    draw_equation_row(
+        container,
+        denominator,
+        x_pt + (width_pt - denominator_w) / 2,
+        center_y_pt - FRACTION_ROW_SPACING_PT / 2,
+    )
+    container.plot(
+        [x_pt - FRACTION_BAR_PAD_PT, x_pt + width_pt + FRACTION_BAR_PAD_PT],
+        [center_y_pt, center_y_pt],
+        color="black",
+        linewidth=FRACTION_BAR_WIDTH_PT,
+        solid_capstyle="butt",
+        zorder=5,
+    )
 
 
 def draw_chip(container: Axes, artist: Text, chip: tuple[float, float, float, float]) -> None:
