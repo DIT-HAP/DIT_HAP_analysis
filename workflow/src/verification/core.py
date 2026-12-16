@@ -310,7 +310,7 @@ def load_verification(essentiality_verification_path: Path) -> pd.DataFrame:
     essentiality column stays ``verification_essentiality``. Rows missing either
     call are dropped, and the notebook's hand-added gpd1 row is appended.
     """
-    verification = pd.read_csv(essentiality_verification_path).rename(
+    verification = pd.read_excel(essentiality_verification_path).rename(
         columns={"systematic_id": "Systematic ID"}
     )
     verification["Verification result"] = verification["verification_phenotype"].replace(

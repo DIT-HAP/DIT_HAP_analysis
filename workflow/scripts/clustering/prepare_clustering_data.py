@@ -25,7 +25,8 @@ Usage
 -----
     python prepare_clustering_data.py \\
         --fitting-results .../release/gene_level/fitting_results.tsv \\
-        --essentiality-verification-csv resources/curated/essentiality_verification.csv \\
+        --essentiality-verification-csv \\
+        resources/curated/reviewed_essentiality_verification_20261216.xlsx \\
         --output-annotated results/3b_clustering/{dataset}/_work/annotated_data.parquet \\
         --output-scaled results/3b_clustering/{dataset}/_work/scaled_data.parquet \\
         --output-ksweep results/3b_clustering/{dataset}/_work/k_sweep_metrics.parquet
@@ -136,7 +137,7 @@ def parse_args() -> argparse.Namespace:
         "--essentiality-verification-csv",
         type=Path,
         required=True,
-        help="Curated essentiality verification csv",
+        help="Curated essentiality verification xlsx",
     )
     parser.add_argument(
         "--output-annotated", type=Path, required=True, help="Output annotated data pickle"

@@ -103,7 +103,13 @@ DENSITY_CBAR_LABEL = "Density"
 # Essentiality panel: raw call -> hue column, draw order, per-meaning colors.
 ESSENTIALITY_COLUMN = "RevisedDeletion_essentiality"
 ESSENTIALITY_HUE_COLUMN = "Essentiality"
-ESSENTIALITY_DRAW_ORDER: tuple[str, ...] = ("V", "Not_determined", "E")
+ESSENTIALITY_DRAW_ORDER: tuple[str, ...] = (
+    "V",
+    "Not_determined",
+    "Unknown",
+    "depends_on_conditions",
+    "E",
+)
 
 # The stats table's columns, in reading order (v2 distribution lineage).
 STAT_COLUMNS: tuple[str, ...] = (
@@ -262,11 +268,14 @@ def render_essentiality_scatter_panel(ax: Axes, frame: pd.DataFrame, *, title: s
     # non-essential bulk the cool baseline (1), missing data the receding grey (7).
     essential = house_colors((0,))[0]
     non_essential = house_colors((1,))[0]
+    conditional = house_colors((2,))[0]
     unknown = house_colors((7,))[0]
     palette = {
         DELETION_ESSENTIALITY_LABELS["E"]: essential,
         DELETION_ESSENTIALITY_LABELS["V"]: non_essential,
         DELETION_ESSENTIALITY_LABELS["Not_determined"]: unknown,
+        DELETION_ESSENTIALITY_LABELS["depends_on_conditions"]: conditional,
+        DELETION_ESSENTIALITY_LABELS["Unknown"]: unknown,
     }
     cns.scatterplot(
         data=hue,

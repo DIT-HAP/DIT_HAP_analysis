@@ -18,7 +18,7 @@ Output
 Usage
 -----
     from io_table import read_file, read_parquet, write_parquet
-    df = read_file(Path("resources/curated/essentiality_verification.csv"))
+    df = read_file(Path("resources/curated/reviewed_essentiality_verification_20261216.xlsx"))
     write_parquet(df, Path("results/intermediate/data.parquet"))
     df2 = read_parquet(Path("results/intermediate/data.parquet"))
 

@@ -43,7 +43,7 @@ rule prepare_verification_table:
             f"{DATASETS['datasets'][wc.dataset]['release_dir']}/gene_level/fitting_results.tsv"
         ),
         deletion_library="resources/curated/deletion_library_categories.xlsx",
-        essentiality_verification="resources/curated/essentiality_verification.csv",
+        essentiality_verification="resources/curated/reviewed_essentiality_verification_20261216.xlsx",
     output:
         merged=f"{_VWORK}/merged.parquet",
         verification=f"{_VWORK}/verification.parquet",

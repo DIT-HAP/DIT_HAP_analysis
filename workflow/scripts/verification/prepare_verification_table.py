@@ -114,7 +114,7 @@ def parse_args() -> argparse.Namespace:
         "--essentiality-verification",
         type=Path,
         required=True,
-        help="Curated essentiality_verification.csv",
+        help="Curated reviewed_essentiality_verification_20261216.xlsx",
     )
     parser.add_argument("--output-merged", type=Path, required=True, help="Output merged.parquet")
     parser.add_argument(

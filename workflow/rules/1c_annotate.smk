@@ -75,7 +75,7 @@ rule build_annotation_reference:
         pombase_dir="resources/external/pombase/{pombase_version}",
         sgd_dir="resources/external/sgd/{sgd_version}",
         deletion_library_xlsx="resources/curated/deletion_library_categories.xlsx",
-        verification_csv="resources/curated/essentiality_verification.csv",
+        verification_csv="resources/curated/reviewed_essentiality_verification_20261216.xlsx",
         grna_parameters_tsv="resources/curated/260127-all_genes_order1_gRNA_HDdata_fitted_parameters.tsv",
     output:
         reference="results/1c_annotation/{pombase_version}/{sgd_version}/gene_annotation_reference.{gene_type}.parquet",

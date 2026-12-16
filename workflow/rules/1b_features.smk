@@ -180,7 +180,7 @@ rule collect_phenotype_features:
         pombase_dir="resources/external/pombase/{pombase_version}",
         literature_dir="resources/literature",
         deletion_library_xlsx="resources/curated/deletion_library_categories.xlsx",
-        essentiality_verification_csv="resources/curated/essentiality_verification.csv",
+        essentiality_verification_csv="resources/curated/reviewed_essentiality_verification_20261216.xlsx",
         dna=f"{_LEVELS}/dna_features.parquet",
     output:
         phenotype=f"{_LEVELS}/phenotype_features.parquet",

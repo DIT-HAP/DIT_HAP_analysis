@@ -105,6 +105,8 @@ DELETION_ESSENTIALITY_LABELS = {
     "E": "Essential",
     "V": "Non-essential",
     "Not_determined": "Not determined",
+    "depends_on_conditions": "Depends on conditions",
+    "Unknown": "Unknown",
 }
 DIMENSION_LABELS = {
     "characterisation_status": {},

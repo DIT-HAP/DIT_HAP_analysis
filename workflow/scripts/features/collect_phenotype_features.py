@@ -29,7 +29,8 @@ Usage
         --pombase-dir resources/external/pombase/2025-10-01 \\
         --literature-dir resources/literature \\
         --deletion-library-xlsx resources/curated/deletion_library_categories.xlsx \\
-        --essentiality-verification-csv resources/curated/essentiality_verification.csv \\
+        --essentiality-verification-csv \\
+        resources/curated/reviewed_essentiality_verification_20261216.xlsx \\
         --dna-features results/1b_features/2025-10-01/_levels/dna_features.parquet \\
         --output results/1b_features/2025-10-01/_levels/phenotype_features.parquet
 
@@ -144,7 +145,7 @@ def parse_args() -> argparse.Namespace:
         "--essentiality-verification-csv",
         type=Path,
         required=True,
-        help="Curated essentiality verification csv",
+        help="Curated essentiality verification xlsx",
     )
     parser.add_argument(
         "--dna-features",

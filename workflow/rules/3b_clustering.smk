@@ -142,7 +142,7 @@ rule plot_feature_similarity:
 rule prepare_clustering_data:
     input:
         fitting_results=lambda wc: fitting_results_path(wc.dataset),
-        essentiality_verification_csv="resources/curated/essentiality_verification.csv",
+        essentiality_verification_csv="resources/curated/reviewed_essentiality_verification_20261216.xlsx",
     output:
         annotated=f"{_CWORK}/annotated_data.parquet",
         scaled=f"{_CWORK}/scaled_data.parquet",

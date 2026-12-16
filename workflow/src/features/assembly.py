@@ -628,7 +628,7 @@ def collect_phenotype_level_features(
     )
 
     revised_essentiality_map = (
-        pd.read_csv(essentiality_verification_csv)[["systematic_id", "verification_essentiality"]]
+        pd.read_excel(essentiality_verification_csv)[["systematic_id", "verification_essentiality"]]
         .set_index("systematic_id")["verification_essentiality"]
         .to_dict()
     )
