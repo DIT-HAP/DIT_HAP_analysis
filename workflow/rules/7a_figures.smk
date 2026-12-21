@@ -136,10 +136,7 @@ rule plot_figure2:
         # Panel D: the externally drawn schematic, embedded as vector content at
         # its own page size (same mechanism as Figure 1's panel A).
         schematic="resources/figures/figure2d.pdf",
-        # Panel F: the colony-plate strip, overlaid by the same mechanism on a
-        # full-width row of its own.
-        schematic_f="resources/figures/figure2f.pdf",
-        # Panels H/J: the tetrad-dissection example plates, one two-plate PDF
+        # Panels F/G: the tetrad-dissection example plates, one two-plate PDF
         # per discordant group, overlaid beside that group's donut.
         schematic_wt2e="resources/figures/figure2WT2E.pdf",
         schematic_e2wt="resources/figures/figure2E2WT.pdf",
@@ -147,7 +144,7 @@ rule plot_figure2:
         # per-gene DR + curated Category pair comes from its parquet
         # intermediate (same pattern as figure_s1's _work inputs).
         verification_merged="results/2b_verification/HD_DIT_HAP/_work/merged.parquet",
-        # Panels G, H, J: the published critical-group tables, one row per gene
+        # Panels F, G: the published critical-group tables, one row per gene
         # with the wet-lab verification bucket and DR the donuts and violins
         # read.
         critical_genes=(
@@ -172,7 +169,6 @@ rule plot_figure2:
         python workflow/scripts/figures/figure2.py \
             --gene-fitting {input.gene_fitting} \
             --schematic {input.schematic} \
-            --schematic-f {input.schematic_f} \
             --schematic-wt2e {input.schematic_wt2e} \
             --schematic-e2wt {input.schematic_e2wt} \
             --verification-merged {input.verification_merged} \
