@@ -1,43 +1,47 @@
 #!/usr/bin/env python3
 
 """
-Figure S1 — Library-prep reproducibility: PBL/PBR, technical and biological replicates
-======================================================================================
+Figure S1 — Workflow schematic and library-prep reproducibility
+===============================================================
 
-Three density scatter panels from the 1a_pcr_qc stage, plus four histograms of
-insertions per gene:
+An externally drawn workflow schematic, three density scatter panels from the
+1a_pcr_qc stage, and four histograms of insertions per gene:
 
-  A  PBL versus PBR reads of one library (the two primers agree);
-  B  technical replicate — one sample processed in two upstream projects;
-  C  biological replicate — two samples within one project;
-  D  how many retained in-gene insertions each DIT-HAP gene carries;
-  E  the same DIT-HAP counts split by deletion-library essentiality:
+  A  the DIT-HAP workflow schematic, supplied as a vector PDF and overlaid on
+     a reserved panel box (same mechanism as Figure 1's panel A);
+  B  PBL versus PBR reads of one library (the two primers agree);
+  C  technical replicate — one sample processed in two upstream projects;
+  D  biological replicate — two samples within one project;
+  E  how many retained in-gene insertions each DIT-HAP gene carries;
+  F  the same DIT-HAP counts split by deletion-library essentiality:
      non-essential genes above the zero line, essential genes below;
-  F  the same split for the LD_haploid library (Traditional Tn-Seq);
-  G  the same split for the Spore2YES6_1328 library, stacked under F so the
+  G  the same split for the LD_haploid library (Traditional Tn-Seq);
+  H  the same split for the Spore2YES6_1328 library, stacked under G so the
      two libraries' distributions read as one vertical comparison.
 
-The 1a_pcr_qc stage first drew panels A-C inside its 2x2 QC figure. This script
-re-renders them on a publication canvas: it imports no stage module from
-``workflow/src`` and carries its own copy of the density colouring, log axes
-and n/r/P annotation, so retuning Figure S1 cannot change another stage's
-output. Panels D-G are new here: they read each gene's ``total_insertions``
-straight from that library's upstream insertion-density report, which counts the
-in-gene insertion sites in the same filtered (and, where biological replicates
-exist, FR-imputed) table the density analysis uses. E-G split those counts by
-the 1c annotation reference's ``deletion_essentiality`` (E = essential, V =
-non-essential; Not_determined genes appear in D but in neither half). Genes with
-no in-gene insertion are absent from the report, so the distributions cover only
-the genes that carry at least one. Each count panel marks every series' median
-with a dashed guide in that series' colour and the median value.
+The 1a_pcr_qc stage first drew the replicate panels (now B-D) inside its 2x2 QC
+figure. This script re-renders them on a publication canvas: it imports no stage
+module from ``workflow/src`` and carries its own copy of the density colouring,
+log axes and n/r/P annotation, so retuning Figure S1 cannot change another
+stage's output. Panels E-H are new here: they read each gene's
+``total_insertions`` straight from that library's upstream insertion-density
+report, which counts the in-gene insertion sites in the same filtered (and,
+where biological replicates exist, FR-imputed) table the density analysis uses.
+F-H split those counts by the 1c annotation reference's
+``deletion_essentiality`` (E = essential, V = non-essential; Not_determined
+genes appear in E but in neither half). Genes with no in-gene insertion are
+absent from the report, so the distributions cover only the genes that carry at
+least one. Each count panel marks every series' median with a dashed guide in
+that series' colour and the median value.
 
 The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
-content-sized canvas and the assembly mounts it 40 pt in from the A4 page's
-top-left corner, leaving the rest of the page blank. Within the content, A-C fill
-the first row; D-F the second (all genes, then the DIT-HAP and Traditional Tn-Seq
-essentiality splits), and G sits directly below F so those two libraries can be
-compared up-down.
+content-sized canvas, pypdf overlays the schematic into panel A, and the assembly
+mounts the result 40 pt in from the A4 page's top-left corner, leaving the rest
+of the page blank. Within the content, A is the full-width schematic row; B-D
+fill the replicate row; E-G the count row (all genes, then the DIT-HAP and
+Traditional Tn-Seq essentiality splits), and H sits directly below G so those
+two libraries can be compared up-down.
 Each panel's box is its axes size plus the y-axis and title decoration
 multipanel measures at render time, so a longer ylabel pushes its own panel
 right instead of overlapping the previous one, and the titled count panels
@@ -46,27 +50,29 @@ edge of each panel's column.
 
 Input
 -----
+- resources/figures/figureS1a.pdf            single-page schematic (panel A)
 - results/1a_pcr_qc/_work/pbl_pbr.parquet   Columns: PBL, PBR
 - results/1a_pcr_qc/_work/tech.parquet      Columns: Reads_1, Reads_2
 - results/1a_pcr_qc/_work/bio.parquet       Columns: Reads_1, Reads_2
 - projects/HD_DIT_HAP/reports/insertion_density_analysis/insertion_density_analysis.tsv
-  Columns: Systematic ID, total_insertions (panels D, E)
+  Columns: Systematic ID, total_insertions (panels E, F)
 - projects/LD_haploid/reports/insertion_density_analysis/insertion_density_analysis.tsv
-  Columns: Systematic ID, total_insertions (panel F)
-- projects/Spore2YES6_1328/reports/insertion_density_analysis/insertion_density_analysis.tsv
   Columns: Systematic ID, total_insertions (panel G)
+- projects/Spore2YES6_1328/reports/insertion_density_analysis/insertion_density_analysis.tsv
+  Columns: Systematic ID, total_insertions (panel H)
 - results/1c_annotation/<pombase>/<sgd>/gene_annotation_reference.<type>.parquet
-  Column: deletion_essentiality (panels E-G), indexed by systematic gene id
+  Column: deletion_essentiality (panels F-H), indexed by systematic gene id
 
 Output
 ------
-- results/7a_figures/figure_s1.pdf               content mounted on an A4 page
+- results/7a_figures/figure_s1.pdf               content + schematic mounted on an A4 page
 - results/7a_figures/figure_s1.review.png       360 dpi review raster
-- results/7a_figures/_work/figure_s1_canvas.pdf canvas before the A4 mount (debug)
+- results/7a_figures/_work/figure_s1_canvas.pdf canvas before the schematic overlay (debug)
 
 Usage
 -----
     python workflow/scripts/figures/figure_s1.py \\
+        --schematic resources/figures/figureS1a.pdf \\
         --pbl-pbr results/1a_pcr_qc/_work/pbl_pbr.parquet \\
         --tech results/1a_pcr_qc/_work/tech.parquet \\
         --bio results/1a_pcr_qc/_work/bio.parquet \\
@@ -79,8 +85,8 @@ Usage
         --canvas results/7a_figures/_work/figure_s1_canvas.pdf
 
 Author:   Yusheng Yang (guidance) + Claude (implementation)
-Date:     2026-11-30
-Version:  1.3.0
+Date:     2026-12-21
+Version:  1.4.0
 """
 
 # =============================================================================
@@ -97,6 +103,7 @@ from loguru import logger
 from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
 from matplotlib.colors import Normalize, to_rgb
+from matplotlib.figure import Figure
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, NullLocator
 import numpy as np
@@ -130,13 +137,19 @@ PAGE_MARGIN_PT = 40.0  # white border at the left, top and right
 # The content width is the page width minus the left and right margins, so the
 # right margin comes for free and the figure cannot run off the page.
 CANVAS_WIDTH_PT = A4_WIDTH_PT - 2 * PAGE_MARGIN_PT  # 515.28
+# multipanel reserves each panel's letter column on the left, so a
+# page-spanning axis gives that column back: 6 pt is the rendered width of a
+# bold 8 pt "A". The schematic is wider than this area, so panel A fits it to
+# the width at its own aspect ratio instead of overflowing the page.
+PANEL_LABEL_COLUMN_PT = 6.0
+SCHEMATIC_MAX_WIDTH_PT = CANVAS_WIDTH_PT - PANEL_LABEL_COLUMN_PT  # 509.28
 # Three square panels across the page. 120 pt sits above the house 100 pt
 # legible floor; the flow adds each panel's measured y-axis decoration and its
 # right margin, so the three footprints total ~477 pt of the A4 page width.
 PANEL_SIZE_PT = 120.0
 BELOW_DECORATION_PT = 30.0  # x ticks + xlabel
-# Panels D-F share a second row, left-aligned under A, at the house SQUARE
-# footprint (100 pt is the panel contract's baseline).
+# Replicate panels B-D share their row; count panels E-G share the next row at
+# the house SQUARE footprint (100 pt is the panel contract's baseline).
 ROW_GAP_PT = 10.0
 COUNT_PANEL_SIZE_PT = 100.0
 
@@ -164,7 +177,7 @@ P_UNDERFLOW = 10.0**P_UNDERFLOW_EXPONENT
 P_UNDERFLOW_TEXT = rf"$P<1\mathrm{{E}}{{{P_UNDERFLOW_EXPONENT}}}$"
 MINOR_TICK_LENGTH_RATIO = 0.57  # minor vs major tick length
 
-# --- Count-panel vocabulary (panels D-G) ------------------------------------
+# --- Count-panel vocabulary (panels E-H) ------------------------------------
 # Counts come from each library's upstream insertion-density report, whose
 # total_insertions column keeps the in-gene sites retained by the shared hard
 # filter and the in-gene Distance_to_stop_codon cutoff. A gene absent from the
@@ -197,9 +210,9 @@ MEDIAN_LINE_WIDTH_PT = 0.75
 MEDIAN_LINE_DARKEN_FACTOR = 0.6
 MEDIAN_TEXT_PAD_PT = 1.5
 
-# Essentiality groups. The two halves of E-G are the deletion library's called
-# genes only; Not_determined genes stay in D's all-gene histogram and in neither
-# half, so D is not the strict sum of E's two halves.
+# Essentiality groups. The two halves of F-H are the deletion library's called
+# genes only; Not_determined genes stay in E's all-gene histogram and in neither
+# half, so E is not the strict sum of F's two halves.
 ESSENTIALITY_COLUMN = "deletion_essentiality"
 NON_ESSENTIAL_LABEL = "Non-essential"
 ESSENTIAL_LABEL = "Essential"
@@ -248,7 +261,7 @@ PANEL_SPECS = (
         ylabel="Reads of Biological Replicate 2",
     ),
 )
-PANEL_LETTERS = ("A", "B", "C")
+PANEL_LETTERS = ("B", "C", "D")
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -299,6 +312,7 @@ class CountPanel:
 class FigureS1Config:
     """Resolved input/output paths for Figure S1."""
 
+    schematic: Path
     pbl_pbr: Path
     tech: Path
     bio: Path
@@ -313,6 +327,7 @@ class FigureS1Config:
     def validate(self) -> None:
         """Raise if a required input is missing, then create the output dirs."""
         inputs = [
+            self.schematic,
             self.pbl_pbr,
             self.tech,
             self.bio,
@@ -373,17 +388,31 @@ def build_group_medians(counts: pd.Series, essentiality: pd.Series) -> dict[str,
 # 5. RENDERING
 # =============================================================================
 def draw_figure(
-    frames: tuple[pd.DataFrame, ...], count_panels: tuple[CountPanel, ...]
-) -> cns.multipanel:
-    """Draw the three replicate panels, the count panels in their rows, and every letter.
+    frames: tuple[pd.DataFrame, ...],
+    count_panels: tuple[CountPanel, ...],
+    schematic_size_pt: tuple[float, float],
+) -> tuple[cns.multipanel, Axes]:
+    """Draw the schematic box, the replicate panels, the count panels, and every letter.
 
-    Count panels D-F flow along the second row, with G stacked under F. Returns
-    the multipanel itself, not just its figure: cnsplots keeps the
-    measured-layout draw callback as a weak reference, so the caller must hold
-    the object until the file is written or the panels stay unmeasured.
+    Panel A is a blank container the assembly overlays the schematic onto.
+    Replicate panels B-D fill the second row, count panels E-G the third, with H
+    stacked under G. Returns the multipanel itself, not just its figure:
+    cnsplots keeps the measured-layout draw callback as a weak reference, so the
+    caller must hold the object until the file is written or the panels stay
+    unmeasured.
     """
     mp = cns.multipanel(max_width=CANVAS_WIDTH_PT, unit="pt")
 
+    schematic_width_pt, schematic_height_pt = schematic_size_pt
+    schematic_ax = mp.panel(
+        "A",
+        width=schematic_width_pt,
+        height=schematic_height_pt,
+        margin_bottom=ROW_GAP_PT,
+    )
+    blank_panel_axes(schematic_ax)
+
+    mp.newline()  # starts the replicate row at the page's left edge, under A
     panels = zip(PANEL_LETTERS, PANEL_SPECS, frames, strict=True)
     for letter, spec, frame in panels:
         ax = mp.panel(
@@ -391,10 +420,21 @@ def draw_figure(
         )
         render_replicate_panel(ax, frame, spec)
 
-    mp.newline()  # starts the count-panel row at the page's left edge, under A
-    for panel in count_panels:  # D-F flow left to right; G hangs below F on its own
+    mp.newline()  # starts the count-panel row at the page's left edge, under B
+    for panel in count_panels:  # E-G flow left to right; H hangs below G on its own
         draw_count_panel(mp, panel)
-    return mp
+    return mp, schematic_ax
+
+
+def blank_panel_axes(ax: Axes) -> None:
+    """Blank a container panel whose content is a later vector overlay.
+
+    The empty y tick set is what matters: multipanel measures y-axis decoration
+    even on an axis-off axes, and the placeholder ticks would widen the panel's
+    left reserve until its box ran off the right edge of the page.
+    """
+    ax.set_yticks([])
+    ax.set_axis_off()
 
 
 def draw_count_panel(mp: cns.multipanel, panel: CountPanel) -> None:
@@ -617,16 +657,62 @@ def _grid_density(x: np.ndarray, y: np.ndarray) -> np.ndarray:
 
 
 # =============================================================================
-# 6. ASSEMBLY
+# 6. ASSEMBLY (vector overlay and review raster)
 # =============================================================================
-def mount_on_a4(canvas_pdf: Path, output_pdf: Path) -> None:
-    """Inset the content canvas from the A4 page's top-left corner; the rest stays blank."""
-    canvas_page = PdfReader(str(canvas_pdf)).pages[0]
+def page_size_pt(pdf: Path) -> tuple[float, float]:
+    """Return the first page's (width, height) in points."""
+    page = PdfReader(str(pdf)).pages[0]
+    return float(page.mediabox.width), float(page.mediabox.height)
+
+
+def fit_schematic_size(width_pt: float, height_pt: float) -> tuple[float, float]:
+    """Fit a schematic page into the content width at its own aspect ratio."""
+    scale = min(1.0, SCHEMATIC_MAX_WIDTH_PT / width_pt)
+    return width_pt * scale, height_pt * scale
+
+
+def axes_box_pt(ax: Axes, figure: Figure) -> tuple[float, float, float, float]:
+    """Return an axes box as (x, y, width, height) in points from the page's bottom-left."""
+    width_in, height_in = figure.get_size_inches()
+    width_pt, height_pt = width_in * 72, height_in * 72
+    box = ax.get_position()
+    return box.x0 * width_pt, box.y0 * height_pt, box.width * width_pt, box.height * height_pt
+
+
+def assemble_page(
+    canvas_pdf: Path,
+    schematic_pdf: Path,
+    output_pdf: Path,
+    box_pt: tuple[float, float, float, float],
+) -> None:
+    """Overlay the schematic on the canvas, then mount the content atop an A4 page."""
+    # The box is in PDF points already: bbox_inches=None keeps the page equal to
+    # the figure, so the figure fractions flip straight into the page's origin.
+    x_pt, y_pt, box_width_pt, box_height_pt = box_pt
+    # The canvas page must belong to a writer before its content can grow: pypdf
+    # 7 refuses content replacements on reader-owned pages.
+    writer = PdfWriter(clone_from=str(canvas_pdf))
+    canvas_page = writer.pages[0]
+    schematic_page = PdfReader(str(schematic_pdf)).pages[0]
+
+    source_width = float(schematic_page.mediabox.width)
+    source_height = float(schematic_page.mediabox.height)
+    scale = min(box_width_pt / source_width, box_height_pt / source_height)
+
+    x_pt += (box_width_pt - source_width * scale) / 2
+    y_pt += (box_height_pt - source_height * scale) / 2
+
+    canvas_page.merge_transformed_page(
+        schematic_page, Transformation().scale(scale).translate(x_pt, y_pt)
+    )
+
+    # A4 page: the canvas keeps its designed size, inset from the page's
+    # top-left corner; the rest of the page stays blank.
     content_height_pt = float(canvas_page.mediabox.height)
     bottom_pt = A4_HEIGHT_PT - PAGE_MARGIN_PT - content_height_pt
-    writer = PdfWriter()
     page = writer.add_blank_page(width=A4_WIDTH_PT, height=A4_HEIGHT_PT)
     page.merge_transformed_page(canvas_page, Transformation().translate(PAGE_MARGIN_PT, bottom_pt))
+    writer.remove_page(0)  # the content now lives on the A4 page
     writer.write(str(output_pdf))
 
 
@@ -687,6 +773,8 @@ def run(config: FigureS1Config) -> tuple[float, float]:
     config.validate()
     figures.apply_final_figure_style()
 
+    schematic_size = fit_schematic_size(*page_size_pt(config.schematic))
+
     tables = read_panel_tables(config)
     frames = tuple(
         build_scatter_frame(table, spec) for table, spec in zip(tables, PANEL_SPECS, strict=True)
@@ -701,42 +789,49 @@ def run(config: FigureS1Config) -> tuple[float, float]:
 
     count_panels = (
         CountPanel(
-            letter="D",
+            letter="E",
             title=DIT_HAP_LABEL,
             frame=build_count_histogram(gene_counts),
             medians={ALL_GENES_LABEL: float(gene_counts.median())},
             series=ALL_GENE_SERIES,
         ),
         CountPanel(
-            letter="E",
+            letter="F",
             title=DIT_HAP_LABEL,
             frame=build_group_histogram(gene_counts, essentiality),
             medians=build_group_medians(gene_counts, essentiality),
             series=GROUP_SERIES,
         ),
         CountPanel(
-            letter="F",
+            letter="G",
             title=TRADITIONAL_TNSEQ_LABEL,
             frame=build_group_histogram(traditional_counts, essentiality),
             medians=build_group_medians(traditional_counts, essentiality),
             series=GROUP_SERIES,
         ),
         CountPanel(
-            letter="G",
+            letter="H",
             title=SPORE_LABEL,
             frame=build_group_histogram(spore_counts, essentiality),
             medians=build_group_medians(spore_counts, essentiality),
             series=GROUP_SERIES,
-            below="F",
+            below="G",
         ),
     )
 
-    mp = draw_figure(frames, count_panels)
+    mp, schematic_ax = draw_figure(frames, count_panels, schematic_size)
     assert mp.fig is not None
     # cnsplots sets savefig.bbox to "tight"; pass bbox_inches=None so the page
-    # keeps the multipanel canvas instead of cropping to the drawn artists.
+    # keeps the multipanel canvas instead of cropping to the drawn artists. The
+    # save draws the figure, which is also what settles multipanel's measured
+    # layout before the box is read back.
     cns.savefig(config.canvas_pdf, fig=mp.fig, bbox_inches=None)
-    mount_on_a4(config.canvas_pdf, config.output_pdf)
+    assemble_page(
+        config.canvas_pdf,
+        config.schematic,
+        config.output_pdf,
+        axes_box_pt(schematic_ax, mp.fig),
+    )
     rasterize_review(config.output_pdf, config.output_review)
 
     logger.success(
@@ -749,6 +844,9 @@ def run(config: FigureS1Config) -> tuple[float, float]:
 def parse_args() -> argparse.Namespace:
     """Parse command-line arguments."""
     parser = argparse.ArgumentParser(description="Build the composite Figure S1")
+    parser.add_argument(
+        "--schematic", type=Path, required=True, help="Panel A workflow schematic PDF"
+    )
     parser.add_argument("--pbl-pbr", type=Path, required=True, help="PBL vs PBR parquet")
     parser.add_argument("--tech", type=Path, required=True, help="Technical replicate parquet")
     parser.add_argument("--bio", type=Path, required=True, help="Biological replicate parquet")
@@ -793,6 +891,7 @@ def main() -> int:
     args = parse_args()
     setup_logger(args.verbose)
     config = FigureS1Config(
+        schematic=args.schematic,
         pbl_pbr=args.pbl_pbr,
         tech=args.tech,
         bio=args.bio,

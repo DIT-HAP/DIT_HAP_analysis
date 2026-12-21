@@ -46,13 +46,13 @@
 # Figure 5: one gene's insertion-level DR profile along the amino-acid axis
 # (eso1), split by insertion direction, with the gene's Pfam domains drawn as a
 # gene-model-style track above the data.
-# Figure S1: a PBL vs PBR + b technical replicate + c biological replicate, the
-# first three panels of the 1a_pcr_qc QC figure re-rendered for print; d the
-# per-gene insertion count distribution of DIT-HAP (all genes); e that
-# distribution split by deletion essentiality (non-essential above, essential
-# below); f the split for LD_haploid (Traditional Tn-Seq); g the split for
-# Spore2YES6_1328, stacked under f for a vertical comparison of the two
-# libraries.
+# Figure S1: a the DIT-HAP workflow schematic (external vector PDF); b PBL vs
+# PBR + c technical replicate + d biological replicate, the first three panels
+# of the 1a_pcr_qc QC figure re-rendered for print; e the per-gene insertion
+# count distribution of DIT-HAP (all genes); f that distribution split by
+# deletion essentiality (non-essential above, essential below); g the split for
+# LD_haploid (Traditional Tn-Seq); h the split for Spore2YES6_1328, stacked
+# under g for a vertical comparison of the two libraries.
 
 _FIGURES = "results/7a_figures"
 
@@ -316,18 +316,21 @@ def _density_report(name: str) -> str:
 
 rule plot_figure_s1:
     input:
-        # The 1a_pcr_qc stage publishes no table for panels a-c, only its 2x2
+        # Panel A is drawn outside the pipeline, embedded at its own page size
+        # (fitted to the content width when it is wider than the canvas).
+        schematic="resources/figures/figureS1a.pdf",
+        # The 1a_pcr_qc stage publishes no table for panels b-d, only its 2x2
         # figure; these parquet intermediates are its prepared tables, so they
         # are the stable inputs here too.
         pbl_pbr="results/1a_pcr_qc/_work/pbl_pbr.parquet",
         tech="results/1a_pcr_qc/_work/tech.parquet",
         bio="results/1a_pcr_qc/_work/bio.parquet",
-        # Panels D-G: each library's upstream insertion-density report, whose
+        # Panels E-H: each library's upstream insertion-density report, whose
         # total_insertions column is the per-gene count the figure plots.
         density=_density_report("HD_DIT_HAP"),
         density_traditional=_density_report("LD_haploid"),
         density_spore=_density_report("Spore2YES6_1328"),
-        # Panels E-G: the deletion library's essential/non-essential calls,
+        # Panels F-H: the deletion library's essential/non-essential calls,
         # one column of the 1c annotation reference indexed by systematic gene id.
         annotation_reference=_ANNOT_REF,
     output:
@@ -344,6 +347,7 @@ rule plot_figure_s1:
     shell:
         """
         python workflow/scripts/figures/figure_s1.py \
+            --schematic {input.schematic} \
             --pbl-pbr {input.pbl_pbr} \
             --tech {input.tech} \
             --bio {input.bio} \

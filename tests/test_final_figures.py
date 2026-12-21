@@ -234,6 +234,7 @@ def _essentiality_reference() -> pd.Series:
 @pytest.fixture
 def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     """Write fixture parquets and return a Figure S1 config pointing at them."""
+    schematic = tmp_path / "figureS1a.pdf"
     pbl_pbr = tmp_path / "pbl_pbr.parquet"
     tech = tmp_path / "tech.parquet"
     bio = tmp_path / "bio.parquet"
@@ -241,6 +242,7 @@ def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     density_traditional = tmp_path / "density_traditional.tsv"
     density_spore = tmp_path / "density_spore.tsv"
     annotation_reference = tmp_path / "annotation_reference.parquet"
+    _write_schematic(schematic)
     _replicate_table("PBL", "PBR").to_parquet(pbl_pbr)
     _replicate_table("Reads_1", "Reads_2").to_parquet(tech)
     _replicate_table("Reads_1", "Reads_2").to_parquet(bio)
@@ -249,6 +251,7 @@ def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     _density_report_table().to_csv(density_spore, sep="\t", index=False)
     _essentiality_reference().to_frame("deletion_essentiality").to_parquet(annotation_reference)
     return figure_s1.FigureS1Config(
+        schematic=schematic,
         pbl_pbr=pbl_pbr,
         tech=tech,
         bio=bio,
@@ -587,7 +590,7 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
         )
 
     all_genes = figure_s1.CountPanel(
-        letter="D",
+        letter="E",
         title=figure_s1.DIT_HAP_LABEL,
         frame=figure_s1.build_count_histogram(counts),
         medians={figure_s1.ALL_GENES_LABEL: float(counts.median())},
@@ -595,31 +598,38 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
     )
     return (
         all_genes,
-        split_panel("E", figure_s1.DIT_HAP_LABEL),
-        split_panel("F", figure_s1.TRADITIONAL_TNSEQ_LABEL),
-        split_panel("G", figure_s1.SPORE_LABEL, below="F"),
+        split_panel("F", figure_s1.DIT_HAP_LABEL),
+        split_panel("G", figure_s1.TRADITIONAL_TNSEQ_LABEL),
+        split_panel("H", figure_s1.SPORE_LABEL, below="G"),
     )
 
 
 def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
-    """A-C fill one row; D-F share the count row and G sits under F."""
-    mp = figure_s1.draw_figure(_figure_s1_frames(), _figure_s1_count_panels())
-    boxes = _panel_boxes(mp, ("A", "B", "C", "D", "E", "F", "G"))
+    """A is the schematic row; B-D fill one row; E-G the count row and H sits under G."""
+    mp, schematic_ax = figure_s1.draw_figure(
+        _figure_s1_frames(), _figure_s1_count_panels(), schematic_size_pt=(400.0, 120.0)
+    )
+    boxes = _panel_boxes(mp, ("B", "C", "D", "E", "F", "G", "H"))
+    assert mp.fig is not None
+    a_x, a_y, a_width, a_height = axes_box_pt(schematic_ax, mp.fig)
 
-    a_y = boxes["A"][1]
-    assert boxes["B"][1] == pytest.approx(a_y)  # one common row
-    assert boxes["C"][1] == pytest.approx(a_y)
-    assert boxes["A"][0] < boxes["B"][0] < boxes["C"][0]
-    assert boxes["E"][1] == pytest.approx(boxes["F"][1], abs=0.5)  # titles tie the row's axes
-    assert boxes["D"][1] + boxes["D"][3] < a_y  # the count row opens below A-C
-    assert boxes["D"][1] == pytest.approx(boxes["E"][1], abs=0.5)  # D-F share the row
-    assert boxes["D"][0] < boxes["E"][0] < boxes["F"][0]
-    assert boxes["G"][0] == pytest.approx(boxes["F"][0], abs=2.0)  # G shares F's column
-    assert boxes["G"][1] + boxes["G"][3] < boxes["F"][1]  # G sits directly below F
+    assert 0 < a_x <= 10  # only the panel letter's column sits left of A
+    assert (a_width, a_height) == pytest.approx((400.0, 120.0))
+    b_y = boxes["B"][1]
+    assert b_y + boxes["B"][3] < a_y  # the replicate row opens below A
+    assert boxes["C"][1] == pytest.approx(b_y)  # B-D share one row
+    assert boxes["D"][1] == pytest.approx(b_y)
+    assert boxes["B"][0] < boxes["C"][0] < boxes["D"][0]
+    assert boxes["F"][1] == pytest.approx(boxes["G"][1], abs=0.5)  # titles tie the row's axes
+    assert boxes["E"][1] + boxes["E"][3] < b_y  # the count row opens below B-D
+    assert boxes["E"][1] == pytest.approx(boxes["F"][1], abs=0.5)  # E-G share the row
+    assert boxes["E"][0] < boxes["F"][0] < boxes["G"][0]
+    assert boxes["H"][0] == pytest.approx(boxes["G"][0], abs=2.0)  # H shares G's column
+    assert boxes["H"][1] + boxes["H"][3] < boxes["G"][1]  # H sits directly below G
     assert mp.fig.get_size_inches()[0] * 72 == pytest.approx(figure_s1.CANVAS_WIDTH_PT)
-    assert boxes["F"][0] + boxes["F"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
-    assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "D"), abs=0.5)
-    assert _panel_label_left_pt(mp, "G") == pytest.approx(_panel_label_left_pt(mp, "F"), abs=2.0)
+    assert boxes["G"][0] + boxes["G"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
+    assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "E"), abs=0.5)
+    assert _panel_label_left_pt(mp, "H") == pytest.approx(_panel_label_left_pt(mp, "G"), abs=2.0)
 
 
 def test_build_insertion_counts_s1_reads_the_density_report():
@@ -691,6 +701,14 @@ def test_build_scatter_frame_s1_drops_non_positive_pairs():
     assert len(frame) == 40
 
 
+def test_fit_schematic_size_s1_fits_wide_pages_and_keeps_small_ones():
+    """A schematic wider than the content area shrinks to fit; a smaller one stays actual size."""
+    width, height = figure_s1.fit_schematic_size(538.56, 170.04)
+    assert width == pytest.approx(figure_s1.SCHEMATIC_MAX_WIDTH_PT)
+    assert height / width == pytest.approx(170.04 / 538.56)
+    assert figure_s1.fit_schematic_size(200.0, 50.0) == pytest.approx((200.0, 50.0))
+
+
 def test_read_panel_tables_s1_rejects_missing_column(figure_s1_inputs):
     """A tech table without Reads_2 fails at the boundary, not inside the KDE."""
     table = pd.read_parquet(figure_s1_inputs.tech)[["Reads_1"]]
@@ -744,6 +762,7 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
     assert float(page.mediabox.height) == pytest.approx(height_pt, abs=0.01)
 
     text = page.extract_text() or ""
+    assert "SCHEMATIC" in text  # the overlaid external schematic survived
     assert "PBL Reads" in text
     assert "Reads of Biological Replicate 1" in text
     assert "Insertions per gene" in text
@@ -751,7 +770,7 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
     assert "Traditional Tn-Seq" in text
     assert "Spore-to-YES6 1328" in text
     assert "Non-essential" in text
-    assert "1.5" in text  # the all-gene median of the fixture, D's guide label
+    assert "1.5" in text  # the all-gene median of the fixture, E's guide label
     assert figure_s1_inputs.canvas_pdf.exists()
     assert figure_s1_inputs.output_review.exists()
 
