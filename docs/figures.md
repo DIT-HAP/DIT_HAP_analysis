@@ -854,7 +854,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | 输入 | `…/HD_DIT_HAP/reports/insertion_density_analysis/insertion_density_analysis.tsv`（上游逐基因插入密度报告） |
 | 必需列 | `Systematic ID`、`total_insertions`（缺列在 I/O 边界直接报错） |
 | 变换 | 直接取 `total_insertions`：4,519 个基因（中位 6，四分位 4–10，最大 111）；按 2 条一档分箱，0–49 共 25 档，≥50 合并为最后一档（10 个基因：6 non-essential、4 essential）。第一档的刻度是 bin 左边界 `0`，实际装的是 1 条（零插入基因不在报告里） |
-| 画法 | 手写 `ax.bar`（26 档等距柱，`width=0.8`、`edgecolor="none"`），柱色取 Figure 1 panel B 的 DIT-HAP 色（Cell 槽 3 蓝紫 `#4e5a8a`）；无零线；y 轴上方留 25% 余量给轴内图例；26 个刻度标签在 100 pt 里放不下，`set_xticks(positions[::5])` 每 10 条显示一次（0 / 10 / 20 / 30 / 40 / ≥50）；标题 `DIT-HAP`，轴内右上图例 `All genes`；x `Insertions per gene`、y `Number of genes`；中位线为中位数处的虚线 `vlines`（x = 中位数/2 − 0.5，柱色加深 0.6 倍压在柱上仍可见），数值 6 标在线顶 |
+| 画法 | 手写 `ax.bar`（26 档等距柱，柱心在 bin 区间中心、宽 `2 × 0.9 = 1.8`（`COUNT_BAR_WIDTH_RATIO = 0.9`，两侧各留 0.1 间隙）、`edgecolor="none"`，柱子按各自区间的真实计数坐标排布，如第一根中心在 1、位于 0–2，第二根位于 2–4，尾档位于 50–52），柱色取 Figure 1 panel B 的 DIT-HAP 色（Cell 槽 3 蓝紫 `#4e5a8a`）；无零线；y 轴上方留 25% 余量给轴内图例；26 个刻度标签在 100 pt 里放不下，每 5 档在 bin 左边界显示一个刻度（0 / 10 / 20 / 30 / 40 / ≥50），刻度与 bin 边界对齐；标题 `DIT-HAP`，轴内右上图例 `All genes`；x `Insertions per gene`、y `Number of genes`；中位线为中位数处的虚线 `vlines`（x = 中位数，上限 50；柱色加深 0.6 倍压在柱上仍可见），数值 6 标在线顶 |
 | 版式 | axes `w=100, h=100` pt（house SQUARE），排在 `x=33.1, y_top=362.0`（计数行行首）；字母 E 在列首，x = 0（与 A、B 左对齐） |
 | 产物 | 并入 `figure_s1.pdf` |
 
@@ -909,6 +909,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | `COUNT_PANEL_SIZE_PT` | 100 | E–H 的 axes 边长（80–150 pt 契约） |
 | `COUNT_BIN_WIDTH` / `COUNT_TAIL_START` | 2 / 50 | 直方图档宽与最后一档的起点 |
 | `COUNT_LABEL_EVERY` | 5 | 每 5 档显示一个 x 刻度（0 / 10 / … / ≥50） |
+| `COUNT_BAR_WIDTH_RATIO` | 0.9 | 柱子占各自 bin 区间宽度的比例（居中，两侧留 5%） |
 | `COUNT_HEADROOM` | 1.25 | 最高柱只占 y 轴 80%，余量留给轴内图例 |
 | `MEDIAN_LINE_WIDTH_PT` / `MEDIAN_LINE_DARKEN_FACTOR` / `MEDIAN_TEXT_PAD_PT` | 0.75 / 0.6 / 1.5 | 中位虚线的线宽、相对柱色的加深系数、线端数值的偏移（pt） |
 | `DENSITY_SCATTER_S` / `DENSITY_SCATTER_ALPHA` | 1.5 / 0.6 | 点大小与透明度（密云例外） |

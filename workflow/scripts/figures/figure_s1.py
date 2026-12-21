@@ -193,11 +193,14 @@ COUNT_TAIL_START = 50  # the last linear bin edge
 COUNT_TAIL_LABEL = f"≥{COUNT_TAIL_START}"
 COUNT_LINEAR_EDGES = list(range(0, COUNT_TAIL_START, COUNT_BIN_WIDTH))
 COUNT_BIN_EDGES = [*COUNT_LINEAR_EDGES, COUNT_TAIL_START, np.inf]
+# Each bar spans its bin's actual count range on the x axis (bar 0 covers 0-2,
+# bar 1 covers 2-4, ...); the tail bar is drawn as one bin width past 50.
+COUNT_BIN_LEFT_EDGES = COUNT_BIN_EDGES[:-1]
 COUNT_BIN_LABELS = [str(edge) for edge in COUNT_LINEAR_EDGES] + [COUNT_TAIL_LABEL]
 COUNT_LABEL_EVERY = 5  # 26 bin edges do not fit under a 100 pt axes
 COUNT_X_LABEL = "Insertions per gene"
 COUNT_Y_LABEL = "Number of genes"
-COUNT_BAR_WIDTH = 0.8
+COUNT_BAR_WIDTH_RATIO = 0.9  # each bar fills this fraction of its bin range
 COUNT_HEADROOM = 1.25  # tallest bar sits at 1 / COUNT_HEADROOM of the axes
 COUNT_ZERO_LINE_WIDTH_PT = 0.5
 COUNT_LEGEND_HANDLE_LENGTH = 1.0  # narrower swatch, so the key fits a 100 pt panel
@@ -468,13 +471,15 @@ def render_replicate_panel(ax: Axes, frame: pd.DataFrame, spec: ScatterSpec) -> 
 
 def render_count_panel(ax: Axes, panel: CountPanel) -> None:
     """Draw one count histogram; a negative series mirrors its group below zero."""
-    positions = np.arange(len(panel.frame))
+    bin_edges = np.asarray(COUNT_BIN_LEFT_EDGES, dtype=float)
+    bar_positions = bin_edges + COUNT_BIN_WIDTH / 2
+    bar_width = COUNT_BIN_WIDTH * COUNT_BAR_WIDTH_RATIO
     for spec in panel.series:
         heights = spec.sign * panel.frame[spec.column].to_numpy()
         ax.bar(
-            positions,
+            bar_positions,
             heights,
-            width=COUNT_BAR_WIDTH,
+            width=bar_width,
             color=spec.color,
             edgecolor="none",
             label=spec.label,
@@ -493,9 +498,10 @@ def render_count_panel(ax: Axes, panel: CountPanel) -> None:
     for spec in panel.series:
         draw_median_guide(ax, panel.medians[spec.column], spec)
 
-    tick_positions = positions[::COUNT_LABEL_EVERY]
-    ax.set_xticks(tick_positions, [COUNT_BIN_LABELS[index] for index in tick_positions])
-    ax.set_xlim(-0.5, len(panel.frame) - 0.5)
+    tick_indices = list(range(0, len(panel.frame), COUNT_LABEL_EVERY))
+    tick_positions = bin_edges[tick_indices]
+    ax.set_xticks(tick_positions, [COUNT_BIN_LABELS[index] for index in tick_indices])
+    ax.set_xlim(bin_edges[0], bin_edges[-1] + COUNT_BIN_WIDTH)
     ax.set_xlabel(COUNT_X_LABEL)
     ax.set_ylabel(COUNT_Y_LABEL)
     ax.set_title(panel.title)
@@ -510,8 +516,8 @@ def render_count_panel(ax: Axes, panel: CountPanel) -> None:
 
 
 def median_position(median: float) -> float:
-    """Bin-space x of a count: bins are right-open and the tail is one bar."""
-    return min(median, COUNT_TAIL_START) / COUNT_BIN_WIDTH - 0.5
+    """Count-space x of a median: bins are right-open and the tail starts at 50."""
+    return min(median, COUNT_TAIL_START)
 
 
 def draw_median_guide(ax: Axes, median: float, spec: CountSeries) -> None:

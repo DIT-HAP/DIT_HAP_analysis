@@ -676,11 +676,12 @@ def test_build_group_medians_s1_uses_called_genes_only():
 
 
 def test_median_position_s1_maps_counts_onto_bin_edges():
-    """Count 0 sits on the left axis edge, each bin is COUNT_BIN_WIDTH wide, the tail clamps."""
-    assert figure_s1.median_position(0) == -0.5
-    assert figure_s1.median_position(10) == 4.5
-    assert figure_s1.median_position(24) == 11.5
+    """The median guide sits at the count itself; the tail clamps at COUNT_TAIL_START."""
+    assert figure_s1.median_position(0) == 0.0
+    assert figure_s1.median_position(10) == 10.0
+    assert figure_s1.median_position(24) == 24.0
     assert figure_s1.median_position(1000) == figure_s1.median_position(figure_s1.COUNT_TAIL_START)
+    assert figure_s1.median_position(1000) == figure_s1.COUNT_TAIL_START
 
 
 def test_read_essentiality_s1_rejects_missing_column(tmp_path: Path):
