@@ -19,9 +19,12 @@ others:
   coverage_dr_by_{column}.pdf   — DR distribution, one panel per value
   coverage_dl_by_{column}.pdf   — DL distribution, one panel per value
 
-plus one figure that is not per-gene-dimension (coverage_insertion_placement.pdf,
-in-gene vs intergenic per main chromosome). File names are derived from the column
-names, so the figure set follows DIMENSION_LABELS instead of being listed here.
+plus two figures that are not per-gene-dimension
+(coverage_insertion_placement.pdf, in-gene vs intergenic per main chromosome;
+coverage_insertion_distribution_genomewide.pdf, proportional-width genome-wide
+strand-resolved insertion counts per chromosome). File names are derived from
+the column names, so the figure set follows DIMENSION_LABELS instead of being
+listed here.
 
 DR and DL are two files rather than one grid because the notebook bins them on
 different scales (DR -1.45..0.2 by 0.05, DL 0..15 by 0.5); the grouped histogram
@@ -55,15 +58,20 @@ from coverage.core import (
     DIMENSION_LABELS,
     DL_BINS,
     DR_BINS,
+    GENOMEWIDE_BIN_SIZE_BP,
     IN_GENE_LABEL,
     INTERGENIC_LABEL,
     NOT_COVERED_LABEL,
     coverage_dicts_from_stats_table,
     dimension_coverage_frame,
     dr_dl_histogram_frame,
+    genomewide_insertion_distribution_frame,
     insertion_placement_frame,
+    read_chromosome_lengths,
+    read_genome_landmarks,
 )
 from figure_render.composition import render_composition_figure
+from figure_render.genomewide import ChromosomeLandmarks, render_genomewide_distribution_figure
 from figure_render.histogram import render_grouped_histogram_figure
 from io_table import read_parquet
 from logging_setup import setup_logger
@@ -89,9 +97,8 @@ HISTOGRAM_FEATURES = (("DR", DR_BINS), ("DL", DL_BINS))
 
 
 def figure_stems(output_dir: Path) -> dict[str, Path]:
-    """Every figure's output stem: a composition + two DR/DL histograms per dimension, plus
-    insertion
-    placement."""
+    """Every figure's output stem: composition + DR/DL histograms per dimension, plus placement
+    and genome-wide insertion distribution."""
     stems = {
         f"composition_{column}": output_dir / f"coverage_by_{column}" for column in DIMENSION_LABELS
     }
@@ -102,6 +109,9 @@ def figure_stems(output_dir: Path) -> dict[str, Path]:
         for feature, _ in HISTOGRAM_FEATURES
     }
     stems["insertion_placement"] = output_dir / "coverage_insertion_placement"
+    stems["insertion_distribution_genomewide"] = (
+        output_dir / "coverage_insertion_distribution_genomewide"
+    )
     return stems
 
 
@@ -110,15 +120,24 @@ def figure_stems(output_dir: Path) -> dict[str, Path]:
 # =============================================================================
 @dataclass(kw_only=True, frozen=True)
 class PlotFiguresConfig:
-    """Inputs (stats TSV + gene_result parquet) and the directory the figures are written to."""
+    """Inputs (stats TSV, gene_result/annotations parquets, FASTA index) and output dir."""
 
     stats: Path
     gene_result: Path
+    annotations: Path
+    chrom_fai: Path
+    genome_landmarks: Path
     output_dir: Path
 
     def validate(self) -> None:
         """Raise ValueError if any required input is missing, then ensure the output dir exists."""
-        for path in [self.stats, self.gene_result]:
+        for path in [
+            self.stats,
+            self.gene_result,
+            self.annotations,
+            self.chrom_fai,
+            self.genome_landmarks,
+        ]:
             if not path.exists():
                 raise ValueError(f"Required input not found: {path}")
         self.output_dir.mkdir(parents=True, exist_ok=True)
@@ -187,6 +206,20 @@ def run(config: PlotFiguresConfig) -> None:
         title="Insertion placement by chromosome",
     )
 
+    annotations = read_parquet(config.annotations)
+    chrom_lengths = read_chromosome_lengths(config.chrom_fai)
+    centromeres, left_ends, right_starts = read_genome_landmarks(config.genome_landmarks)
+    landmarks = ChromosomeLandmarks(
+        centromeres=centromeres, left_ends=left_ends, right_starts=right_starts
+    )
+    render_genomewide_distribution_figure(
+        genomewide_insertion_distribution_frame(annotations, chrom_lengths),
+        chrom_lengths,
+        stems["insertion_distribution_genomewide"],
+        bin_size_bp=GENOMEWIDE_BIN_SIZE_BP,
+        landmarks=landmarks,
+    )
+
     logger.success(f"Wrote {len(stems)} coverage figures")
 
 
@@ -209,6 +242,24 @@ def parse_args() -> argparse.Namespace:
         help="Input gene_result.parquet (histograms read from here)",
     )
     parser.add_argument(
+        "--annotations",
+        type=Path,
+        required=True,
+        help="Input annotations.parquet (genome-wide insertion distribution reads from here)",
+    )
+    parser.add_argument(
+        "--chrom-fai",
+        type=Path,
+        required=True,
+        help="Reference genome FASTA index (.fai) supplying chromosome lengths",
+    )
+    parser.add_argument(
+        "--genome-landmarks",
+        type=Path,
+        required=True,
+        help="Genome landmarks YAML supplying centromere and telomere/rDNA coordinates",
+    )
+    parser.add_argument(
         "--output-dir", type=Path, required=True, help="Directory the figures are written to"
     )
     parser.add_argument(
@@ -225,6 +276,9 @@ def main() -> int:
         config = PlotFiguresConfig(
             stats=args.stats,
             gene_result=args.gene_result,
+            annotations=args.annotations,
+            chrom_fai=args.chrom_fai,
+            genome_landmarks=args.genome_landmarks,
             output_dir=args.output_dir,
         )
         run(config)

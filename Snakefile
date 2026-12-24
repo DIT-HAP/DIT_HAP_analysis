@@ -137,13 +137,14 @@ rule all:
         # "results/1a_pcr_qc/spike_in_stats.tsv",
         f"results/2a_coverage/{_DATASET}/coverage_stats.tsv",
         f"results/2a_coverage/{_DATASET}/detailed_genes.xlsx",
-        # Ten single-figure PDFs (cnsplots) — one coverage composition + a DR and
-        # a DL distribution per annotation dimension, + insertion placement; see
-        # 2a_coverage.smk for the full list.
+        # Eleven single-figure PDFs (cnsplots) — one coverage composition + a DR
+        # and a DL distribution per annotation dimension, + insertion placement,
+        # + genome-wide insertion distribution; see 2a_coverage.smk for the full list.
         f"results/2a_coverage/{_DATASET}/coverage_by_deletion_essentiality.pdf",
         # f"results/2a_coverage/{_DATASET}/coverage_by_characterisation_status.pdf",
         # f"results/2a_coverage/{_DATASET}/coverage_by_FYPOviability.pdf",
         # f"results/2a_coverage/{_DATASET}/coverage_insertion_placement.pdf",
+        # f"results/2a_coverage/{_DATASET}/coverage_insertion_distribution_genomewide.pdf",
         # f"results/2a_coverage/{_DATASET}/coverage_dr_by_deletion_essentiality.pdf",
         # f"results/2a_coverage/{_DATASET}/coverage_dl_by_deletion_essentiality.pdf",
         # f"results/2a_coverage/{_DATASET}/coverage_dr_by_characterisation_status.pdf",

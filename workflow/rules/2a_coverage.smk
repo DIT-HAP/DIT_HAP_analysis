@@ -21,9 +21,11 @@
 #                              SGD-derived blocks are deliberately not (a dataset's
 #                              DR/DL must come from that dataset's own release).
 #   compute_coverage_stats  -> coverage_stats.tsv + detailed_genes.xlsx
-#   plot_coverage_figures   -> ten single-figure PDFs (cnsplots style): for EACH
-#                              dimension a coverage composition plus a DR and a DL
-#                              histogram, and insertion placement per chromosome.
+#   plot_coverage_figures   -> eleven single-figure PDFs (cnsplots style): for
+#                              EACH dimension a coverage composition plus a DR
+#                              and a DL histogram, insertion placement per
+#                              chromosome, and genome-wide strand-resolved
+#                              insertion distribution.
 # plot_coverage_figures reads coverage_stats.tsv (the composition figures) +
 # gene_result parquet (per-gene DR/DL histograms), so the figures always match
 # the numbers in the stats table. Editing the stats rule therefore rebuilds the
@@ -101,14 +103,16 @@ rule compute_coverage_stats:
 # -----------------------------------------------------------------------------
 # Plot figures (the second half of this stage)
 # -----------------------------------------------------------------------------
-# Reads coverage_stats.tsv + gene_result.parquet -> ten cnsplots figures: one
-# coverage composition + a DR and a DL distribution figure for EACH annotation
-# dimension in config-visible DIMENSION_LABELS (characterisation_status,
-# FYPOviability, deletion_essentiality), plus insertion placement per chromosome.
+# Reads coverage_stats.tsv + gene_result.parquet + annotations.parquet + .fai +
+# genome_landmarks.yaml -> eleven cnsplots figures: one coverage composition + a DR and a DL distribution
+# figure for EACH annotation dimension in config-visible DIMENSION_LABELS
+# (characterisation_status, FYPOviability, deletion_essentiality), insertion
+# placement per chromosome, and genome-wide proportional-width insertion
+# distribution across the three main chromosomes.
 # The file names are derived from the column names in the script, so the set
 # below is just that derivation spelled out for Snakemake.
 #
-# ponytail: 10 paths here + 10 derived in the script is the one duplication; they
+# ponytail: 11 paths here + 11 derived in the script is the one duplication; they
 # cannot drift silently (Snakemake fails on a missing declared output).
 
 
@@ -116,11 +120,18 @@ rule plot_coverage_figures:
     input:
         stats="results/2a_coverage/{dataset}/coverage_stats.tsv",
         gene_result=f"{_COVWORK}/gene_result.parquet",
+        annotations=f"{_COVWORK}/annotations.parquet",
+        chrom_fai=(
+            f"resources/external/pombase/{DATASETS['reference']['pombase_version']}/"
+            "genome_sequence_and_features/Schizosaccharomyces_pombe_all_chromosomes.fa.fai"
+        ),
+        genome_landmarks="config/genome_landmarks.yaml",
     output:
         composition_characterisation="results/2a_coverage/{dataset}/coverage_by_characterisation_status.pdf",
         composition_fypoviability="results/2a_coverage/{dataset}/coverage_by_FYPOviability.pdf",
         composition_essentiality="results/2a_coverage/{dataset}/coverage_by_deletion_essentiality.pdf",
         insertion_placement="results/2a_coverage/{dataset}/coverage_insertion_placement.pdf",
+        insertion_distribution_genomewide="results/2a_coverage/{dataset}/coverage_insertion_distribution_genomewide.pdf",
         dr_characterisation="results/2a_coverage/{dataset}/coverage_dr_by_characterisation_status.pdf",
         dl_characterisation="results/2a_coverage/{dataset}/coverage_dl_by_characterisation_status.pdf",
         dr_fypoviability="results/2a_coverage/{dataset}/coverage_dr_by_FYPOviability.pdf",
@@ -138,6 +149,9 @@ rule plot_coverage_figures:
         python workflow/scripts/coverage/plot_coverage_figures.py \
             --stats {input.stats} \
             --gene-result {input.gene_result} \
+            --annotations {input.annotations} \
+            --chrom-fai {input.chrom_fai} \
+            --genome-landmarks {input.genome_landmarks} \
             --output-dir results/2a_coverage/{wildcards.dataset} &> {log}
         """
 

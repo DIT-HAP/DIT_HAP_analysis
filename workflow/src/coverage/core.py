@@ -62,6 +62,7 @@ from loguru import logger
 # 2. Data Processing Imports
 import numpy as np
 import pandas as pd
+import yaml
 
 # 4. Local Imports
 from release_schema import IN_GENE_FILTER
@@ -119,6 +120,11 @@ DIMENSION_LABELS = {
 # are too small for their percentage to mean anything beside chr_I's 42,252 —
 # 2 of 3 insertions reads as 66.7%.
 PLOTTED_CHROMOSOMES = ("I", "II", "III")
+
+# Genome-wide chromosome insertion distribution: 10 kb windows match the thesis
+# overview density and split each bin by genomic insertion strand.
+GENOMEWIDE_BIN_SIZE_BP = 10_000
+GENOMIC_STRANDS = ("+", "-")
 
 # Donut labels. Gene-level figures show a covered fraction against the
 # remainder; the insertion-placement figure shows where insertions landed.
@@ -726,6 +732,106 @@ def dr_dl_histogram_frame(
                 {
                     "stratum": labels.get(value, str(value)),
                     feature: gene_result.loc[mask, feature].to_numpy(),
+                }
+            )
+        )
+    return pd.concat(parts, ignore_index=True)
+
+
+def _parse_centromere_span(chrom: str, span: object) -> tuple[int, int]:
+    """Validate and convert a raw centromere [start, end] span to an integer tuple."""
+    if not isinstance(span, Sequence) or isinstance(span, str | bytes) or len(span) != 2:
+        raise ValueError(f"Invalid centromere span for {chrom}: {span}")
+    start, end = int(span[0]), int(span[1])
+    if start >= end:
+        raise ValueError(f"Invalid centromere span for {chrom}: {span}")
+    return start, end
+
+
+def read_genome_landmarks(
+    landmarks_path: Path, chromosomes: Sequence[str] = PLOTTED_CHROMOSOMES
+) -> tuple[dict[str, tuple[int, int]], dict[str, int], dict[str, int]]:
+    """Read centromere spans and left/right arm end coordinates from genome_landmarks.yaml."""
+    raw = yaml.safe_load(landmarks_path.read_text())
+    if not isinstance(raw, Mapping) or not {"centromere_positions", "chromosome_end"} <= set(raw):
+        raise ValueError(
+            f"{landmarks_path} must define 'centromere_positions' and 'chromosome_end'"
+        )
+    cen_raw = raw["centromere_positions"]
+    end_raw = raw["chromosome_end"]
+    if not isinstance(end_raw, Mapping) or not {"left", "right"} <= set(end_raw):
+        raise ValueError(f"{landmarks_path} 'chromosome_end' must define 'left' and 'right'")
+
+    missing_cen = set(chromosomes) - set(cen_raw)
+    missing_left = set(chromosomes) - set(end_raw["left"])
+    missing_right = set(chromosomes) - set(end_raw["right"])
+    if missing_cen or missing_left or missing_right:
+        raise ValueError(
+            f"{landmarks_path} is missing chromosomes: "
+            f"centromeres={sorted(missing_cen)}, "
+            f"left_ends={sorted(missing_left)}, "
+            f"right_starts={sorted(missing_right)}"
+        )
+
+    centromeres = {chrom: _parse_centromere_span(chrom, cen_raw[chrom]) for chrom in chromosomes}
+    left_ends = {chrom: int(end_raw["left"][chrom]) for chrom in chromosomes}
+    right_starts = {chrom: int(end_raw["right"][chrom]) for chrom in chromosomes}
+    return centromeres, left_ends, right_starts
+
+
+def read_chromosome_lengths(
+    fai_path: Path, chromosomes: Sequence[str] = PLOTTED_CHROMOSOMES
+) -> dict[str, int]:
+    """Read chromosome lengths from a FASTA index (.fai), preserving requested order."""
+    table = pd.read_csv(fai_path, sep="\t", header=None, usecols=[0, 1], names=["Chr", "Length"])
+    missing = set(chromosomes) - set(table["Chr"])
+    if missing:
+        raise ValueError(f"{fai_path} is missing chromosomes: {sorted(missing)}")
+    lengths = dict(zip(table["Chr"], table["Length"], strict=True))
+    return {chrom: int(lengths[chrom]) for chrom in chromosomes}
+
+
+def genomewide_insertion_distribution_frame(
+    annotations: pd.DataFrame,
+    chrom_lengths: Mapping[str, int],
+    *,
+    bin_size_bp: int = GENOMEWIDE_BIN_SIZE_BP,
+) -> pd.DataFrame:
+    """Bin genomic insertions by chromosome, window, and strand for proportional-width plots."""
+    if bin_size_bp <= 0:
+        raise ValueError(f"bin_size_bp must be positive, got {bin_size_bp}")
+
+    frame = annotations.reset_index()
+    required = {"Chr", "Coordinate", "Strand"}
+    missing = required - set(frame.columns)
+    if missing:
+        raise ValueError(f"Annotations missing required columns/index levels: {sorted(missing)}")
+
+    is_main = frame["Chr"].isin(chrom_lengths)
+    is_strand = frame["Strand"].isin(GENOMIC_STRANDS)
+    kept = frame.loc[is_main & is_strand, ["Chr", "Coordinate", "Strand"]]
+
+    parts = []
+    for chrom, length_bp in chrom_lengths.items():
+        n_bins = int(np.ceil(length_bp / bin_size_bp))
+        edges = np.arange(n_bins + 1, dtype=float) * bin_size_bp
+        sub = kept.loc[kept["Chr"] == chrom]
+        plus_coords = sub.loc[sub["Strand"] == "+", "Coordinate"].to_numpy(dtype=float)
+        minus_coords = sub.loc[sub["Strand"] == "-", "Coordinate"].to_numpy(dtype=float)
+        plus_counts, _ = np.histogram(plus_coords, bins=edges)
+        minus_counts, _ = np.histogram(minus_coords, bins=edges)
+        bin_end_bp = np.minimum(edges[1:], float(length_bp))
+
+        parts.append(
+            pd.DataFrame(
+                {
+                    "Chr": chrom,
+                    "bin_start_bp": edges[:-1].astype(int),
+                    "bin_end_bp": bin_end_bp.astype(int),
+                    "bin_start_mb": edges[:-1] / 1e6,
+                    "bin_width_mb": (bin_end_bp - edges[:-1]) / 1e6,
+                    "plus_count": plus_counts.astype(int),
+                    "minus_count": minus_counts.astype(int),
                 }
             )
         )

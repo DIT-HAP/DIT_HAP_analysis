@@ -5,6 +5,8 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from matplotlib.patches import Rectangle
+import matplotlib.pyplot as plt
 import pandas as pd
 import pytest
 from workflow.src.coverage.core import (
@@ -24,9 +26,17 @@ from workflow.src.coverage.core import (
     compute_insertion_coverage,
     coverage_dicts_from_stats_table,
     dr_dl_histogram_frame,
+    genomewide_insertion_distribution_frame,
+    read_chromosome_lengths,
+    read_genome_landmarks,
     resolve_duplicate_annotations,
     summarize_lfc_coverage,
     write_detailed_gene_excel,
+)
+from workflow.src.figure_render.genomewide import (
+    ChromosomeLandmarks,
+    build_genomewide_distribution_figure,
+    render_genomewide_distribution_figure,
 )
 from workflow.src.release_schema import read_gene_level
 
@@ -857,3 +867,182 @@ def test_combine_lfc_coverage_stats_preserves_order_and_columns():
     assert len(combined) == 15
     assert list(combined["dataset"].drop_duplicates()) == ["A", "B", "C"]
     assert list(combined.columns) == list(_make_stats_table("A").columns)
+
+
+# =============================================================================
+# Genome-wide proportional-width chromosome insertion distribution
+# =============================================================================
+def _write_fai(path: Path) -> Path:
+    """Write a synthetic FASTA index covering main and minor contigs."""
+    lines = [
+        "chr_II_telomeric_gap\t20000\t0\t60\t61",
+        "I\t500000\t0\t60\t61",
+        "II\t300000\t0\t60\t61",
+        "III\t200000\t0\t60\t61",
+        "mitochondrial\t19433\t0\t60\t61",
+    ]
+    path.write_text("\n".join(lines) + "\n")
+    return path
+
+
+def _make_genomewide_annotations() -> pd.DataFrame:
+    """MultiIndex annotations across main chromosomes plus two minor contigs."""
+    idx = pd.MultiIndex.from_tuples(
+        [
+            ("I", 5_000, "+", "TTAA"),
+            ("I", 15_000, "+", "TTAA"),
+            ("I", 15_000, "-", "TTAA"),
+            ("II", 25_000, "-", "TTAA"),
+            ("III", 195_000, "+", "TTAA"),
+            ("chr_II_telomeric_gap", 1_500, "+", "TTAA"),
+            ("mitochondrial", 2_000, "-", "TTAA"),
+        ],
+        names=["Chr", "Coordinate", "Strand", "Target"],
+    )
+    return pd.DataFrame({"Type": ["Coding gene"] * len(idx)}, index=idx)
+
+
+def test_read_chromosome_lengths_reads_fai_in_requested_order(tmp_path: Path):
+    """Parses requested contigs in order and fails fast on missing chromosomes."""
+    fai = _write_fai(tmp_path / "genome.fa.fai")
+    lengths = read_chromosome_lengths(fai, ("I", "II", "III"))
+    assert list(lengths.items()) == [("I", 500_000), ("II", 300_000), ("III", 200_000)]
+
+    with pytest.raises(ValueError, match="missing chromosomes"):
+        read_chromosome_lengths(fai, ("I", "IV"))
+
+
+def test_genomewide_insertion_distribution_bins_strands_and_drops_minor_contigs():
+    """Bins + and - insertions across main chromosomes and drops minor contigs."""
+    chrom_lengths = {"I": 50_000, "II": 30_000, "III": 200_000}
+    binned = genomewide_insertion_distribution_frame(
+        _make_genomewide_annotations(), chrom_lengths, bin_size_bp=10_000
+    )
+
+    assert set(binned["Chr"]) == {"I", "II", "III"}
+    totals = binned.groupby("Chr")[["plus_count", "minus_count"]].sum()
+    assert totals.loc["I", "plus_count"] == 2
+    assert totals.loc["I", "minus_count"] == 1
+    assert totals.loc["II", "plus_count"] == 0
+    assert totals.loc["II", "minus_count"] == 1
+    assert totals.loc["III", "plus_count"] == 1
+    assert totals.loc["III", "minus_count"] == 0
+
+    with pytest.raises(ValueError, match="missing required columns/index levels"):
+        genomewide_insertion_distribution_frame(pd.DataFrame({"foo": [1]}), chrom_lengths)
+
+
+def test_genomewide_distribution_figure_has_proportional_widths_and_writes_dual_outputs(
+    tmp_path: Path,
+):
+    """Axes widths scale with chromosome length, left spines align, and both files save."""
+    chrom_lengths = {"I": 5_579_133, "II": 4_539_804, "III": 2_452_883}
+    binned = genomewide_insertion_distribution_frame(
+        _make_genomewide_annotations(), chrom_lengths, bin_size_bp=10_000
+    )
+
+    fig, axes = build_genomewide_distribution_figure(binned, chrom_lengths, bin_size_bp=10_000)
+    assert len(axes) == 3
+
+    positions = [ax.get_position() for ax in axes]
+    assert positions[0].x0 == pytest.approx(positions[1].x0)
+    assert positions[0].x0 == pytest.approx(positions[2].x0)
+    assert positions[0].width / positions[1].width == pytest.approx(
+        chrom_lengths["I"] / chrom_lengths["II"], rel=1e-4
+    )
+    assert positions[0].width / positions[2].width == pytest.approx(
+        chrom_lengths["I"] / chrom_lengths["III"], rel=1e-4
+    )
+    for ax in axes:
+        low, high = ax.get_ylim()
+        assert low == pytest.approx(-high)
+    plt.close(fig)
+
+    stem = tmp_path / "coverage_insertion_distribution_genomewide"
+    render_genomewide_distribution_figure(binned, chrom_lengths, stem, bin_size_bp=10_000)
+    assert stem.parent.joinpath(f"{stem.name}.pdf").exists()
+    assert stem.parent.joinpath(f"{stem.name}.review.png").exists()
+
+
+def test_read_genome_landmarks_parses_yaml_and_validates_schema(tmp_path: Path):
+    """Loads real genome_landmarks.yaml and fails fast on missing keys or invalid spans."""
+    centromeres, left_ends, right_starts = read_genome_landmarks(
+        Path("config/genome_landmarks.yaml"), ("I", "II", "III")
+    )
+    assert list(centromeres) == ["I", "II", "III"]
+    assert list(left_ends) == ["I", "II", "III"]
+    assert list(right_starts) == ["I", "II", "III"]
+    for chrom in ("I", "II", "III"):
+        start, end = centromeres[chrom]
+        assert start < end
+        assert left_ends[chrom] < right_starts[chrom]
+
+    missing_keys = tmp_path / "missing_keys.yaml"
+    missing_keys.write_text("centromere_positions: {}\n")
+    with pytest.raises(ValueError, match="chromosome_end"):
+        read_genome_landmarks(missing_keys)
+
+    missing_chrom = tmp_path / "missing_chrom.yaml"
+    missing_chrom.write_text(
+        "centromere_positions:\n  I: [10, 20]\n"
+        "chromosome_end:\n  left:\n    I: 5\n  right:\n    I: 30\n"
+    )
+    with pytest.raises(ValueError, match="missing chromosomes"):
+        read_genome_landmarks(missing_chrom, ("I", "II"))
+
+    bad_span = tmp_path / "bad_span.yaml"
+    bad_span.write_text(
+        "centromere_positions:\n  I: [20, 20]\n"
+        "chromosome_end:\n  left:\n    I: 5\n  right:\n    I: 30\n"
+    )
+    with pytest.raises(ValueError, match="Invalid centromere span"):
+        read_genome_landmarks(bad_span, ("I",))
+
+
+def test_genomewide_distribution_figure_with_landmarks_draws_true_width_caps_and_legend(
+    tmp_path: Path,
+):
+    """Option 1+B renders 5-item legend, padded xlim, cen labels, and exact true-width caps."""
+    chrom_lengths = {"I": 5_579_133, "II": 4_539_804, "III": 2_452_883}
+    centromeres, left_ends, right_starts = read_genome_landmarks(
+        Path("config/genome_landmarks.yaml"), ("I", "II", "III")
+    )
+    landmarks = ChromosomeLandmarks(
+        centromeres=centromeres, left_ends=left_ends, right_starts=right_starts
+    )
+    binned = genomewide_insertion_distribution_frame(
+        _make_genomewide_annotations(), chrom_lengths, bin_size_bp=10_000
+    )
+
+    fig, axes = build_genomewide_distribution_figure(
+        binned, chrom_lengths, bin_size_bp=10_000, landmarks=landmarks
+    )
+    assert len(fig.legends) == 1
+    assert [text.get_text() for text in fig.legends[0].get_texts()] == [
+        "Plus (+) strand",
+        "Minus (\u2212) strand",
+        "Centromere",
+        "Telomere",
+        "rDNA (rRNA)",
+    ]
+    for ax, expected_cen in zip(axes, ("cen1", "cen2", "cen3"), strict=True):
+        assert ax.get_xlim()[0] < 0.0
+        assert expected_cen in [text.get_text() for text in ax.texts]
+
+    chr3_caps = sorted(
+        (patch for patch in axes[2].patches if isinstance(patch, Rectangle) and patch.get_y() > 0),
+        key=lambda patch: patch.get_x(),
+    )
+    assert len(chr3_caps) == 2
+    assert chr3_caps[0].get_width() == pytest.approx(left_ends["III"] / 1e6)
+    assert chr3_caps[1].get_width() == pytest.approx(
+        (chrom_lengths["III"] - right_starts["III"]) / 1e6
+    )
+    plt.close(fig)
+
+    stem = tmp_path / "coverage_insertion_distribution_genomewide"
+    render_genomewide_distribution_figure(
+        binned, chrom_lengths, stem, bin_size_bp=10_000, landmarks=landmarks
+    )
+    assert stem.parent.joinpath(f"{stem.name}.pdf").exists()
+    assert stem.parent.joinpath(f"{stem.name}.review.png").exists()
