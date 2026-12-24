@@ -46,13 +46,15 @@
 # Figure 5: one gene's insertion-level DR profile along the amino-acid axis
 # (eso1), split by insertion direction, with the gene's Pfam domains drawn as a
 # gene-model-style track above the data.
-# Figure S1: a the DIT-HAP workflow schematic (external vector PDF); b PBL vs
-# PBR + c technical replicate + d biological replicate, the first three panels
-# of the 1a_pcr_qc QC figure re-rendered for print; e the per-gene insertion
-# count distribution of DIT-HAP (all genes); f that distribution split by
-# deletion essentiality (non-essential above, essential below); g the split for
-# LD_haploid (Traditional Tn-Seq); h the split for Spore2YES6_1328, stacked
-# under g for a vertical comparison of the two libraries.
+# Figure S1: a the DIT-HAP workflow schematic (external vector PDF); b the
+# two-context PB[ura4+] insertion orientation definition (intergenic genomic
+# strand vs coding-gene Sense/Antisense); c PBL vs PBR + d technical replicate +
+# e biological replicate, the first three panels of the 1a_pcr_qc QC figure
+# re-rendered for print; f the per-gene insertion count distribution of DIT-HAP
+# (all genes); g that distribution split by deletion essentiality (non-essential
+# above, essential below); h the split for LD_haploid (Traditional Tn-Seq);
+# i the split for Spore2YES6_1328, stacked under h for a vertical comparison of
+# the two libraries.
 
 _FIGURES = "results/7a_figures"
 

@@ -147,10 +147,10 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 | 输入 | `<HD_DIT_HAP release>/insertion_level/LFC.tsv`（每插入方向一行 × YES0…YES4）、`insertion_level/insertion_weights.tsv`（长表：插入 × 时间点的基因内归一化权重，同基因-时间点求和为 1）、`gene_level/LFC.tsv`（右侧珊瑚色基因级曲线）、`resources/external/pombase/<version>/genome_region/coding_gene_primary_transcripts.bed`（primary transcript 的 CDS/intron 分段与 ORF 边界） |
 | 必需列 | release 两表：`Chr`、`Coordinate`、`Strand`、`Target` + `YES0`…`YES4`，weights 另加 `Timepoint`、`Weight`、`Systematic ID`；BED：`Systematic ID`、`Feature`、`Start`、`End`、`Strand`、`ParentalRegion_start`、`ParentalRegion_end`（缺列在 I/O 边界直接报错） |
 | 示例基因 | 固定在 `AGGREGATION_GENE_ID = SPBC21.06c`（cdc7）；选它而不是逐次挑：在 inviable 基因里，它是唯一同时有 ≥10 个测得 TTAA 位点跨过 ORF、且有 ≥3 个末端位点在 12.5 代仍停在 0 附近（LFC > −0.5）的基因。换基因只改这一个常量，但聚合核对（见下）会要求该基因在 gene-level 表里存在 |
-| 变换 | ① `LFC.tsv` 与 `insertion_weights.tsv` 按 4 级插入键 + `Timepoint` 拼成一张长表（每个插入方向一行 × 5 个时间点）。② **左块逐方向**：每个插入方向直接取该行的 `lfc`（LFC 热图）与 `Weight`（权重热图，基因-时间点内归一化），棒棒糖只标该位点有没有 + / − 插入，不再编码权重或显著性。③ **右块与核对仍按位点合并**：同一坐标的 +/− 两方向共享物理位点，`site_weight = ΣWeight`、`site_lfc = Σ(Weight·LFC)/site_weight`；右侧灰色轨迹画位点级 `site_lfc`。④ 坐标换到 ORF 坐标：plus 链 `coord − ParentalRegion_start`、minus 链 `ParentalRegion_end − coord`；插入与热图列都按位置排序，同一位点先 +（forward）后 −（reverse） |
+| 变换 | ① `LFC.tsv` 与 `insertion_weights.tsv` 按 4 级插入键 + `Timepoint` 拼成一张长表（每个插入方向一行 × 5 个时间点）。② **左块逐方向**：每个插入方向直接取该行的 `lfc`（LFC 热图）与 `Weight`（权重热图，基因-时间点内归一化）；**棒棒糖按相对基因转录方向判别**（`is_sense = Strand == gene_strand`：`cdc7` 为负链 `−` 基因，故 `−` 链插入为 Sense、`+` 链插入为 Antisense），只标该位点有没有 Sense / Antisense 插入，不再编码权重或显著性。③ **右块与核对仍按位点合并**：同一坐标的 +/− 两方向共享物理位点，`site_weight = ΣWeight`、`site_lfc = Σ(Weight·LFC)/site_weight`；右侧灰色轨迹画位点级 `site_lfc`。④ 坐标换到 ORF 坐标：plus 链 `coord − ParentalRegion_start`、minus 链 `ParentalRegion_end − coord`；插入与热图列都按位置排序，同一位点先 Sense 后 Antisense |
 | 聚合核对 | 画之前把 `Σ(site_weight · site_lfc)` 与 release 的 gene-level 行逐时间点比较；偏差 > `AGGREGATION_TOLERANCE = 1e-2` 直接报错（实测 3.79e-4，覆盖 release 的三位小数舍入）。这一步只防图内 join 错位，不改变任何发布值 |
-| 画法 | **左块 = 上插入图 + 上下两个热图**。上 **22 pt**：`vlines + scatter` 双向插入图，x = ORF 坐标，forward (+) 固定向上 `+1`、reverse (−) 固定向下 `−1`，**高度不编码任何量**；forward 用 palette 2 赭黄 `#e1a22e`、reverse 用 palette 6 紫 `#8b6fa8`，竖线 0.8 pt、圆点 10 pt²；y 轴无刻度、无标题。同一 axes 的 y = 0 处画**基因模型**：intron 一条 0.5 pt 横线 + CDS `barh` 实心块（palette 3 蓝 `#4e5a8a`，高 0.5 数据单位），画在插入之上，插入茎像从基因体上下长出；bar 两端外标 `5'` / `3'`（1 pt offset，`clip_on=False`）。下方 76 pt 上下叠两个 `imshow` 热图（`aspect="auto"`、`interpolation="nearest"`）：**上 = 插入 LFC、下 = 归一化权重**；两者的 **x 轴 = 42 个插入方向**（按 5′→3′ 从左到右，同一位点 + 左 − 右）、**y 轴 = 5 个世代 YES0…YES4**（从上到下）。LFC 用珊瑚 accent 单色相 ramp（深珊瑚 `-8` → 白 `0.6`，`Normalize(-8, 0.6)`），权重用白 → 青 single-hue ramp（`Normalize(0, 0.14)`）。每个热图上方 10 pt 带内：名称（`log₂ LFC` / `Weight`）作标题放**热图左上**；**1/3 宽**的渐变条**右缘与热图右缘对齐**，范围文字（`-8 → 0.6` / `0 → 0.14`）在条正下方**居中**。**中/右**：过渡箭头、`Weighted aggregation`、单行分式公式（`\frac{\sum_i w_i\cdot\mathrm{LFC}_{i,t}}{\sum_i w_i}`，上下堆叠的分子/分母）整体**垂直居中**于 120 pt 面板，右侧 aggregate 本身不变（灰色位点轨迹 1.0 pt、alpha 0.3，珊瑚 gene-level 3.0 pt；零线灰虚线） |
-| 图例 | 插入图右侧一组无边框、**一列两行**：`Forward (+)` / `Reverse (-)`（赭黄/紫圆点，与实际 marker 同形同色）；`loc="center left"`、锚点 `(1.12, 0.5)`，即图例整体与插入图 axes **上下中心对齐**。右侧 `Insertion-level LFC`/`Gene-level LFC` 保持原样（aggregate axes 顶部、一列两行、水平锚点 0.7） |
+| 画法 | **左块 = 上插入图 + 上下两个热图**。上 **22 pt**：`vlines + scatter` 双向插入图，x = ORF 坐标，Sense（相对基因同向）固定向上 `+1`、Antisense（反向）固定向下 `−1`，**高度不编码任何量**；Sense 用 palette 2 赭黄 `#e1a22e`、Antisense 用 palette 6 紫 `#8b6fa8`，竖线 0.8 pt、圆点 10 pt²；y 轴无刻度、无标题。同一 axes 的 y = 0 处画**基因模型**：intron 一条 0.5 pt 横线 + CDS `barh` 实心块（palette 3 蓝 `#4e5a8a`，高 0.5 数据单位），画在插入之上，插入茎像从基因体上下长出；bar 两端外标 `5'` / `3'`（1 pt offset，`clip_on=False`）。下方 76 pt 上下叠两个 `imshow` 热图（`aspect="auto"`、`interpolation="nearest"`）：**上 = 插入 LFC、下 = 归一化权重**；两者的 **x 轴 = 42 个插入方向**（按 5′→3′ 从左到右，同一位点 Sense 左 Antisense 右）、**y 轴 = 5 个世代 YES0…YES4**（从上到下）。LFC 用珊瑚 accent 单色相 ramp（深珊瑚 `-8` → 白 `0.6`，`Normalize(-8, 0.6)`），权重用白 → 青 single-hue ramp（`Normalize(0, 0.14)`）。每个热图上方 10 pt 带内：名称（`log₂ LFC` / `Weight`）作标题放**热图左上**；**1/3 宽**的渐变条**右缘与热图右缘对齐**，范围文字（`-8 → 0.6` / `0 → 0.14`）在条正下方**居中**。**中/右**：过渡箭头、`Weighted aggregation`、单行分式公式（`\frac{\sum_i w_i\cdot\mathrm{LFC}_{i,t}}{\sum_i w_i}`，上下堆叠的分子/分母）整体**垂直居中**于 120 pt 面板，右侧 aggregate 本身不变（灰色位点轨迹 1.0 pt、alpha 0.3，珊瑚 gene-level 3.0 pt；零线灰虚线） |
+| 图例 | 基因模型右侧空白区（`AGG_ORIENT_LEGEND_PT = (155, 85, 71, 40)` pt）放置独立矢量子 axes `orientation_legend`，以圆角白卡展示紧凑 **PB[*ura4*⁺] 相对基因方向图例**：两行分别画迷你基因 `5'→3'` 与嵌入式 `ITR | ura4⁺ | ITR` 方向箭头（Sense 同向、赭黄、向上棒棒糖；Antisense 反向、紫、向下棒棒糖）。右侧 `Insertion-level LFC`/`Gene-level LFC` 保持原样（aggregate axes 顶部、一列两行、水平锚点 0.7） |
 | 轴 | 插入图：x = ORF 坐标（0/1,000/2,000/3,000，千分位）+ `Position along gene (bp)`；y 无刻度。两个热图：x = 插入方向（42 列，无刻度），容器 `text()` 在下方写 `Insertions (5'→3')`；y = `Generations`（0/2.4/5.6/9.1/12.5，4.5 pt；`Generations` 标题只在上面那个热图左侧）。右侧 aggregate x `Generations`、y `Gene-level LFC (log₂)`，刻度 0…−8、y 上限 +1.5 不变 |
 | 版式 | 容器仍 **353.33 × 120** pt；左装饰 25 pt、左 axes 宽 **120 pt**。上插入图 **120 × 22**，其 bp 刻度 + 坐标轴标题占 **18 pt**；下方 **76 pt** 给两个热图：每个 block 34 pt（图像 24 + 上方 scale 带 10），中间 **8 pt** 缝；热图区与 bp 装饰带之间再留 **4 pt**。中间过渡区收窄为 **83.33 × 120**、右 axes **100 × 120** 不变（`AGG_RIGHT_X_PT` 仍为 253.33）；热图下方 26 pt `margin_bottom` 放 `Insertions (5'→3')` |
 | 产物 | 并入 `figure1.pdf` |
@@ -198,7 +198,8 @@ B/C/D 用同一个 100 × 100 pt 方形 axes，三块绘图区大小一致、长
 | `AGG_BELOW_DECORATION_PT` | 26 | D 的 `Insertions (5'→3')` 装饰带（`margin_bottom`） |
 | `INSERTION_STEM_LINE_WIDTH_PT` / `INSERTION_MARKER_SIZE_PT2` | 0.8 / 10 | 插入图竖线宽、圆点面积（pt²） |
 | `INSERTION_STEM_HEIGHT` / `INSERTION_Y_MARGIN` | 1.0 / 0.35 | 固定茎长（不再编码权重）、上下留白 |
-| `FORWARD_INSERTION_COLOR` / `REVERSE_INSERTION_COLOR` | palette 2 `#e1a22e` / palette 6 `#8b6fa8` | forward / reverse 的两种颜色 |
+| `SENSE_INSERTION_COLOR` / `ANTISENSE_INSERTION_COLOR` | palette 2 `#e1a22e` / palette 6 `#8b6fa8` | Sense / Antisense（相对宿主基因转录方向）的两种颜色 |
+| `AGG_ORIENT_LEGEND_PT` | (155, 85, 71, 40) | Panel D 基因模型右侧迷你方向图例卡片位置与尺寸（pt） |
 | `GENE_MODEL_COLOR` / `GENE_MODEL_BAR_HEIGHT` / `GENE_MODEL_LINE_WIDTH_PT` | palette 3 `#4e5a8a` / 0.5 / 0.5 | 基因模型 CDS 块与 intron 线 |
 | `GENE_MODEL_END_LABEL_PAD_PT` | 1.0 | `5'` / `3'` 相对 bar 两端的横向 offset |
 | `AGGREGATION_INSERTION_LINE_WIDTH_PT` / `AGGREGATION_GENE_LINE_WIDTH_PT` | 1.0 / 3.0 | 右侧灰轨迹、右侧 gene-level 曲线线宽 |
@@ -728,7 +729,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | 画法 | 每个插入一个点，两个方向都是圆点、只用颜色区分：Forward Cell palette 槽 1（青 `#2f7e8f`）、Reverse 槽 2（琥珀 `#e1a22e`）；`s=16` pt²、`alpha=0.60`、无描边——低透明度让两个方向重叠时互相透出。同一位点的两个方向共用一个残基，x 加 ±3 aa 的 dodge 只为让两个点可辨（872 aa 轴宽下远小于一个 marker） |
 | Domain 轨道 | 与 Figure 1F 的 cdc7 基因模型同一套画法：grey 基线（0.8 pt）上画 domain 盒，盒高 0.06 个 y 单位，填 palette 槽 3（靛 `#4e5a8a`）；盒上方 4.2 pt 黑字标短名（`Pol η` / `HhH` / `UBZ` / `zf-C2H2` / `AcTase`，全名见脚本 `DOMAIN_LABELS` 注释）。只画 PFAM 行（eso1 共 5 个：PF00817 / PF21704 / PF18439 / PF13878 / PF13880）；出现未命名的 Pfam 条目会 fail-fast |
 | 轴 | x 氨基酸位置 1…872（全长），刻度 1 / 200 / 400 / 600 / 800；y `DR` 取 `DR_AXIS_LIMITS`（−1.5…0.3），刻度 −1.5 / −1.0 / −0.5 / 0（与其它图的 DR 轴统一，数据只占中段）。轨道基线在 y = 0.15，仍在坐标区顶部的空带里 |
-| 版式 | 标准单 panel：axes `120 × 80` pt（`margin_bottom=22`、`margin_right=0`）；左侧实测装饰约 36 pt，画布其余留白。panel title 为斜体加粗的基因名 `eso1`（7 pt，house 的基因名写法），`pad=14` pt 抬高以让出图例行；字母 A 在 axes 左上外。图例不放进数据区（放右上角会被误读成实际插入）：在 axes 上缘上方排成一行两列（`Forward` / `Reverse`、无边框、6.5 pt、两色圆点、居中于标题下方），`borderpad=0.25`、`borderaxespad=0.25` 控制与坐标区的留白，`markerscale=1.0` 抵消 cnsplots 默认的 0.5 缩小，圆点与图内一致 |
+| 版式 | 标准单 panel：axes `120 × 80` pt（`margin_bottom=22`、`margin_right=0`）；左侧实测装饰约 36 pt，画布其余留白。panel title 为斜体加粗的基因名 `eso1`（7 pt，house 的基因名写法），`pad=14` pt 抬高以让出图例行；字母 A 在 axes 左上外。图例不放进数据区（放右上角会被误读成实际插入）：在 axes 上缘上方排成一行两列（显示名 `Sense` / `Antisense`，由 `DIRECTION_LABELS` 从数据列 `Forward` / `Reverse` 映射，与 Figure 1D/S1B 统一；无边框、6.5 pt、两色圆点、居中于标题下方），`borderpad=0.25`、`borderaxespad=0.25` 控制与坐标区的留白，`markerscale=1.0` 抵消 cnsplots 默认的 0.5 缩小，圆点与图内一致 |
 | 产物 | 并入 `figure5.pdf` |
 
 **产物**：
@@ -743,18 +744,19 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ---
 
-## Figure S1 — 流程示意图 + 文库制备重复性 + 每基因插入条数分布（全基因与三文库必需性拆分）
+## Figure S1 — 流程示意图 + 插入方向双坐标系定义 + 文库制备重复性 + 每基因插入条数分布
 
-**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由四行面板推出（实测 648.89 pt）；组装时 pypdf 先把外部示意图叠进 A 面板预留框，再把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt），其余留白。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 流式排版：
+**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由五行面板推出（实测 758.09 pt，完整落在 A4 可用高 761.89 pt 内）；组装时 pypdf 先把外部示意图叠进 A 面板预留框，再把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt，距底约 44 pt）。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 流式排版：
 
 ```
-A 行：    7.2（字母带） + 160.8（示意图面板高，实测） + 10（行距）                         = 178.0
-B–D 行：  7.2（字母带） + 120（面板高） + 30（x 刻度 + xlabel）                          = 157.2
-E–G 行：  10（行距）+ 7.2（字母带）+ 9.6（标题，实测）+ 100（面板高） + 30（x 刻度 + xlabel） = 156.8
-H 行：    10（行距）+ 7.2（字母带）+ 9.6（标题） + 100（面板高） + 30（x 刻度 + xlabel）   = 156.8
+A 行：    7.2（字母带） + 160.8（示意图面板高，实测） + 8（行距）                           = 176.0
+B 行：    7.2（字母带） + 118.0（方向定义示意图高） + 8（行距）                             = 133.2
+C–E 行：  7.2（字母带） + 120（面板高） + 24（x 刻度 + xlabel）                             = 151.2
+F–H 行：  8（行距）+ 7.2（字母带）+ 9.6（标题，实测）+ 100（面板高） + 24（x 刻度 + xlabel） = 148.8
+I 行：    8（行距）+ 7.2（字母带）+ 9.6（标题） + 100（面板高） + 24（x 刻度 + xlabel）      = 148.8
 ```
 
-A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内容宽 `SCHEMATIC_MAX_WIDTH_PT` = 509.28 pt 后为 509.28 × 160.8 pt；小于内容宽时保持原尺寸）；B–D 是三个 120 pt 方形面板并排（面板外框 = axes 120 + 实测 y 轴装饰 ≈29 + 右边距 10 ≈ 159 pt，三列共 477 pt，A4 宽度下右侧留白）；E–G 在第三行由 `mp.newline()` 从行首起横向 flow，全部用 house 的 SQUARE 尺寸 100 × 100 pt（单 panel 必须落在 80–150 pt 内，不能通栏）。E 是 DIT-HAP 的全基因分布；F–G 并排对比 DIT-HAP / Traditional Tn-Seq；H（Spore-to-YES6 1328）用 `mp.panel(..., below="G")` 固定在 G 正下方，与 G 做上下比较，不参与横向 flow——因此 G 的下方留白由 G+H 子树的行高决定。四个计数面板都有单行标题，所以标题高度由 multipanel 计入行高、同排 axes 顶边对齐（E–G `y_top ≈ 362.0`；H `y_top ≈ 518.9`）；E–G 整行右缘 ≈412 pt，右侧留白。
+A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内容宽 `SCHEMATIC_MAX_WIDTH_PT` = 509.28 pt 后为 509.28 × 160.8 pt；小于内容宽时保持原尺寸）；B 是通栏矢量插入方向双坐标系定义图（`509.28 × 118.0` pt，左右两张卡片分别定义基因间区基因组 `+`/`−` 链与编码基因内相对转录方向 `Sense`/`Antisense`）；C–E 是三个 120 pt 方形重复性面板并排；F–H 在第四行由 `mp.newline()` 从行首起横向 flow，全部用 house 的 SQUARE 尺寸 100 × 100 pt。F 是 DIT-HAP 的全基因分布；G–H 并排对比 DIT-HAP / Traditional Tn-Seq；I（Spore-to-YES6 1328）用 `mp.panel(..., below="H")` 固定在 H 正下方。
 
 **版式机制**：`mp.panel(width, height)` 只给 axes 尺寸；每列的横向宽度和字母位置在渲染时按实测的 y 轴装饰宽度算出，所以每行行首的 A、B、E 字母落在画布左缘（x = 0，左对齐），H 的字母与 G 同列。ylabel 或标题变长只会把它自己这一列往右/往下推，不会压到前一个面板；E–H 的标题等高于测量，所以同排 axes 不会被推得高低不齐。
 
@@ -764,7 +766,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 |---|---|
 | `results/7a_figures/figure_s1.pdf` | 最终矢量图：单页 A4，内容距左、上、右各 40 pt |
 | `results/7a_figures/figure_s1.review.png` | 360 dpi 评审位图，由最终 PDF 栅格化（含 A 面板） |
-| `results/7a_figures/_work/figure_s1_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（A 区空白，515.28 × 648.89 pt）；排查版式时看这个 |
+| `results/7a_figures/_work/figure_s1_canvas.pdf` | 叠加示意图前、贴 A4 前的内容画布（A 区空白，515.28 × 758.09 pt）；排查版式时看这个 |
 
 **为什么复制而不是复用**：这三张重复性图原本由 `workflow/scripts/pcr_qc/plot_pcr_qc.py` 画在 1a 的 2×2 图里。本脚本自带一份密度着色、对数轴与 n/r/P 标注的实现（KDE 部分对应 `workflow/src/figure_render/_point_density.py`，其余对应 `_scatter.py` 的密度路径），不 import 任何 stage 模块——改 S1 的版式不会动 1a 的 QC 图。
 
@@ -786,7 +788,19 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 
 ---
 
-### Panel B — PBL vs PBR（同一文库两个引物）
+### Panel B — PB[*ura4*⁺] 插入方向双坐标系定义（脚本原生矢量绘制）
+
+| 要素 | 内容 |
+|---|---|
+| 输入 | 无数据表依赖；由 `render_orientation_panel()` 按等比物理点坐标（`0..509.28 × 0..118.0 pt`）原生矢量绘制 |
+| 左卡片 | **1. Intergenic region (Genomic strand)**：参考双链 DNA（`Plus (+)/Watson 5'→3'`、`Minus (−)/Crick 3'←5'`、`TTAA` 位点）；青色（Cell 槽 1）右向卡带标 `Plus (+) strand`，珊瑚红（槽 0）左向卡带标 `Minus (−) strand` |
+| 右卡片 | **2. Coding gene (Gene-relative orientation)**：分 `+` 链基因（`5'→3'`）与 `−` 链基因（例 `cdc7`，`3'←5'`）两行；与基因转录**同向**一律为赭黄（槽 2）向上棒棒糖 **`Sense`**，**反向**一律为紫（槽 6）向下棒棒糖 **`Antisense`**；底部总结规则 `Insertion == Gene strand → Sense` / `Insertion ≠ Gene strand → Antisense` |
+| 备注 | 示意图使用对称 `ITR` 端帽与 *ura4*⁺ 方向箭头，不臆测未核对的 `PBL`/`PBR` 启动子相对位置 |
+| 产物 | 并入 `figure_s1.pdf` |
+
+---
+
+### Panel C — PBL vs PBR（同一文库两个引物）
 
 | 要素 | 内容 |
 |---|---|
@@ -797,7 +811,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | 版式 | axes `w=120, h=120` pt；由 flow 排到 `x=28.8, y_top=185.2`（x 含实测 ylabel 宽度）；字母 B 由 multipanel 放在列首，x = 0 |
 | 产物 | 并入 `figure_s1.pdf` |
 
-### Panel C — 技术重复
+### Panel D — 技术重复
 
 | 要素 | 内容 |
 |---|---|
@@ -808,7 +822,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | 版式 | axes `w=120, h=120`，紧随 B 排到 `x=187.6`（比 B 宽 159 pt，因为 ylabel 更长）；字母 C 在列首，x ≈ 158.8 |
 | 产物 | 并入 `figure_s1.pdf` |
 
-### Panel D — 生物学重复
+### Panel E — 生物学重复
 
 | 要素 | 内容 |
 |---|---|
@@ -819,7 +833,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | 版式 | axes `w=120, h=120`，排到 `x=346.5`，右缘 466.5 pt（内容宽 515.28，行未占满）；字母 D 在列首，x ≈ 317.6 |
 | 产物 | 并入 `figure_s1.pdf` |
 
-### Panel E — 每个基因的插入条数分布（全部有保留插入的基因）
+### Panel F — 每个基因的插入条数分布（全部有保留插入的基因）
 
 | 要素 | 内容 |
 |---|---|
@@ -832,7 +846,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 
 **为什么是 2 条一档 + 单尾档**：新口径的每基因条数中位 6–8、最大 167；按 5 条或 10 条一档太粗，读不出 2–10 条区间的形状。2 条一档后众数是 2–3 条（868 个基因），其次 4–5 条（856 个）、6–7 条（757 个），长尾用一根 `≥50` 的柱交代（10 个基因，占 0.22%）。最后一档标成 `≥50`，避免被误读成又一个 2 宽的 bin。
 
-### Panel F — 按必需性拆分的插入条数分布（DIT-HAP）
+### Panel G — 按必需性拆分的插入条数分布（DIT-HAP）
 
 | 要素 | 内容 |
 |---|---|
@@ -843,7 +857,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | 版式 | axes `w=100, h=100` pt，排在 `x=171.9, y_top=362.0`（计数行、紧随 E）；字母 F 在列首 |
 | 产物 | 并入 `figure_s1.pdf` |
 
-### Panel G — 按必需性拆分的插入条数分布（Traditional Tn-Seq）
+### Panel H — 按必需性拆分的插入条数分布（Traditional Tn-Seq）
 
 | 要素 | 内容 |
 |---|---|
@@ -854,7 +868,7 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | 版式 | axes `w=100, h=100` pt，排在 `x=312.0, y_top=362.0`（计数行、紧随 F）；字母 G 在列首 |
 | 产物 | 并入 `figure_s1.pdf` |
 
-### Panel H — 按必需性拆分的插入条数分布（Spore-to-YES6 1328）
+### Panel I — 按必需性拆分的插入条数分布（Spore-to-YES6 1328）
 
 | 要素 | 内容 |
 |---|---|
@@ -875,10 +889,11 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | `PAGE_MARGIN_PT` | 40 | 内容页距 A4 页左、上、右的留白 |
 | `CANVAS_WIDTH_PT` | 515.28 | 内容画布宽（= A4 宽 − 2 × 页边距），即 `multipanel(max_width=...)` |
 | `PANEL_LABEL_COLUMN_PT` / `SCHEMATIC_MAX_WIDTH_PT` | 6 / 509.28 | 面板字母列宽；A 面板示意图可用宽度（= 内容宽 − 字母列） |
-| `PANEL_SIZE_PT` | 120 | B–D 每个方形面板的 axes 边长 |
-| `BELOW_DECORATION_PT` | 30 | x 刻度 + xlabel 所占高度（`margin_bottom`） |
-| `ROW_GAP_PT` | 10 | A 行与 B–D 行、B–D 行与 E–H 行、G 与 H 之间（A 的 `margin_bottom` 与各计数面板的 `margin_top`） |
-| `COUNT_PANEL_SIZE_PT` | 100 | E–H 的 axes 边长（80–150 pt 契约） |
+| `PANEL_SIZE_PT` | 120 | C–E 每个方形面板的 axes 边长 |
+| `BELOW_DECORATION_PT` | 24 | x 刻度 + xlabel 所占高度（`margin_bottom`） |
+| `ROW_GAP_PT` | 8 | 行距（A→B、B→C–E、C–E→F–H、H→I） |
+| `ORIENTATION_PANEL_HEIGHT_PT` | 118 | Panel B 通栏插入方向定义图高度（pt） |
+| `COUNT_PANEL_SIZE_PT` | 100 | F–I 的 axes 边长（80–150 pt 契约） |
 | `COUNT_BIN_WIDTH` / `COUNT_TAIL_START` | 2 / 50 | 直方图档宽与最后一档的起点 |
 | `COUNT_LABEL_EVERY` | 5 | 每 5 档显示一个 x 刻度（0 / 10 / … / ≥50） |
 | `COUNT_BAR_WIDTH_RATIO` | 0.9 | 柱子占各自 bin 区间宽度的比例（居中，两侧留 5%） |

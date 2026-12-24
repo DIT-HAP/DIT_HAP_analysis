@@ -12,6 +12,7 @@ pytest.importorskip("pypdf")
 
 import cnsplots as cns
 from matplotlib import pyplot as plt
+from matplotlib.colors import to_rgba
 from matplotlib.transforms import Bbox
 from pypdf import PdfReader
 from workflow.scripts.figures import figure4, figure5, figure_limits, figure_s1
@@ -21,6 +22,7 @@ from workflow.scripts.figures.figure1 import (
     AGG_PANEL_HEIGHT_PT,
     AGG_PANEL_WIDTH_PT,
     AGGREGATION_GENE_ID,
+    ANTISENSE_INSERTION_COLOR,
     CANVAS_WIDTH_PT,
     COVERAGE_CLASSES,
     COVERAGE_PANEL_WIDTH_PT,
@@ -30,6 +32,7 @@ from workflow.scripts.figures.figure1 import (
     GENERATION_COLUMNS,
     GENERATIONS,
     ROW_PANEL_SIZE_PT,
+    SENSE_INSERTION_COLOR,
     SPIKEIN_POINT_SIZE,
     Figure1Config,
     axes_box_pt,
@@ -39,6 +42,7 @@ from workflow.scripts.figures.figure1 import (
     build_spikein_frame,
     build_trajectory_frame,
     draw_figure,
+    render_aggregation_panel,
     render_facs_panel,
     render_lfc_trajectory_panel,
     render_spikein_panel,
@@ -487,7 +491,9 @@ def test_aggregation_data_reproduces_the_gene_level_curve():
     # Site 1,200's two orientations (-2 and -4 at YES1) average by their weights.
     assert data.site_lfc.loc[200.0, "YES1"] == pytest.approx(-8.0 / 3.0)
     assert data.gene_curve.to_list() == pytest.approx([0.0, -1.4, -2.32, -3.56, -4.2])
-    # One heatmap row per orientation, forward before reverse at the shared site.
+    # One heatmap row per orientation, sense before antisense at the shared site.
+    assert data.gene_strand == "+"
+    assert data.insertion_is_sense.to_list() == [True, False, True]
     assert list(data.insertion_position) == pytest.approx([200.0, 200.0, 800.0])
     assert data.insertion_lfc.loc[(1200, "-"), "YES1"] == pytest.approx(-4.0)
     assert data.insertion_weight.loc[(1200, "+"), "YES4"] == pytest.approx(0.4)
@@ -495,6 +501,42 @@ def test_aggregation_data_reproduces_the_gene_level_curve():
     assert (data.site_lfc * data.site_weight).sum().to_list() == pytest.approx(
         data.gene_curve.to_list()
     )
+
+
+def test_aggregation_data_flips_sense_for_minus_strand_gene():
+    """On a minus-strand gene, minus insertions are Sense (upward) and ordered first."""
+    insertion_lfc, insertion_weights = _insertion_tables()
+    intervals = _gene_intervals().assign(Strand="-")
+    data = build_aggregation_data(
+        _gene_lfc_with_aggregation(),
+        insertion_lfc,
+        insertion_weights,
+        intervals,
+    )
+
+    assert data.gene_strand == "-"
+    # Minus-strand ORF coordinates flip: 1,800 -> 200 bp, 1,200 -> 800 bp.
+    assert list(data.insertion_lfc.index) == [(1800, "+"), (1200, "-"), (1200, "+")]
+    assert data.insertion_is_sense.to_list() == [False, True, False]
+
+    fig, container = plt.subplots()
+    render_aggregation_panel(container, data)
+    lollipop_ax, orient_ax = container.child_axes[0], container.child_axes[1]
+
+    scatter = lollipop_ax.collections[1]
+    y_offsets = np.asarray(scatter.get_offsets())[:, 1]
+    assert y_offsets.tolist() == pytest.approx([-1.0, 1.0, -1.0])
+    stem_colors = lollipop_ax.collections[0].get_colors()
+
+    assert np.allclose(stem_colors[0], to_rgba(ANTISENSE_INSERTION_COLOR))
+    assert np.allclose(stem_colors[1], to_rgba(SENSE_INSERTION_COLOR))
+    assert np.allclose(stem_colors[2], to_rgba(ANTISENSE_INSERTION_COLOR))
+
+    legend_texts = [t.get_text() for t in orient_ax.texts]
+    assert "Sense" in legend_texts
+    assert "Antisense" in legend_texts
+    assert all("Forward (+)" not in t for t in legend_texts)
+    plt.close(fig)
 
 
 def test_aggregation_data_rejects_a_missing_gene_row():
@@ -590,7 +632,7 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
         )
 
     all_genes = figure_s1.CountPanel(
-        letter="E",
+        letter="F",
         title=figure_s1.DIT_HAP_LABEL,
         frame=figure_s1.build_count_histogram(counts),
         medians={figure_s1.ALL_GENES_LABEL: float(counts.median())},
@@ -598,38 +640,44 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
     )
     return (
         all_genes,
-        split_panel("F", figure_s1.DIT_HAP_LABEL),
-        split_panel("G", figure_s1.TRADITIONAL_TNSEQ_LABEL),
-        split_panel("H", figure_s1.SPORE_LABEL, below="G"),
+        split_panel("G", figure_s1.DIT_HAP_LABEL),
+        split_panel("H", figure_s1.TRADITIONAL_TNSEQ_LABEL),
+        split_panel("I", figure_s1.SPORE_LABEL, below="H"),
     )
 
 
 def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
-    """A is the schematic row; B-D fill one row; E-G the count row and H sits under G."""
+    """A above B orientation; C-E replicate row; F-H count row and I sits under H."""
     mp, schematic_ax = figure_s1.draw_figure(
-        _figure_s1_frames(), _figure_s1_count_panels(), schematic_size_pt=(400.0, 120.0)
+        _figure_s1_frames(), _figure_s1_count_panels(), schematic_size_pt=(509.28, 160.8)
     )
-    boxes = _panel_boxes(mp, ("B", "C", "D", "E", "F", "G", "H"))
+    boxes = _panel_boxes(mp, ("B", "C", "D", "E", "F", "G", "H", "I"))
     assert mp.fig is not None
     a_x, a_y, a_width, a_height = axes_box_pt(schematic_ax, mp.fig)
 
     assert 0 < a_x <= 10  # only the panel letter's column sits left of A
-    assert (a_width, a_height) == pytest.approx((400.0, 120.0))
+    assert (a_width, a_height) == pytest.approx((509.28, 160.8))
     b_y = boxes["B"][1]
-    assert b_y + boxes["B"][3] < a_y  # the replicate row opens below A
-    assert boxes["C"][1] == pytest.approx(b_y)  # B-D share one row
-    assert boxes["D"][1] == pytest.approx(b_y)
-    assert boxes["B"][0] < boxes["C"][0] < boxes["D"][0]
-    assert boxes["F"][1] == pytest.approx(boxes["G"][1], abs=0.5)  # titles tie the row's axes
-    assert boxes["E"][1] + boxes["E"][3] < b_y  # the count row opens below B-D
-    assert boxes["E"][1] == pytest.approx(boxes["F"][1], abs=0.5)  # E-G share the row
-    assert boxes["E"][0] < boxes["F"][0] < boxes["G"][0]
-    assert boxes["H"][0] == pytest.approx(boxes["G"][0], abs=2.0)  # H shares G's column
-    assert boxes["H"][1] + boxes["H"][3] < boxes["G"][1]  # H sits directly below G
+    assert b_y + boxes["B"][3] < a_y  # panel B opens below A
+    c_y = boxes["C"][1]
+    assert c_y + boxes["C"][3] < b_y  # the replicate row opens below B
+    assert boxes["D"][1] == pytest.approx(c_y)  # C-E share one row
+    assert boxes["E"][1] == pytest.approx(c_y)
+    assert boxes["C"][0] < boxes["D"][0] < boxes["E"][0]
+    assert boxes["G"][1] == pytest.approx(boxes["H"][1], abs=0.5)  # titles tie the row's axes
+    assert boxes["F"][1] + boxes["F"][3] < c_y  # the count row opens below C-E
+    assert boxes["F"][1] == pytest.approx(boxes["G"][1], abs=0.5)  # F-H share the row
+    assert boxes["F"][0] < boxes["G"][0] < boxes["H"][0]
+    assert boxes["I"][0] == pytest.approx(boxes["H"][0], abs=4.0)  # I shares H's column
+    assert boxes["I"][1] + boxes["I"][3] < boxes["H"][1]  # I sits directly below H
     assert mp.fig.get_size_inches()[0] * 72 == pytest.approx(figure_s1.CANVAS_WIDTH_PT)
-    assert boxes["G"][0] + boxes["G"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
-    assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "E"), abs=0.5)
-    assert _panel_label_left_pt(mp, "H") == pytest.approx(_panel_label_left_pt(mp, "G"), abs=2.0)
+    max_content_height = figure_s1.A4_HEIGHT_PT - 2 * figure_s1.PAGE_MARGIN_PT
+    assert mp.fig.get_size_inches()[1] * 72 <= max_content_height
+    assert boxes["H"][0] + boxes["H"][2] < figure_s1.CANVAS_WIDTH_PT  # right side empty
+    assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "B"), abs=0.5)
+    assert _panel_label_left_pt(mp, "B") == pytest.approx(_panel_label_left_pt(mp, "C"), abs=0.5)
+    assert _panel_label_left_pt(mp, "C") == pytest.approx(_panel_label_left_pt(mp, "F"), abs=0.5)
+    assert _panel_label_left_pt(mp, "I") == pytest.approx(_panel_label_left_pt(mp, "H"), abs=4.0)
 
 
 def test_build_insertion_counts_s1_reads_the_density_report():
@@ -764,6 +812,10 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
 
     text = page.extract_text() or ""
     assert "SCHEMATIC" in text  # the overlaid external schematic survived
+    assert "Intergenic region" in text
+    assert "Coding gene" in text
+    assert "Sense" in text
+    assert "Antisense" in text
     assert "PBL Reads" in text
     assert "Reads of Biological Replicate 1" in text
     assert "Insertions per gene" in text
@@ -980,7 +1032,7 @@ def test_build_profile_rejects_an_unknown_insertion_direction():
 
 
 def test_direction_legend_is_one_row_above_the_axes():
-    """The Forward / Reverse key sits over the frame, where it cannot read as points."""
+    """The Sense / Antisense key sits over the frame, where it cannot read as points."""
     insertions, domains, peptide = _figure5_tables()
     profile = figure5.build_profile(insertions, domains, peptide)
     fig, ax = plt.subplots()
@@ -989,7 +1041,7 @@ def test_direction_legend_is_one_row_above_the_axes():
 
     legend = ax.get_legend()
     assert legend is not None
-    assert [text.get_text() for text in legend.get_texts()] == ["Forward", "Reverse"]
+    assert [text.get_text() for text in legend.get_texts()] == ["Sense", "Antisense"]
     fig.canvas.draw()
     assert legend.get_window_extent().y0 >= ax.get_window_extent().y1
     plt.close(fig)

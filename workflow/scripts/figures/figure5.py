@@ -141,6 +141,7 @@ DOMAIN_COLUMNS = tuple(DomainCol)
 PEPTIDE_COLUMNS = tuple(PeptideCol)
 
 DIRECTIONS = ("Forward", "Reverse")
+DIRECTION_LABELS = {"Forward": "Sense", "Reverse": "Antisense"}
 DIRECTION_COLORS = dict(
     zip(DIRECTIONS, cns.get_hexcolors_from_apalette([1, 2], HOUSE_PALETTE), strict=True)
 )
@@ -378,7 +379,7 @@ def draw_domain_track(ax: Axes, domains: pd.DataFrame, protein_length: int) -> N
 
 
 def add_direction_legend(ax: Axes) -> None:
-    """Draw the Forward / Reverse key as one row above the axes, under the title."""
+    """Draw the Sense / Antisense key as one row above the axes, under the title."""
     handles = [
         Line2D(
             [],
@@ -394,7 +395,7 @@ def add_direction_legend(ax: Axes) -> None:
     ]
     ax.legend(
         handles,
-        DIRECTIONS,
+        [DIRECTION_LABELS[direction] for direction in DIRECTIONS],
         loc="lower center",
         bbox_to_anchor=(0.5, 1.0),
         ncol=len(DIRECTIONS),

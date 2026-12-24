@@ -12,12 +12,14 @@ Assembles the first main-text figure from six panels:
      class;
   C  spike-in dilution linearity;
   D  how one gene's insertion-level measurements become its gene-level LFC:
-     a worked essential gene (cdc7), with every TTAA site's forward and reverse
-     insertions as fixed-length stems above and below the CDS/intron model on
-     the real ORF coordinate, an insertion-LFC and a normalised-weight heatmap
-     below it (insertions left to right, generations top to bottom), the
-     weighted-aggregation formula between, and every insertion trajectory plus
-     the aggregated gene-level curve on the right;
+     a worked essential gene (cdc7), with every TTAA site's sense and antisense
+     insertions (relative to host gene transcription) as fixed-length stems
+     above and below the CDS/intron model on the real ORF coordinate, a compact
+     mini PB[ura4+] orientation legend beside the gene model, an insertion-LFC
+     and a normalised-weight heatmap below it (insertions left to right,
+     generations top to bottom), the weighted-aggregation formula between, and
+     every insertion trajectory plus the aggregated gene-level curve on the
+     right;
   E  gene-level LFC through the 12.5-generation time course, one trajectory
      per gene, coloured by the two FYPO viability classes B highlights;
   F  FACS-validated genes: each gene's FACS depletion curves (two independent
@@ -119,7 +121,7 @@ from matplotlib.colors import Colormap, LinearSegmentedColormap, Normalize
 from matplotlib.container import BarContainer
 from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
-from matplotlib.patches import FancyArrowPatch
+from matplotlib.patches import FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle
 import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
@@ -302,7 +304,8 @@ DIT_HAP_COLOR = cns.get_hexcolors_from_apalette([4], HOUSE_PALETTE)[0]
 # whose 12.5-generation LFC stays near zero.
 AGGREGATION_GENE_ID = "SPBC21.06c"
 # The lollipop no longer encodes weight: every insertion is a fixed-length stem,
-# so the track only shows whether a site has a forward and/or reverse insertion.
+# so the track only shows whether a site has a sense and/or antisense insertion
+# relative to the host gene's transcription direction.
 INSERTION_STEM_HEIGHT = 1.0
 INSERTION_Y_MARGIN = 0.35
 AGGREGATION_LFC_TICKS = (0, -2, -4, -6, -8)
@@ -312,7 +315,6 @@ AGGREGATE_AXIS_LABEL = r"Gene-level LFC ($\log_2$)"
 TRANSITION_LABEL = "Weighted\naggregation"
 AGGREGATION_LHS = r"$\mathrm{LFC}_{\mathrm{gene},t}=$"
 AGGREGATION_RHS = r"$\frac{\sum_i w_i\cdot\mathrm{LFC}_{i,t}}{\sum_i w_i}$"
-DIRECTION_LEGEND_LABELS = ("Forward (+)", "Reverse (-)")
 AGGREGATE_LEGEND_LABELS = ("Insertion-level LFC", "Gene-level LFC")
 # The heatmaps run insertions (5' -> 3' left to right) against the five sampled
 # generations (top to bottom). LFC uses the coral accent as a single-hue
@@ -337,10 +339,15 @@ HEATMAP_SCALE_TITLE_Y = 0.70
 HEATMAP_SCALE_TEXT_Y = 0.25
 HEATMAP_X_LABEL_OFFSET_PT = 17.0
 GENE_MODEL_END_LABEL_PAD_PT = 1.0
-# Direction takes two palette slots no other panel D element uses, so the stems
-# never read as the LFC/weight ramps or the gene-model bar.
-FORWARD_INSERTION_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
-REVERSE_INSERTION_COLOR = cns.get_hexcolors_from_apalette([6], HOUSE_PALETTE)[0]
+# Gene-relative orientation takes two palette slots no other panel D element
+# uses, so the stems never read as the LFC/weight ramps or the gene-model bar.
+SENSE_INSERTION_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
+ANTISENSE_INSERTION_COLOR = cns.get_hexcolors_from_apalette([6], HOUSE_PALETTE)[0]
+ORIENT_BORDER_COLOR = "#D4D4D4"
+ORIENT_DIVIDER_COLOR = "#EAEAEA"
+ORIENT_ITR_COLOR = "#B8B8B8"
+ORIENT_TEXT_COLOR = "#222222"
+ORIENT_MUTED_COLOR = "#666666"
 # The gene-level aggregate keeps the coral accent (cdc7 is inviable); the
 # insertion cloud stays furniture grey, like D's population curves.
 AGGREGATION_GENE_COLOR = ACCENT_COLOR
@@ -415,6 +422,7 @@ AGG_FORMULA_Y = 0.32  # vertical centre of the equation
 AGGREGATION_LHS_FONT_PT = 7.0
 AGGREGATION_RHS_FONT_PT = 10.0
 AGGREGATION_FORMULA_GAP = 0.02  # fraction of the transition axes
+AGG_ORIENT_LEGEND_PT = (155.0, 85.0, 71.0, 40.0)
 # One region per inset axes: (left, bottom, width, height) in container points.
 AGG_SUB_AXES_PT = {
     "lollipop": (
@@ -423,6 +431,7 @@ AGG_SUB_AXES_PT = {
         AGG_LEFT_AXES_WIDTH_PT,
         AGG_LOLLIPOP_HEIGHT_PT,
     ),
+    "orientation_legend": AGG_ORIENT_LEGEND_PT,
     "lfc": (
         AGG_LEFT_DECORATION_PT,
         AGG_LFC_BLOCK_BOTTOM_PT,
@@ -604,12 +613,14 @@ class AggregationPanelData:
     """One gene's site- and orientation-level inputs plus its gene-level curve."""
 
     gene_name: str
+    gene_strand: str
     span_bp: float
     site_lfc: pd.DataFrame  # index = bp from the start codon, columns YES0..YES4
     site_weight: pd.DataFrame  # same shape; normalised within each gene-timepoint
     insertion_lfc: pd.DataFrame  # rows = TTAA orientations in gene order, columns YES0..YES4
     insertion_weight: pd.DataFrame  # same shape; normalised within each gene-timepoint
     insertion_position: pd.Series  # bp from the start codon, aligned to the rows
+    insertion_is_sense: pd.Series  # True when insertion strand matches gene_strand
     gene_curve: pd.Series  # index YES0..YES4, the release's gene-level LFC
     model: pd.DataFrame  # columns Feature/Start/End/lo/hi
 
@@ -735,12 +746,16 @@ def build_aggregation_data(
     insertion_positions = position_along_gene(
         orientation_index["Coordinate"], region_start, region_end, strand
     )
-    strand_rank = orientation_index["Strand"].map({"+": 0, "-": 1})
-    insertion_order = np.lexsort((strand_rank.to_numpy(), insertion_positions.to_numpy()))
+    is_sense = orientation_index["Strand"] == strand
+    sense_rank = np.where(is_sense, 0, 1)
+    insertion_order = np.lexsort((sense_rank, insertion_positions.to_numpy()))
     insertion_lfc = insertion_lfc.iloc[insertion_order]
     insertion_weight = insertion_weight.iloc[insertion_order]
     insertion_positions = insertion_positions.iloc[insertion_order]
     insertion_positions.index = insertion_lfc.index
+    insertion_is_sense = pd.Series(
+        is_sense.to_numpy()[insertion_order], index=insertion_lfc.index, dtype=bool
+    )
 
     logger.info(
         f"Panel D: {len(site_lfc)} TTAA sites, {len(insertion_lfc)} insertion orientations, "
@@ -749,12 +764,14 @@ def build_aggregation_data(
 
     return AggregationPanelData(
         gene_name=cast(str, record["Name"]),
+        gene_strand=strand,
         span_bp=region_end - region_start,
         site_lfc=site_lfc,
         site_weight=site_weight,
         insertion_lfc=insertion_lfc,
         insertion_weight=insertion_weight,
         insertion_position=insertion_positions,
+        insertion_is_sense=insertion_is_sense,
         gene_curve=gene_curve,
         model=model,
     )
@@ -1143,9 +1160,10 @@ def add_facs_legend(container: Axes) -> None:
 
 # --- Panel D rendering ------------------------------------------------------
 def render_aggregation_panel(container: Axes, data: AggregationPanelData) -> None:
-    """Draw panel D: the insertion map, both heatmaps, transition and aggregate."""
+    """Draw panel D: the insertion map, orientation legend, heatmaps, transition and aggregate."""
     axes = aggregation_axes(container)
     render_lollipop_axis(axes["lollipop"], data)
+    render_orientation_legend(axes["orientation_legend"])
     render_heatmap_axes(axes, data)
     render_transition_axis(axes["transition"])
     render_aggregate_axis(axes["aggregate"], data)
@@ -1181,11 +1199,11 @@ def aggregation_axes(container: Axes) -> dict[str, Axes]:
 
 
 def render_lollipop_axis(ax: Axes, data: AggregationPanelData) -> None:
-    """Draw fixed-length stems above/below the gene model: forward up, reverse down."""
-    forward = data.insertion_lfc.index.get_level_values("Strand") == "+"
-    heights = np.where(forward, INSERTION_STEM_HEIGHT, -INSERTION_STEM_HEIGHT)
+    """Draw fixed-length stems above/below the gene model: sense up, antisense down."""
+    is_sense = data.insertion_is_sense.to_numpy()
+    heights = np.where(is_sense, INSERTION_STEM_HEIGHT, -INSERTION_STEM_HEIGHT)
     positions = data.insertion_position.to_numpy()
-    stem_colors = np.where(forward, FORWARD_INSERTION_COLOR, REVERSE_INSERTION_COLOR).tolist()
+    stem_colors = np.where(is_sense, SENSE_INSERTION_COLOR, ANTISENSE_INSERTION_COLOR).tolist()
 
     ax.vlines(
         positions,
@@ -1414,24 +1432,211 @@ def render_aggregate_axis(ax: Axes, data: AggregationPanelData) -> None:
     ax.set_ylabel(AGGREGATE_AXIS_LABEL)
 
 
-def add_aggregation_legends(axes: dict[str, Axes]) -> None:
-    """Draw panel D's two legends: insertion direction and the aggregate series."""
-    direction_swatches = [
-        Line2D([], [], marker="o", linestyle="none", markersize=3, color=color, label=label)
-        for color, label in zip(
-            (FORWARD_INSERTION_COLOR, REVERSE_INSERTION_COLOR),
-            DIRECTION_LEGEND_LABELS,
-            strict=True,
+def draw_flat_arrow(
+    ax: Axes,
+    x0: float,
+    x1: float,
+    y_center: float,
+    height: float,
+    *,
+    direction: int,
+    head_len: float,
+    color: str,
+    zorder: int = 2,
+) -> None:
+    """Draw a flat horizontal block arrow pointing right (+1) or left (-1)."""
+    half_h = height / 2.0
+    if direction > 0:
+        pts = [
+            (x0, y_center - half_h),
+            (x1 - head_len, y_center - half_h),
+            (x1, y_center),
+            (x1 - head_len, y_center + half_h),
+            (x0, y_center + half_h),
+        ]
+    else:
+        pts = [
+            (x1, y_center - half_h),
+            (x0 + head_len, y_center - half_h),
+            (x0, y_center),
+            (x0 + head_len, y_center + half_h),
+            (x1, y_center + half_h),
+        ]
+    ax.add_patch(Polygon(pts, closed=True, facecolor=color, edgecolor="none", zorder=zorder))
+
+
+def draw_mini_cassette(
+    ax: Axes,
+    x_center: float,
+    y_center: float,
+    width: float,
+    height: float,
+    *,
+    direction: int,
+    color: str,
+) -> None:
+    """Draw a compact PB[ura4+] cassette with grey ITR caps and ura4+ arrow."""
+    itr_width = 1.4
+    half_w = width / 2.0
+    half_h = height / 2.0
+    left = x_center - half_w
+    right = x_center + half_w
+
+    for cap_x in (left, right - itr_width):
+        ax.add_patch(
+            Rectangle(
+                (cap_x, y_center - half_h),
+                itr_width,
+                height,
+                facecolor=ORIENT_ITR_COLOR,
+                edgecolor="white",
+                linewidth=0.35,
+                zorder=4,
+            )
         )
-    ]
-    add_unframed_legend(
-        axes["lollipop"],
-        columns=1,
-        handles=direction_swatches,
-        loc="center left",
-        anchor=(1.12, 0.5),
+
+    body_x0 = left + itr_width
+    body_x1 = right - itr_width
+    head_len = (body_x1 - body_x0) * 0.24
+    draw_flat_arrow(
+        ax,
+        body_x0,
+        body_x1,
+        y_center,
+        height,
+        direction=direction,
+        head_len=head_len,
+        color=color,
+        zorder=5,
+    )
+    text_shift = -head_len * 0.24 * direction
+    ax.text(
+        x_center + text_shift,
+        y_center,
+        r"$\it{ura4}^+$",
+        ha="center",
+        va="center",
+        color="white",
+        fontsize=3.3,
+        fontweight="bold",
+        zorder=6,
     )
 
+
+def draw_orientation_legend_row(
+    ax: Axes,
+    y_row: float,
+    *,
+    is_sense: bool,
+    color: str,
+    title: str,
+    subtitle: str,
+) -> None:
+    """Render one row of the mini orientation legend in isotropic point coords."""
+    stem_sign = 1.0 if is_sense else -1.0
+    ax.plot([3.5, 7.5], [y_row, y_row], color=GENE_MODEL_COLOR, linewidth=1.0, zorder=3)
+    ax.plot([5.5, 5.5], [y_row, y_row + 2.8 * stem_sign], color=color, linewidth=1.0, zorder=4)
+    ax.scatter([5.5], [y_row + 2.8 * stem_sign], s=10.0, color=color, linewidths=0, zorder=5)
+
+    ax.text(10.0, y_row, "5'", ha="right", va="center", fontsize=3.4, color=ORIENT_TEXT_COLOR)
+    draw_flat_arrow(
+        ax, 10.6, 36.8, y_row, height=2.6, direction=1, head_len=2.2, color=GENE_MODEL_COLOR
+    )
+    ax.text(37.4, y_row, "3'", ha="left", va="center", fontsize=3.4, color=ORIENT_TEXT_COLOR)
+    draw_mini_cassette(
+        ax,
+        x_center=23.2,
+        y_center=y_row,
+        width=16.5,
+        height=5.0,
+        direction=1 if is_sense else -1,
+        color=color,
+    )
+
+    ax.text(
+        42.0,
+        y_row + 1.3,
+        title,
+        ha="left",
+        va="center",
+        fontsize=4.6,
+        fontweight="bold",
+        color=ORIENT_TEXT_COLOR,
+    )
+    ax.text(
+        42.0,
+        y_row - 1.8,
+        subtitle,
+        ha="left",
+        va="center",
+        fontsize=3.5,
+        color=ORIENT_MUTED_COLOR,
+    )
+
+
+def render_orientation_legend(ax: Axes) -> None:
+    """Draw a compact vector PB[ura4+] gene-relative orientation legend."""
+    width_pt, height_pt = AGG_ORIENT_LEGEND_PT[2], AGG_ORIENT_LEGEND_PT[3]
+    ax.set_xlim(0.0, width_pt)
+    ax.set_ylim(0.0, height_pt)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_axis_off()
+
+    card = FancyBboxPatch(
+        (0.3, 0.3),
+        width_pt - 0.6,
+        height_pt - 0.6,
+        boxstyle="round,pad=0,rounding_size=2.0",
+        facecolor="white",
+        edgecolor=ORIENT_BORDER_COLOR,
+        linewidth=0.55,
+        zorder=1,
+    )
+    ax.add_patch(card)
+    ax.text(
+        width_pt / 2,
+        35.4,
+        r"PB[$\it{ura4}^+$] orientation",
+        ha="center",
+        va="center",
+        fontsize=4.7,
+        fontweight="bold",
+        color=ORIENT_TEXT_COLOR,
+        zorder=3,
+    )
+    ax.text(
+        width_pt / 2,
+        31.0,
+        "(relative to gene 5'→3')",
+        ha="center",
+        va="center",
+        fontsize=3.5,
+        color=ORIENT_MUTED_COLOR,
+        zorder=3,
+    )
+    ax.plot([3.0, width_pt - 3.0], [28.2, 28.2], color=ORIENT_DIVIDER_COLOR, linewidth=0.5)
+
+    draw_orientation_legend_row(
+        ax,
+        20.5,
+        is_sense=True,
+        color=SENSE_INSERTION_COLOR,
+        title="Sense",
+        subtitle="same as gene",
+    )
+    draw_orientation_legend_row(
+        ax,
+        8.0,
+        is_sense=False,
+        color=ANTISENSE_INSERTION_COLOR,
+        title="Antisense",
+        subtitle="opposite",
+    )
+
+
+def add_aggregation_legends(axes: dict[str, Axes]) -> None:
+    """Draw panel D's aggregate-series legend above the trajectory plot."""
     aggregate_swatches = [
         Line2D(
             [],

@@ -1,35 +1,39 @@
 #!/usr/bin/env python3
 
 """
-Figure S1 — Workflow schematic and library-prep reproducibility
-===============================================================
+Figure S1 — Workflow schematic, orientation definitions, and library QC
+========================================================================
 
-An externally drawn workflow schematic, three density scatter panels from the
-1a_pcr_qc stage, and four histograms of insertions per gene:
+An externally drawn workflow schematic, a vector definition of PB[ura4+]
+insertion orientation across genomic contexts, three density scatter panels
+from the 1a_pcr_qc stage, and four histograms of insertions per gene:
 
   A  the DIT-HAP workflow schematic, supplied as a vector PDF and overlaid on
      a reserved panel box (same mechanism as Figure 1's panel A);
-  B  PBL versus PBR reads of one library (the two primers agree);
-  C  technical replicate — one sample processed in two upstream projects;
-  D  biological replicate — two samples within one project;
-  E  how many retained in-gene insertions each DIT-HAP gene carries;
-  F  the same DIT-HAP counts split by deletion-library essentiality:
+  B  PB[ura4+] insertion orientation definitions across intergenic regions
+     (reference-genome + / - strand) and coding genes (+ and - strand genes,
+     relative-to-transcription Sense / Antisense);
+  C  PBL versus PBR reads of one library (the two primers agree);
+  D  technical replicate — one sample processed in two upstream projects;
+  E  biological replicate — two samples within one project;
+  F  how many retained in-gene insertions each DIT-HAP gene carries;
+  G  the same DIT-HAP counts split by deletion-library essentiality:
      non-essential genes above the zero line, essential genes below;
-  G  the same split for the LD_haploid library (Traditional Tn-Seq);
-  H  the same split for the Spore2YES6_1328 library, stacked under G so the
+  H  the same split for the LD_haploid library (Traditional Tn-Seq);
+  I  the same split for the Spore2YES6_1328 library, stacked under H so the
      two libraries' distributions read as one vertical comparison.
 
-The 1a_pcr_qc stage first drew the replicate panels (now B-D) inside its 2x2 QC
+The 1a_pcr_qc stage first drew the replicate panels (now C-E) inside its 2x2 QC
 figure. This script re-renders them on a publication canvas: it imports no stage
 module from ``workflow/src`` and carries its own copy of the density colouring,
 log axes and n/r/P annotation, so retuning Figure S1 cannot change another
-stage's output. Panels E-H are new here: they read each gene's
+stage's output. Panels F-I are new here: they read each gene's
 ``total_insertions`` straight from that library's upstream insertion-density
 report, which counts the in-gene insertion sites in the same filtered (and,
 where biological replicates exist, FR-imputed) table the density analysis uses.
-F-H split those counts by the 1c annotation reference's
+G-I split those counts by the 1c annotation reference's
 ``deletion_essentiality`` (E = essential, V = non-essential; Not_determined
-genes appear in E but in neither half). Genes with no in-gene insertion are
+genes appear in F but in neither half). Genes with no in-gene insertion are
 absent from the report, so the distributions cover only the genes that carry at
 least one. Each count panel marks every series' median with a dashed guide in
 that series' colour and the median value.
@@ -38,10 +42,11 @@ The page is an A4 manuscript page (210 x 297 mm). ``cns.multipanel`` sizes only
 the canvas width and lets the rows decide the height, so the flow below draws a
 content-sized canvas, pypdf overlays the schematic into panel A, and the assembly
 mounts the result 40 pt in from the A4 page's top-left corner, leaving the rest
-of the page blank. Within the content, A is the full-width schematic row; B-D
-fill the replicate row; E-G the count row (all genes, then the DIT-HAP and
-Traditional Tn-Seq essentiality splits), and H sits directly below G so those
-two libraries can be compared up-down.
+of the page blank. Within the content, A is the full-width schematic row; B is
+the full-width orientation-definition row; C-E fill the replicate row; F-H the
+count row (all genes, then the DIT-HAP and Traditional Tn-Seq essentiality
+splits), and I sits directly below H so those two libraries can be compared
+up-down.
 Each panel's box is its axes size plus the y-axis and title decoration
 multipanel measures at render time, so a longer ylabel pushes its own panel
 right instead of overlapping the previous one, and the titled count panels
@@ -104,6 +109,7 @@ from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
 from matplotlib.colors import Normalize, to_rgb
 from matplotlib.figure import Figure
+from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, NullLocator
 import numpy as np
@@ -147,11 +153,27 @@ SCHEMATIC_MAX_WIDTH_PT = CANVAS_WIDTH_PT - PANEL_LABEL_COLUMN_PT  # 509.28
 # legible floor; the flow adds each panel's measured y-axis decoration and its
 # right margin, so the three footprints total ~477 pt of the A4 page width.
 PANEL_SIZE_PT = 120.0
-BELOW_DECORATION_PT = 30.0  # x ticks + xlabel
-# Replicate panels B-D share their row; count panels E-G share the next row at
-# the house SQUARE footprint (100 pt is the panel contract's baseline).
-ROW_GAP_PT = 10.0
+BELOW_DECORATION_PT = 24.0  # x ticks + xlabel
+# Orientation definition row B spans the full content width below A; replicate
+# panels C-E share the next row; count panels F-H share the fourth row at the
+# house SQUARE footprint (100 pt is the panel contract's baseline).
+ROW_GAP_PT = 8.0
+ORIENTATION_PANEL_HEIGHT_PT = 118.0
 COUNT_PANEL_SIZE_PT = 100.0
+
+# --- Panel B orientation schematic (Cell palette, isotropic points) ---------
+ORIENT_SENSE_COLOR = cns.get_hexcolors_from_apalette([2], HOUSE_PALETTE)[0]
+ORIENT_ANTISENSE_COLOR = cns.get_hexcolors_from_apalette([6], HOUSE_PALETTE)[0]
+ORIENT_GENE_COLOR = cns.get_hexcolors_from_apalette([3], HOUSE_PALETTE)[0]
+ORIENT_PLUS_COLOR = cns.get_hexcolors_from_apalette([1], HOUSE_PALETTE)[0]
+ORIENT_MINUS_COLOR = cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0]
+ORIENT_DNA_COLOR = "#4A4A4A"
+ORIENT_ITR_COLOR = "#B8B8B8"
+ORIENT_TEXT_COLOR = "#222222"
+ORIENT_MUTED_COLOR = "#666666"
+ORIENT_BORDER_COLOR = "#D4D4D4"
+ORIENT_DIVIDER_COLOR = "#EAEAEA"
+ORIENT_SUMMARY_BG = "#F3F4F6"
 
 # --- Density scatter --------------------------------------------------------
 # Point size and alpha are the dense-cloud exception from the house style:
@@ -264,7 +286,7 @@ PANEL_SPECS = (
         ylabel="Reads of Biological Replicate 2",
     ),
 )
-PANEL_LETTERS = ("B", "C", "D")
+PANEL_LETTERS = ("C", "D", "E")
 
 
 @dataclass(kw_only=True, frozen=True)
@@ -395,11 +417,12 @@ def draw_figure(
     count_panels: tuple[CountPanel, ...],
     schematic_size_pt: tuple[float, float],
 ) -> tuple[cns.multipanel, Axes]:
-    """Draw the schematic box, the replicate panels, the count panels, and every letter.
+    """Draw the schematic box, orientation diagram, replicate and count panels, and letters.
 
     Panel A is a blank container the assembly overlays the schematic onto.
-    Replicate panels B-D fill the second row, count panels E-G the third, with H
-    stacked under G. Returns the multipanel itself, not just its figure:
+    Panel B is the full-width vector orientation-definition schematic.
+    Replicate panels C-E fill the third row, count panels F-H the fourth, with I
+    stacked under H. Returns the multipanel itself, not just its figure:
     cnsplots keeps the measured-layout draw callback as a weak reference, so the
     caller must hold the object until the file is written or the panels stay
     unmeasured.
@@ -415,7 +438,16 @@ def draw_figure(
     )
     blank_panel_axes(schematic_ax)
 
-    mp.newline()  # starts the replicate row at the page's left edge, under A
+    mp.newline()  # orientation definition spans full content width under A
+    orientation_ax = mp.panel(
+        "B",
+        width=SCHEMATIC_MAX_WIDTH_PT,
+        height=ORIENTATION_PANEL_HEIGHT_PT,
+        margin_bottom=ROW_GAP_PT,
+    )
+    render_orientation_panel(orientation_ax)
+
+    mp.newline()  # starts the replicate row at the page's left edge, under B
     panels = zip(PANEL_LETTERS, PANEL_SPECS, frames, strict=True)
     for letter, spec, frame in panels:
         ax = mp.panel(
@@ -423,10 +455,433 @@ def draw_figure(
         )
         render_replicate_panel(ax, frame, spec)
 
-    mp.newline()  # starts the count-panel row at the page's left edge, under B
-    for panel in count_panels:  # E-G flow left to right; H hangs below G on its own
+    mp.newline()  # starts the count-panel row at the page's left edge, under C
+    for panel in count_panels:  # F-H flow left to right; I hangs below H on its own
         draw_count_panel(mp, panel)
     return mp, schematic_ax
+
+
+def _draw_rounded_card(
+    ax: Axes,
+    x: float,
+    y: float,
+    width: float,
+    height: float,
+    *,
+    facecolor: str = "white",
+    edgecolor: str = ORIENT_BORDER_COLOR,
+    linewidth: float = 0.65,
+    rounding: float = 5.0,
+    zorder: int = 1,
+) -> None:
+    """Draw a flat rounded card in isotropic point coordinates."""
+    card = FancyBboxPatch(
+        (x, y),
+        width,
+        height,
+        boxstyle=f"round,pad=0,rounding_size={rounding}",
+        facecolor=facecolor,
+        edgecolor=edgecolor,
+        linewidth=linewidth,
+        zorder=zorder,
+    )
+    ax.add_patch(card)
+
+
+def _draw_flat_arrow(
+    ax: Axes,
+    x0: float,
+    x1: float,
+    y_center: float,
+    height: float,
+    *,
+    direction: int,
+    head_len: float,
+    color: str,
+    zorder: int = 2,
+) -> None:
+    """Draw a flat horizontal block arrow pointing right (+1) or left (-1)."""
+    half_h = height / 2.0
+    if direction > 0:
+        pts = [
+            (x0, y_center - half_h),
+            (x1 - head_len, y_center - half_h),
+            (x1, y_center),
+            (x1 - head_len, y_center + half_h),
+            (x0, y_center + half_h),
+        ]
+    else:
+        pts = [
+            (x1, y_center - half_h),
+            (x0 + head_len, y_center - half_h),
+            (x0, y_center),
+            (x0 + head_len, y_center + half_h),
+            (x1, y_center + half_h),
+        ]
+    ax.add_patch(Polygon(pts, closed=True, facecolor=color, edgecolor="none", zorder=zorder))
+
+
+def _draw_cassette(
+    ax: Axes,
+    x_center: float,
+    y_center: float,
+    width: float,
+    height: float,
+    *,
+    direction: int,
+    color: str,
+    itr_width: float,
+    fontsize: float,
+) -> None:
+    """Draw a PB[ura4+] cassette with symmetric grey ITR caps and ura4+ arrow."""
+    half_w = width / 2.0
+    half_h = height / 2.0
+    left = x_center - half_w
+    right = x_center + half_w
+
+    for cap_x in (left, right - itr_width):
+        ax.add_patch(
+            Rectangle(
+                (cap_x, y_center - half_h),
+                itr_width,
+                height,
+                facecolor=ORIENT_ITR_COLOR,
+                edgecolor="white",
+                linewidth=0.35,
+                zorder=4,
+            )
+        )
+
+    body_x0 = left + itr_width
+    body_x1 = right - itr_width
+    head_len = (body_x1 - body_x0) * 0.24
+    _draw_flat_arrow(
+        ax,
+        body_x0,
+        body_x1,
+        y_center,
+        height,
+        direction=direction,
+        head_len=head_len,
+        color=color,
+        zorder=5,
+    )
+    text_shift = -head_len * 0.24 * direction
+    ax.text(
+        x_center + text_shift,
+        y_center,
+        r"$\it{ura4}^+$",
+        ha="center",
+        va="center",
+        color="white",
+        fontsize=fontsize,
+        fontweight="bold",
+        zorder=6,
+    )
+
+
+def _draw_intergenic_orientation_card(ax: Axes) -> None:
+    """Draw Panel B left card: reference-genome strand orientation in intergenic DNA."""
+    _draw_rounded_card(ax, 0.5, 0.5, 230.0, 117.0)
+    ax.text(
+        10.0,
+        110.0,
+        "1. Intergenic region (Genomic strand)",
+        fontsize=6.5,
+        fontweight="bold",
+        color=ORIENT_TEXT_COLOR,
+        va="center",
+    )
+    ax.text(
+        10.0,
+        102.0,
+        "No host gene → defined by reference genome (5'→3')",
+        fontsize=5.0,
+        color=ORIENT_MUTED_COLOR,
+        va="center",
+    )
+    ax.plot([10.0, 221.0], [97.0, 97.0], color=ORIENT_DIVIDER_COLOR, linewidth=0.6)
+
+    ax.text(
+        10.0,
+        90.0,
+        "Reference dsDNA duplex",
+        fontsize=5.0,
+        fontweight="bold",
+        color=ORIENT_MUTED_COLOR,
+        va="center",
+    )
+    ax.text(16.0, 82.0, "5'", fontsize=5.0, fontweight="bold", ha="right", va="center")
+    ax.annotate(
+        "",
+        xy=(126.0, 82.0),
+        xytext=(18.0, 82.0),
+        arrowprops={
+            "arrowstyle": "-|>",
+            "color": ORIENT_DNA_COLOR,
+            "lw": 1.1,
+            "mutation_scale": 6,
+        },
+    )
+    ax.text(128.0, 82.0, "3'", fontsize=5.0, fontweight="bold", ha="left", va="center")
+    ax.text(138.0, 82.0, "Plus (+) / Watson", fontsize=5.0, color=ORIENT_TEXT_COLOR, va="center")
+
+    ax.text(16.0, 73.0, "3'", fontsize=5.0, fontweight="bold", ha="right", va="center")
+    ax.annotate(
+        "",
+        xy=(18.0, 73.0),
+        xytext=(126.0, 73.0),
+        arrowprops={
+            "arrowstyle": "-|>",
+            "color": ORIENT_DNA_COLOR,
+            "lw": 1.1,
+            "mutation_scale": 6,
+        },
+    )
+    ax.text(128.0, 73.0, "5'", fontsize=5.0, fontweight="bold", ha="left", va="center")
+    ax.text(
+        138.0,
+        73.0,
+        "Minus (\u2212) / Crick",
+        fontsize=5.0,
+        color=ORIENT_TEXT_COLOR,
+        va="center",
+    )
+    ax.plot([72.0, 72.0], [69.5, 85.5], color=ORIENT_MUTED_COLOR, linestyle="--", linewidth=0.6)
+    ax.text(72.0, 66.0, "TTAA", fontsize=4.6, ha="center", va="center", color=ORIENT_MUTED_COLOR)
+
+    cases = (
+        (51.0, 1, ORIENT_PLUS_COLOR, "Plus (+) strand", r"$\it{ura4}^+$ 5'→3' on + strand"),
+        (
+            28.0,
+            -1,
+            ORIENT_MINUS_COLOR,
+            "Minus (\u2212) strand",
+            r"$\it{ura4}^+$ 5'→3' on " + "\u2212 strand",
+        ),
+    )
+    for y_case, direction, color, title, subtitle in cases:
+        ax.plot([18.0, 126.0], [y_case, y_case], color=ORIENT_DNA_COLOR, linewidth=1.2, zorder=2)
+        _draw_cassette(
+            ax,
+            72.0,
+            y_case,
+            64.0,
+            10.5,
+            direction=direction,
+            color=color,
+            itr_width=6.5,
+            fontsize=5.0,
+        )
+        ax.text(
+            135.0, y_case + 2.8, title, fontsize=5.6, fontweight="bold", color=color, va="center"
+        )
+        ax.text(135.0, y_case - 3.6, subtitle, fontsize=4.7, color=ORIENT_MUTED_COLOR, va="center")
+
+    _draw_rounded_card(
+        ax, 9.0, 4.5, 212.0, 10.5, facecolor=ORIENT_SUMMARY_BG, edgecolor="none", rounding=2.5
+    )
+    ax.text(
+        115.0,
+        9.75,
+        "Symmetric ITR caps shown; tracks genomic + / \u2212 strand only.",
+        fontsize=4.6,
+        ha="center",
+        va="center",
+        color=ORIENT_MUTED_COLOR,
+    )
+
+
+def _draw_gene_orientation_row(
+    ax: Axes,
+    y_gene: float,
+    *,
+    gene_direction: int,
+    row_title: str,
+    sense_sublabel: str,
+    antisense_sublabel: str,
+) -> None:
+    """Draw one coding gene (+ or -) with Sense (gold) and Antisense (purple) insertions."""
+    ax.text(
+        250.0,
+        y_gene + 16.8,
+        row_title,
+        fontsize=5.2,
+        fontweight="bold",
+        color=ORIENT_GENE_COLOR,
+        va="center",
+    )
+    left_end = "5'" if gene_direction > 0 else "3'"
+    right_end = "3'" if gene_direction > 0 else "5'"
+    ax.text(257.0, y_gene, left_end, fontsize=5.2, fontweight="bold", ha="right", va="center")
+    _draw_flat_arrow(
+        ax,
+        260.0,
+        490.0,
+        y_gene,
+        height=6.2,
+        direction=gene_direction,
+        head_len=10.0,
+        color=ORIENT_GENE_COLOR,
+        zorder=2,
+    )
+    ax.text(493.0, y_gene, right_end, fontsize=5.2, fontweight="bold", ha="left", va="center")
+
+    x_sense = 322.0
+    _draw_cassette(
+        ax,
+        x_sense,
+        y_gene,
+        58.0,
+        9.8,
+        direction=gene_direction,
+        color=ORIENT_SENSE_COLOR,
+        itr_width=6.0,
+        fontsize=4.8,
+    )
+    ax.plot(
+        [x_sense, x_sense],
+        [y_gene + 4.9, y_gene + 10.4],
+        color=ORIENT_SENSE_COLOR,
+        linewidth=1.1,
+        zorder=6,
+    )
+    ax.scatter([x_sense], [y_gene + 10.4], s=15.0, color=ORIENT_SENSE_COLOR, linewidths=0, zorder=7)
+    ax.text(
+        x_sense,
+        y_gene - 9.2,
+        "Sense",
+        fontsize=5.3,
+        fontweight="bold",
+        color=ORIENT_SENSE_COLOR,
+        ha="center",
+        va="center",
+    )
+    ax.text(
+        x_sense,
+        y_gene - 14.5,
+        sense_sublabel,
+        fontsize=4.5,
+        color=ORIENT_MUTED_COLOR,
+        ha="center",
+        va="center",
+    )
+
+    x_anti = 428.0
+    _draw_cassette(
+        ax,
+        x_anti,
+        y_gene,
+        58.0,
+        9.8,
+        direction=-gene_direction,
+        color=ORIENT_ANTISENSE_COLOR,
+        itr_width=6.0,
+        fontsize=4.8,
+    )
+    ax.plot(
+        [x_anti, x_anti],
+        [y_gene - 4.9, y_gene - 10.4],
+        color=ORIENT_ANTISENSE_COLOR,
+        linewidth=1.1,
+        zorder=6,
+    )
+    ax.scatter(
+        [x_anti], [y_gene - 10.4], s=15.0, color=ORIENT_ANTISENSE_COLOR, linewidths=0, zorder=7
+    )
+    ax.text(
+        x_anti,
+        y_gene + 14.5,
+        "Antisense",
+        fontsize=5.3,
+        fontweight="bold",
+        color=ORIENT_ANTISENSE_COLOR,
+        ha="center",
+        va="center",
+    )
+    ax.text(
+        x_anti,
+        y_gene + 9.2,
+        antisense_sublabel,
+        fontsize=4.5,
+        color=ORIENT_MUTED_COLOR,
+        ha="center",
+        va="center",
+    )
+
+
+def _draw_coding_orientation_card(ax: Axes) -> None:
+    """Draw Panel B right card: gene-relative Sense / Antisense on both strands."""
+    _draw_rounded_card(ax, 240.5, 0.5, 268.3, 117.0)
+    ax.text(
+        250.0,
+        110.0,
+        "2. Coding gene (Gene-relative orientation)",
+        fontsize=6.5,
+        fontweight="bold",
+        color=ORIENT_TEXT_COLOR,
+        va="center",
+    )
+    ax.text(
+        250.0,
+        102.0,
+        "Defined relative to host gene transcription (5'→3')",
+        fontsize=5.0,
+        color=ORIENT_MUTED_COLOR,
+        va="center",
+    )
+    ax.plot([250.0, 499.0], [97.0, 97.0], color=ORIENT_DIVIDER_COLOR, linewidth=0.6)
+
+    _draw_gene_orientation_row(
+        ax,
+        74.5,
+        gene_direction=1,
+        row_title="Gene on + strand (5'→3')",
+        sense_sublabel="(+ insertion in + gene)",
+        antisense_sublabel="(\u2212 insertion in + gene)",
+    )
+    ax.plot([250.0, 499.0], [56.5, 56.5], color=ORIENT_DIVIDER_COLOR, linewidth=0.6, linestyle=":")
+    _draw_gene_orientation_row(
+        ax,
+        36.0,
+        gene_direction=-1,
+        row_title=r"Gene on " + "\u2212 strand (e.g., " + r"$\it{cdc7}$: 3'←5')",
+        sense_sublabel="(\u2212 insertion in \u2212 gene)",
+        antisense_sublabel="(+ insertion in \u2212 gene)",
+    )
+
+    _draw_rounded_card(
+        ax, 250.0, 4.5, 249.0, 10.5, facecolor=ORIENT_SUMMARY_BG, edgecolor="none", rounding=2.5
+    )
+    ax.scatter([262.0], [9.75], s=14.0, color=ORIENT_SENSE_COLOR, linewidths=0, zorder=5)
+    ax.text(
+        268.0,
+        9.75,
+        "Insertion == Gene strand → Sense",
+        fontsize=4.7,
+        color=ORIENT_TEXT_COLOR,
+        va="center",
+    )
+    ax.scatter([378.0], [9.75], s=14.0, color=ORIENT_ANTISENSE_COLOR, linewidths=0, zorder=5)
+    ax.text(
+        384.0,
+        9.75,
+        "Insertion ≠ Gene strand → Antisense",
+        fontsize=4.7,
+        color=ORIENT_TEXT_COLOR,
+        va="center",
+    )
+
+
+def render_orientation_panel(ax: Axes) -> None:
+    """Draw Panel B: two-context PB[ura4+] orientation definition in true points."""
+    ax.set_xlim(0.0, SCHEMATIC_MAX_WIDTH_PT)
+    ax.set_ylim(0.0, ORIENTATION_PANEL_HEIGHT_PT)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    ax.set_axis_off()
+    _draw_intergenic_orientation_card(ax)
+    _draw_coding_orientation_card(ax)
 
 
 def blank_panel_axes(ax: Axes) -> None:
@@ -795,33 +1250,33 @@ def run(config: FigureS1Config) -> tuple[float, float]:
 
     count_panels = (
         CountPanel(
-            letter="E",
+            letter="F",
             title=DIT_HAP_LABEL,
             frame=build_count_histogram(gene_counts),
             medians={ALL_GENES_LABEL: float(gene_counts.median())},
             series=ALL_GENE_SERIES,
         ),
         CountPanel(
-            letter="F",
+            letter="G",
             title=DIT_HAP_LABEL,
             frame=build_group_histogram(gene_counts, essentiality),
             medians=build_group_medians(gene_counts, essentiality),
             series=GROUP_SERIES,
         ),
         CountPanel(
-            letter="G",
+            letter="H",
             title=TRADITIONAL_TNSEQ_LABEL,
             frame=build_group_histogram(traditional_counts, essentiality),
             medians=build_group_medians(traditional_counts, essentiality),
             series=GROUP_SERIES,
         ),
         CountPanel(
-            letter="H",
+            letter="I",
             title=SPORE_LABEL,
             frame=build_group_histogram(spore_counts, essentiality),
             medians=build_group_medians(spore_counts, essentiality),
             series=GROUP_SERIES,
-            below="G",
+            below="H",
         ),
     )
 
