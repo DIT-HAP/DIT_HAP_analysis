@@ -337,7 +337,8 @@ HEATMAP_SCALE_STRIP_TOP = 0.95
 HEATMAP_SCALE_STRIP_WIDTH = 1.0 / 3.0
 HEATMAP_SCALE_TITLE_Y = 0.70
 HEATMAP_SCALE_TEXT_Y = 0.25
-HEATMAP_X_LABEL_OFFSET_PT = 17.0
+HEATMAP_X_LABEL_OFFSET_PT = 14.5
+AGG_X_LABEL_FONT_PT = 8.0
 GENE_MODEL_END_LABEL_PAD_PT = 1.0
 # Gene-relative orientation takes two palette slots no other panel D element
 # uses, so the stems never read as the LFC/weight ramps or the gene-model bar.
@@ -392,12 +393,14 @@ AGG_LOLLIPOP_HEIGHT_PT = 22.0
 AGG_GENE_X_DECORATION_PT = 18.0  # bp tick labels + "Position along gene (bp)"
 AGG_HEATMAP_SCALE_BAND_PT = 10.0
 AGG_HEATMAP_IMAGE_HEIGHT_PT = 24.0
-AGG_HEATMAP_GAP_PT = 8.0
+AGG_HEATMAP_GAP_PT = 6.0
 AGG_HEATMAP_BLOCK_HEIGHT_PT = AGG_HEATMAP_IMAGE_HEIGHT_PT + AGG_HEATMAP_SCALE_BAND_PT  # 34
-AGG_WEIGHT_BLOCK_BOTTOM_PT = 0.0
-AGG_WEIGHT_SCALE_BOTTOM_PT = AGG_WEIGHT_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIGHT_PT  # 24
-AGG_LFC_BLOCK_BOTTOM_PT = AGG_HEATMAP_BLOCK_HEIGHT_PT + AGG_HEATMAP_GAP_PT  # 42
-AGG_LFC_SCALE_BOTTOM_PT = AGG_LFC_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIGHT_PT  # 66
+AGG_WEIGHT_BLOCK_BOTTOM_PT = -10.0
+AGG_WEIGHT_SCALE_BOTTOM_PT = AGG_WEIGHT_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIGHT_PT  # 14
+AGG_LFC_BLOCK_BOTTOM_PT = (
+    AGG_WEIGHT_BLOCK_BOTTOM_PT + AGG_HEATMAP_BLOCK_HEIGHT_PT + AGG_HEATMAP_GAP_PT
+)  # 30
+AGG_LFC_SCALE_BOTTOM_PT = AGG_LFC_BLOCK_BOTTOM_PT + AGG_HEATMAP_IMAGE_HEIGHT_PT  # 54
 AGG_TRANSITION_X_PT = AGG_LEFT_DECORATION_PT + AGG_LEFT_AXES_WIDTH_PT
 AGG_TRANSITION_WIDTH_PT = 100.0 * AGG_HORIZONTAL_SCALE  # 83.33
 AGG_TRANSITION_HEIGHT_PT = AGG_PANEL_HEIGHT_PT
@@ -422,7 +425,10 @@ AGG_FORMULA_Y = 0.32  # vertical centre of the equation
 AGGREGATION_LHS_FONT_PT = 7.0
 AGGREGATION_RHS_FONT_PT = 10.0
 AGGREGATION_FORMULA_GAP = 0.02  # fraction of the transition axes
-AGG_ORIENT_LEGEND_PT = (155.0, 85.0, 71.0, 40.0)
+AGG_ORIENT_LEGEND_PT = (153.0, 84.0, 74.0, 38.0)
+# 80% of the initial 5.0 pt cassette (and 2.6 pt gene arrow) so the key stays airy.
+ORIENT_CASSETTE_HEIGHT_PT = 4.0
+ORIENT_GENE_BAR_HEIGHT_PT = 2.1
 # One region per inset axes: (left, bottom, width, height) in container points.
 AGG_SUB_AXES_PT = {
     "lollipop": (
@@ -1174,6 +1180,7 @@ def render_aggregation_panel(container: Axes, data: AggregationPanelData) -> Non
         INSERTION_X_AXIS_LABEL,
         ha="center",
         va="top",
+        fontsize=AGG_X_LABEL_FONT_PT,
         transform=container.transAxes,
     )
 
@@ -1232,7 +1239,7 @@ def render_lollipop_axis(ax: Axes, data: AggregationPanelData) -> None:
     ax.set_xticks(ticks, [f"{int(tick):,}" for tick in ticks])
     ax.set_yticks([])
     ax.tick_params(axis="x", length=0)
-    ax.set_xlabel(MODEL_AXIS_LABEL)
+    ax.set_xlabel(MODEL_AXIS_LABEL, fontsize=AGG_X_LABEL_FONT_PT)
     for side in ("top", "left", "right", "bottom"):
         ax.spines[side].set_visible(False)
     ax.set_title(data.gene_name, fontstyle="italic", fontweight="bold", loc="center", pad=2)
@@ -1301,7 +1308,8 @@ def render_heatmap_axes(axes: dict[str, Axes], data: AggregationPanelData) -> No
         (0.0, INSERTION_WEIGHT_HEATMAP_MAX),
         WEIGHT_HEATMAP_LABEL,
     )
-    axes["lfc"].set_ylabel(GENERATION_Y_AXIS_LABEL)
+    # Centre one shared "Generations" label vertically across both heatmaps (-10..54 pt).
+    axes["lfc"].set_ylabel(GENERATION_Y_AXIS_LABEL, y=-1.0 / 3.0)
 
 
 def render_heatmap(ax: Axes, matrix: pd.DataFrame, *, cmap: Colormap, norm: Normalize) -> None:
@@ -1476,7 +1484,7 @@ def draw_mini_cassette(
     color: str,
 ) -> None:
     """Draw a compact PB[ura4+] cassette with grey ITR caps and ura4+ arrow."""
-    itr_width = 1.4
+    itr_width = 1.3
     half_w = width / 2.0
     half_h = height / 2.0
     left = x_center - half_w
@@ -1510,15 +1518,17 @@ def draw_mini_cassette(
         zorder=5,
     )
     text_shift = -head_len * 0.24 * direction
+    # \mathbfit italicises the entire S. pombe gene symbol including numeral "4",
+    # keeping the superscript "+" upright per PomBase nomenclature. Slight
+    # downward shift keeps the superscript "+" inside the 4.0 pt cassette body.
     ax.text(
         x_center + text_shift,
-        y_center,
-        r"$\it{ura4}^+$",
+        y_center - 0.25,
+        r"$\mathbfit{ura4}^+$",
         ha="center",
         va="center",
         color="white",
-        fontsize=3.3,
-        fontweight="bold",
+        fontsize=2.7,
         zorder=6,
     )
 
@@ -1532,45 +1542,52 @@ def draw_orientation_legend_row(
     title: str,
     subtitle: str,
 ) -> None:
-    """Render one row of the mini orientation legend in isotropic point coords."""
+    """Render one row: lollipop icon (left), label (center), PB[ura4+] gene diagram (right)."""
     stem_sign = 1.0 if is_sense else -1.0
-    ax.plot([3.5, 7.5], [y_row, y_row], color=GENE_MODEL_COLOR, linewidth=1.0, zorder=3)
-    ax.plot([5.5, 5.5], [y_row, y_row + 2.8 * stem_sign], color=color, linewidth=1.0, zorder=4)
-    ax.scatter([5.5], [y_row + 2.8 * stem_sign], s=10.0, color=color, linewidths=0, zorder=5)
-
-    ax.text(10.0, y_row, "5'", ha="right", va="center", fontsize=3.4, color=ORIENT_TEXT_COLOR)
-    draw_flat_arrow(
-        ax, 10.6, 36.8, y_row, height=2.6, direction=1, head_len=2.2, color=GENE_MODEL_COLOR
-    )
-    ax.text(37.4, y_row, "3'", ha="left", va="center", fontsize=3.4, color=ORIENT_TEXT_COLOR)
-    draw_mini_cassette(
-        ax,
-        x_center=23.2,
-        y_center=y_row,
-        width=16.5,
-        height=5.0,
-        direction=1 if is_sense else -1,
-        color=color,
-    )
+    ax.plot([4.5, 10.5], [y_row, y_row], color=GENE_MODEL_COLOR, linewidth=1.0, zorder=3)
+    ax.plot([7.5, 7.5], [y_row, y_row + 2.8 * stem_sign], color=color, linewidth=1.0, zorder=4)
+    ax.scatter([7.5], [y_row + 2.8 * stem_sign], s=10.0, color=color, linewidths=0, zorder=5)
 
     ax.text(
-        42.0,
-        y_row + 1.3,
+        25.5,
+        y_row + 1.2,
         title,
-        ha="left",
+        ha="center",
         va="center",
         fontsize=4.6,
         fontweight="bold",
         color=ORIENT_TEXT_COLOR,
     )
     ax.text(
-        42.0,
-        y_row - 1.8,
+        25.5,
+        y_row - 1.9,
         subtitle,
-        ha="left",
+        ha="center",
         va="center",
-        fontsize=3.5,
+        fontsize=3.4,
         color=ORIENT_MUTED_COLOR,
+    )
+
+    ax.text(42.6, y_row, "5'", ha="right", va="center", fontsize=3.3, color=ORIENT_TEXT_COLOR)
+    draw_flat_arrow(
+        ax,
+        43.2,
+        68.4,
+        y_row,
+        height=ORIENT_GENE_BAR_HEIGHT_PT,
+        direction=1,
+        head_len=2.0,
+        color=GENE_MODEL_COLOR,
+    )
+    ax.text(69.0, y_row, "3'", ha="left", va="center", fontsize=3.3, color=ORIENT_TEXT_COLOR)
+    draw_mini_cassette(
+        ax,
+        x_center=55.3,
+        y_center=y_row,
+        width=16.0,
+        height=ORIENT_CASSETTE_HEIGHT_PT,
+        direction=1 if is_sense else -1,
+        color=color,
     )
 
 
@@ -1596,8 +1613,8 @@ def render_orientation_legend(ax: Axes) -> None:
     ax.add_patch(card)
     ax.text(
         width_pt / 2,
-        35.4,
-        r"PB[$\it{ura4}^+$] orientation",
+        33.4,
+        r"PB[$\mathbfit{ura4}^+$] orientation",
         ha="center",
         va="center",
         fontsize=4.7,
@@ -1607,19 +1624,19 @@ def render_orientation_legend(ax: Axes) -> None:
     )
     ax.text(
         width_pt / 2,
-        31.0,
+        29.2,
         "(relative to gene 5'→3')",
         ha="center",
         va="center",
-        fontsize=3.5,
+        fontsize=3.4,
         color=ORIENT_MUTED_COLOR,
         zorder=3,
     )
-    ax.plot([3.0, width_pt - 3.0], [28.2, 28.2], color=ORIENT_DIVIDER_COLOR, linewidth=0.5)
+    ax.plot([3.0, width_pt - 3.0], [26.6, 26.6], color=ORIENT_DIVIDER_COLOR, linewidth=0.5)
 
     draw_orientation_legend_row(
         ax,
-        20.5,
+        19.2,
         is_sense=True,
         color=SENSE_INSERTION_COLOR,
         title="Sense",
@@ -1627,7 +1644,7 @@ def render_orientation_legend(ax: Axes) -> None:
     )
     draw_orientation_legend_row(
         ax,
-        8.0,
+        7.4,
         is_sense=False,
         color=ANTISENSE_INSERTION_COLOR,
         title="Antisense",

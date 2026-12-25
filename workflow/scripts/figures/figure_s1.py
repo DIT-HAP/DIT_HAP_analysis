@@ -109,7 +109,7 @@ from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
 from matplotlib.colors import Normalize, to_rgb
 from matplotlib.figure import Figure
-from matplotlib.patches import FancyBboxPatch, Polygon, Rectangle
+from matplotlib.patches import Polygon, Rectangle
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, NullLocator
 import numpy as np
@@ -158,7 +158,7 @@ BELOW_DECORATION_PT = 24.0  # x ticks + xlabel
 # panels C-E share the next row; count panels F-H share the fourth row at the
 # house SQUARE footprint (100 pt is the panel contract's baseline).
 ROW_GAP_PT = 8.0
-ORIENTATION_PANEL_HEIGHT_PT = 118.0
+ORIENTATION_PANEL_HEIGHT_PT = 78.0
 COUNT_PANEL_SIZE_PT = 100.0
 
 # --- Panel B orientation schematic (Cell palette, isotropic points) ---------
@@ -170,10 +170,7 @@ ORIENT_MINUS_COLOR = cns.get_hexcolors_from_apalette([0], HOUSE_PALETTE)[0]
 ORIENT_DNA_COLOR = "#4A4A4A"
 ORIENT_ITR_COLOR = "#B8B8B8"
 ORIENT_TEXT_COLOR = "#222222"
-ORIENT_MUTED_COLOR = "#666666"
-ORIENT_BORDER_COLOR = "#D4D4D4"
-ORIENT_DIVIDER_COLOR = "#EAEAEA"
-ORIENT_SUMMARY_BG = "#F3F4F6"
+ORIENT_DIVIDER_COLOR = "#E0E0E0"
 
 # --- Density scatter --------------------------------------------------------
 # Point size and alpha are the dense-cloud exception from the house style:
@@ -461,33 +458,6 @@ def draw_figure(
     return mp, schematic_ax
 
 
-def _draw_rounded_card(
-    ax: Axes,
-    x: float,
-    y: float,
-    width: float,
-    height: float,
-    *,
-    facecolor: str = "white",
-    edgecolor: str = ORIENT_BORDER_COLOR,
-    linewidth: float = 0.65,
-    rounding: float = 5.0,
-    zorder: int = 1,
-) -> None:
-    """Draw a flat rounded card in isotropic point coordinates."""
-    card = FancyBboxPatch(
-        (x, y),
-        width,
-        height,
-        boxstyle=f"round,pad=0,rounding_size={rounding}",
-        facecolor=facecolor,
-        edgecolor=edgecolor,
-        linewidth=linewidth,
-        zorder=zorder,
-    )
-    ax.add_patch(card)
-
-
 def _draw_flat_arrow(
     ax: Axes,
     x0: float,
@@ -567,129 +537,81 @@ def _draw_cassette(
         zorder=5,
     )
     text_shift = -head_len * 0.24 * direction
+    # \mathbfit italicises the entire S. pombe gene symbol including numeral "4",
+    # keeping the superscript "+" upright per PomBase nomenclature.
     ax.text(
         x_center + text_shift,
         y_center,
-        r"$\it{ura4}^+$",
+        r"$\mathbfit{ura4}^+$",
         ha="center",
         va="center",
         color="white",
         fontsize=fontsize,
-        fontweight="bold",
         zorder=6,
     )
 
 
-def _draw_intergenic_orientation_card(ax: Axes) -> None:
-    """Draw Panel B left card: reference-genome strand orientation in intergenic DNA."""
-    _draw_rounded_card(ax, 0.5, 0.5, 230.0, 117.0)
+def _draw_intergenic_orientation_block(ax: Axes) -> None:
+    """Draw Panel B left column: genomic strand polarity in intergenic DNA."""
     ax.text(
-        10.0,
-        110.0,
-        "1. Intergenic region (Genomic strand)",
-        fontsize=6.5,
+        4.0,
+        71.5,
+        "1. Intergenic region (genomic strand)",
+        fontsize=6.3,
         fontweight="bold",
         color=ORIENT_TEXT_COLOR,
         va="center",
     )
-    ax.text(
-        10.0,
-        102.0,
-        "No host gene → defined by reference genome (5'→3')",
-        fontsize=5.0,
-        color=ORIENT_MUTED_COLOR,
-        va="center",
+    rows = (
+        (48.0, 1, "5'", "3'", ORIENT_PLUS_COLOR, "Plus (+) strand"),
+        (17.0, -1, "3'", "5'", ORIENT_MINUS_COLOR, "Minus (\u2212) strand"),
     )
-    ax.plot([10.0, 221.0], [97.0, 97.0], color=ORIENT_DIVIDER_COLOR, linewidth=0.6)
-
-    ax.text(
-        10.0,
-        90.0,
-        "Reference dsDNA duplex",
-        fontsize=5.0,
-        fontweight="bold",
-        color=ORIENT_MUTED_COLOR,
-        va="center",
-    )
-    ax.text(16.0, 82.0, "5'", fontsize=5.0, fontweight="bold", ha="right", va="center")
-    ax.annotate(
-        "",
-        xy=(126.0, 82.0),
-        xytext=(18.0, 82.0),
-        arrowprops={
-            "arrowstyle": "-|>",
-            "color": ORIENT_DNA_COLOR,
-            "lw": 1.1,
-            "mutation_scale": 6,
-        },
-    )
-    ax.text(128.0, 82.0, "3'", fontsize=5.0, fontweight="bold", ha="left", va="center")
-    ax.text(138.0, 82.0, "Plus (+) / Watson", fontsize=5.0, color=ORIENT_TEXT_COLOR, va="center")
-
-    ax.text(16.0, 73.0, "3'", fontsize=5.0, fontweight="bold", ha="right", va="center")
-    ax.annotate(
-        "",
-        xy=(18.0, 73.0),
-        xytext=(126.0, 73.0),
-        arrowprops={
-            "arrowstyle": "-|>",
-            "color": ORIENT_DNA_COLOR,
-            "lw": 1.1,
-            "mutation_scale": 6,
-        },
-    )
-    ax.text(128.0, 73.0, "5'", fontsize=5.0, fontweight="bold", ha="left", va="center")
-    ax.text(
-        138.0,
-        73.0,
-        "Minus (\u2212) / Crick",
-        fontsize=5.0,
-        color=ORIENT_TEXT_COLOR,
-        va="center",
-    )
-    ax.plot([72.0, 72.0], [69.5, 85.5], color=ORIENT_MUTED_COLOR, linestyle="--", linewidth=0.6)
-    ax.text(72.0, 66.0, "TTAA", fontsize=4.6, ha="center", va="center", color=ORIENT_MUTED_COLOR)
-
-    cases = (
-        (51.0, 1, ORIENT_PLUS_COLOR, "Plus (+) strand", r"$\it{ura4}^+$ 5'→3' on + strand"),
-        (
-            28.0,
-            -1,
-            ORIENT_MINUS_COLOR,
-            "Minus (\u2212) strand",
-            r"$\it{ura4}^+$ 5'→3' on " + "\u2212 strand",
-        ),
-    )
-    for y_case, direction, color, title, subtitle in cases:
-        ax.plot([18.0, 126.0], [y_case, y_case], color=ORIENT_DNA_COLOR, linewidth=1.2, zorder=2)
-        _draw_cassette(
-            ax,
-            72.0,
-            y_case,
-            64.0,
-            10.5,
-            direction=direction,
-            color=color,
-            itr_width=6.5,
+    for y_row, direction, left_end, right_end, color, label in rows:
+        ax.text(
+            11.0,
+            y_row,
+            left_end,
             fontsize=5.0,
+            fontweight="bold",
+            color=ORIENT_TEXT_COLOR,
+            ha="right",
+            va="center",
+        )
+        start_x, end_x = (14.0, 116.0) if direction > 0 else (116.0, 14.0)
+        ax.annotate(
+            "",
+            xy=(end_x, y_row),
+            xytext=(start_x, y_row),
+            arrowprops={
+                "arrowstyle": "-|>",
+                "color": ORIENT_DNA_COLOR,
+                "lw": 1.1,
+                "mutation_scale": 6,
+            },
+            zorder=2,
         )
         ax.text(
-            135.0, y_case + 2.8, title, fontsize=5.6, fontweight="bold", color=color, va="center"
+            119.0,
+            y_row,
+            right_end,
+            fontsize=5.0,
+            fontweight="bold",
+            color=ORIENT_TEXT_COLOR,
+            ha="left",
+            va="center",
         )
-        ax.text(135.0, y_case - 3.6, subtitle, fontsize=4.7, color=ORIENT_MUTED_COLOR, va="center")
-
-    _draw_rounded_card(
-        ax, 9.0, 4.5, 212.0, 10.5, facecolor=ORIENT_SUMMARY_BG, edgecolor="none", rounding=2.5
-    )
-    ax.text(
-        115.0,
-        9.75,
-        "Symmetric ITR caps shown; tracks genomic + / \u2212 strand only.",
-        fontsize=4.6,
-        ha="center",
-        va="center",
-        color=ORIENT_MUTED_COLOR,
-    )
+        _draw_cassette(
+            ax,
+            65.0,
+            y_row,
+            54.0,
+            8.2,
+            direction=direction,
+            color=color,
+            itr_width=5.5,
+            fontsize=4.8,
+        )
+        ax.text(129.0, y_row, label, fontsize=5.6, fontweight="bold", color=color, va="center")
 
 
 def _draw_gene_orientation_row(
@@ -698,190 +620,141 @@ def _draw_gene_orientation_row(
     *,
     gene_direction: int,
     row_title: str,
-    sense_sublabel: str,
-    antisense_sublabel: str,
 ) -> None:
     """Draw one coding gene (+ or -) with Sense (gold) and Antisense (purple) insertions."""
     ax.text(
-        250.0,
-        y_gene + 16.8,
+        224.0,
+        y_gene + 11.5,
         row_title,
-        fontsize=5.2,
+        fontsize=5.0,
         fontweight="bold",
         color=ORIENT_GENE_COLOR,
         va="center",
     )
     left_end = "5'" if gene_direction > 0 else "3'"
     right_end = "3'" if gene_direction > 0 else "5'"
-    ax.text(257.0, y_gene, left_end, fontsize=5.2, fontweight="bold", ha="right", va="center")
+    ax.text(
+        239.0,
+        y_gene,
+        left_end,
+        fontsize=5.0,
+        fontweight="bold",
+        color=ORIENT_TEXT_COLOR,
+        ha="right",
+        va="center",
+    )
     _draw_flat_arrow(
         ax,
-        260.0,
-        490.0,
+        242.0,
+        492.0,
         y_gene,
-        height=6.2,
+        height=5.0,
         direction=gene_direction,
-        head_len=10.0,
+        head_len=8.5,
         color=ORIENT_GENE_COLOR,
         zorder=2,
     )
-    ax.text(493.0, y_gene, right_end, fontsize=5.2, fontweight="bold", ha="left", va="center")
+    ax.text(
+        495.0,
+        y_gene,
+        right_end,
+        fontsize=5.0,
+        fontweight="bold",
+        color=ORIENT_TEXT_COLOR,
+        ha="left",
+        va="center",
+    )
 
-    x_sense = 322.0
+    x_sense = 308.0
     _draw_cassette(
         ax,
         x_sense,
         y_gene,
-        58.0,
-        9.8,
+        50.0,
+        8.0,
         direction=gene_direction,
         color=ORIENT_SENSE_COLOR,
-        itr_width=6.0,
-        fontsize=4.8,
+        itr_width=5.2,
+        fontsize=4.6,
     )
     ax.plot(
         [x_sense, x_sense],
-        [y_gene + 4.9, y_gene + 10.4],
+        [y_gene + 4.0, y_gene + 10.0],
         color=ORIENT_SENSE_COLOR,
         linewidth=1.1,
         zorder=6,
     )
-    ax.scatter([x_sense], [y_gene + 10.4], s=15.0, color=ORIENT_SENSE_COLOR, linewidths=0, zorder=7)
+    ax.scatter([x_sense], [y_gene + 10.0], s=13.0, color=ORIENT_SENSE_COLOR, linewidths=0, zorder=7)
     ax.text(
-        x_sense,
-        y_gene - 9.2,
+        x_sense + 5.5,
+        y_gene + 10.0,
         "Sense",
-        fontsize=5.3,
+        fontsize=5.2,
         fontweight="bold",
         color=ORIENT_SENSE_COLOR,
-        ha="center",
-        va="center",
-    )
-    ax.text(
-        x_sense,
-        y_gene - 14.5,
-        sense_sublabel,
-        fontsize=4.5,
-        color=ORIENT_MUTED_COLOR,
-        ha="center",
+        ha="left",
         va="center",
     )
 
-    x_anti = 428.0
+    x_anti = 420.0
     _draw_cassette(
         ax,
         x_anti,
         y_gene,
-        58.0,
-        9.8,
+        50.0,
+        8.0,
         direction=-gene_direction,
         color=ORIENT_ANTISENSE_COLOR,
-        itr_width=6.0,
-        fontsize=4.8,
+        itr_width=5.2,
+        fontsize=4.6,
     )
     ax.plot(
         [x_anti, x_anti],
-        [y_gene - 4.9, y_gene - 10.4],
+        [y_gene - 4.0, y_gene - 10.0],
         color=ORIENT_ANTISENSE_COLOR,
         linewidth=1.1,
         zorder=6,
     )
     ax.scatter(
-        [x_anti], [y_gene - 10.4], s=15.0, color=ORIENT_ANTISENSE_COLOR, linewidths=0, zorder=7
+        [x_anti], [y_gene - 10.0], s=13.0, color=ORIENT_ANTISENSE_COLOR, linewidths=0, zorder=7
     )
     ax.text(
-        x_anti,
-        y_gene + 14.5,
+        x_anti + 5.5,
+        y_gene - 10.0,
         "Antisense",
-        fontsize=5.3,
+        fontsize=5.2,
         fontweight="bold",
         color=ORIENT_ANTISENSE_COLOR,
-        ha="center",
-        va="center",
-    )
-    ax.text(
-        x_anti,
-        y_gene + 9.2,
-        antisense_sublabel,
-        fontsize=4.5,
-        color=ORIENT_MUTED_COLOR,
-        ha="center",
+        ha="left",
         va="center",
     )
 
 
-def _draw_coding_orientation_card(ax: Axes) -> None:
-    """Draw Panel B right card: gene-relative Sense / Antisense on both strands."""
-    _draw_rounded_card(ax, 240.5, 0.5, 268.3, 117.0)
+def _draw_coding_orientation_block(ax: Axes) -> None:
+    """Draw Panel B right column: gene-relative Sense / Antisense on both strands."""
     ax.text(
-        250.0,
-        110.0,
-        "2. Coding gene (Gene-relative orientation)",
-        fontsize=6.5,
+        224.0,
+        71.5,
+        "2. Coding gene (gene-relative)",
+        fontsize=6.3,
         fontweight="bold",
         color=ORIENT_TEXT_COLOR,
         va="center",
     )
-    ax.text(
-        250.0,
-        102.0,
-        "Defined relative to host gene transcription (5'→3')",
-        fontsize=5.0,
-        color=ORIENT_MUTED_COLOR,
-        va="center",
-    )
-    ax.plot([250.0, 499.0], [97.0, 97.0], color=ORIENT_DIVIDER_COLOR, linewidth=0.6)
-
-    _draw_gene_orientation_row(
-        ax,
-        74.5,
-        gene_direction=1,
-        row_title="Gene on + strand (5'→3')",
-        sense_sublabel="(+ insertion in + gene)",
-        antisense_sublabel="(\u2212 insertion in + gene)",
-    )
-    ax.plot([250.0, 499.0], [56.5, 56.5], color=ORIENT_DIVIDER_COLOR, linewidth=0.6, linestyle=":")
-    _draw_gene_orientation_row(
-        ax,
-        36.0,
-        gene_direction=-1,
-        row_title=r"Gene on " + "\u2212 strand (e.g., " + r"$\it{cdc7}$: 3'←5')",
-        sense_sublabel="(\u2212 insertion in \u2212 gene)",
-        antisense_sublabel="(+ insertion in \u2212 gene)",
-    )
-
-    _draw_rounded_card(
-        ax, 250.0, 4.5, 249.0, 10.5, facecolor=ORIENT_SUMMARY_BG, edgecolor="none", rounding=2.5
-    )
-    ax.scatter([262.0], [9.75], s=14.0, color=ORIENT_SENSE_COLOR, linewidths=0, zorder=5)
-    ax.text(
-        268.0,
-        9.75,
-        "Insertion == Gene strand → Sense",
-        fontsize=4.7,
-        color=ORIENT_TEXT_COLOR,
-        va="center",
-    )
-    ax.scatter([378.0], [9.75], s=14.0, color=ORIENT_ANTISENSE_COLOR, linewidths=0, zorder=5)
-    ax.text(
-        384.0,
-        9.75,
-        "Insertion ≠ Gene strand → Antisense",
-        fontsize=4.7,
-        color=ORIENT_TEXT_COLOR,
-        va="center",
-    )
+    _draw_gene_orientation_row(ax, 48.0, gene_direction=1, row_title="Gene on + strand")
+    _draw_gene_orientation_row(ax, 17.0, gene_direction=-1, row_title="Gene on \u2212 strand")
 
 
 def render_orientation_panel(ax: Axes) -> None:
-    """Draw Panel B: two-context PB[ura4+] orientation definition in true points."""
+    """Draw Panel B: compact two-context PB[ura4+] orientation definition in true points."""
     ax.set_xlim(0.0, SCHEMATIC_MAX_WIDTH_PT)
     ax.set_ylim(0.0, ORIENTATION_PANEL_HEIGHT_PT)
     ax.set_xticks([])
     ax.set_yticks([])
     ax.set_axis_off()
-    _draw_intergenic_orientation_card(ax)
-    _draw_coding_orientation_card(ax)
+    _draw_intergenic_orientation_block(ax)
+    ax.plot([212.0, 212.0], [4.0, 74.0], color=ORIENT_DIVIDER_COLOR, linewidth=0.7, zorder=1)
+    _draw_coding_orientation_block(ax)
 
 
 def blank_panel_axes(ax: Axes) -> None:

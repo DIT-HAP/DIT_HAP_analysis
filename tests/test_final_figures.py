@@ -536,6 +536,20 @@ def test_aggregation_data_flips_sense_for_minus_strand_gene():
     assert "Sense" in legend_texts
     assert "Antisense" in legend_texts
     assert all("Forward (+)" not in t for t in legend_texts)
+    assert all(r"\it{ura4}" not in t for t in legend_texts)
+    assert any(r"\mathbfit{ura4}^+" in t for t in legend_texts)
+
+    # 3-column layout: lollipop icon (left) -> Sense/Antisense text (center) -> cassette (right)
+    lollipop_x = float(np.asarray(orient_ax.collections[0].get_offsets())[0, 0])
+    sense_text_x = next(t.get_position()[0] for t in orient_ax.texts if t.get_text() == "Sense")
+    cassette_x = next(
+        t.get_position()[0] for t in orient_ax.texts if t.get_text() == r"$\mathbfit{ura4}^+$"
+    )
+    assert lollipop_x < sense_text_x < cassette_x
+
+    # "Position along gene (bp)" and "Insertions (5'→3')" share identical font size
+    insertion_label = next(t for t in container.texts if t.get_text() == "Insertions (5'→3')")
+    assert lollipop_ax.xaxis.label.get_fontsize() == pytest.approx(insertion_label.get_fontsize())
     plt.close(fig)
 
 
