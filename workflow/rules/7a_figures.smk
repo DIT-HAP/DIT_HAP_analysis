@@ -31,13 +31,16 @@
 # viability (viable above, inviable below).
 # Figure 3: a the coherence method schematic (observed median pairwise distance,
 # permutation null, z-score), embedded as an external vector PDF; b every
-# de-duplicated representative term in coherence z versus -log10(BH-adjusted p),
+# de-duplicated representative term in coherence z versus FDR (BH-adjusted p),
 # with stacked all-term / coherent histograms along the top and right axes and
-# dashed cohort cuts; c the coherent terms' mean DR and mean DL over their scored
-# members, marker area proportional to that scored size; d every fitted gene in
-# raw DR-DL space under the grid9 partition, each of the nine cells labelled with
-# its cluster id and gene count; e the same clusters' GO BP slim enrichment as a
-# term x cluster dot matrix (colour = -log10 FDR, area = gene ratio).
+# dashed cohort cuts; c the coherent terms further collapsed by panel G's
+# Layer 2 containment rule, plotted at their mean DR and mean DL on
+# data-adaptive axes with evenly distributed 360-degree verbatim term callouts; d four coherent and four incoherent example terms over
+# the genome-wide cloud; e every fitted gene in raw DR-DL space under the grid9
+# partition, each of the nine cells labelled with its grid name and gene count;
+# f the nine cells' Gompertz depletion curves; g the same cells' merged
+# all-source L2-deduplicated enrichment as a curated term x cluster dot matrix
+# (colour = -log10 FDR, area = query fraction).
 # Figure 4: a-c three curated modules in raw DR-DL space (kinetochore, vesicle
 # trafficking, mitochondrion), each drawing its genes over the genome-wide fitted
 # cloud, one colour per subcomplex (inner/outer kinetochore; SNARE/exocyst/TRAPP;
@@ -200,11 +203,12 @@ rule plot_figure3:
         # id): D's grey all-gene cloud, E's nine-cell grid, and F's per-cluster
         # Gompertz curves.
         grid_clusters=final_clusters_path("HD_DIT_HAP", "grid9"),
-        # Panel G: that same partition's GO slim enrichment (the script keeps
-        # the BP rows and each cluster's three most significant terms).
-        go_slim=(
+        # Panel G: that same partition's merged all-source L2-deduplicated
+        # enrichment (GO BP/CC + KEGG pathway/BRITE; the script validates and
+        # plots its curated L2 representative terms across all nine grid cells).
+        merged_enrichment=(
             f"results/3c_enrichment/HD_DIT_HAP/grid9/"
-            f"{DATASETS['reference']['pombase_version']}/go_enrichment_slim.tsv"
+            f"{DATASETS['reference']['pombase_version']}/merged_enrichment_deduplicated.tsv"
         ),
         # Panel A is drawn outside the pipeline, embedded at its own page size.
         schematic="resources/figures/figure3a.pdf",
@@ -225,7 +229,7 @@ rule plot_figure3:
             --representatives {input.representatives} \
             --fitting-results {input.fitting_results} \
             --grid-clusters {input.grid_clusters} \
-            --go-slim {input.go_slim} \
+            --merged-enrichment {input.merged_enrichment} \
             --schematic {input.schematic} \
             --output-pdf {output.pdf} \
             --output-review {output.review} \

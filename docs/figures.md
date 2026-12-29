@@ -420,7 +420,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 **画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高为 426.6 pt（= 第 1 行 142.2 + 下方两行块 284.4，每行 = 7.2 字母带 + 135 面板）。组装时 pypdf 把内容页贴到 A4 页 (40, 40) pt 处，页面其余部分留白。
 
-**当前是 A–G 七个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 G；D 下方的一行拆成 E（135 pt，A 的列内）与 F（166 pt，E 的右侧）。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `150 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `166 × 130` pt（在 135 pt 行内与 E 顶对齐）；G 为 `150 × 277.2` pt。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 把 coherent 的 term 放回 DR-DL 适应度空间，点面积按 log10 编码该 term 参与 coherence 计算的成员数；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用图版级 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格按空间方位命名（字母 = DL 行，A 底、C 顶；数字 = DR 列，1 左、3 右；左下角 A1）并标注基因数；F 把同样的 9 个格子变成 3 × 3 张 depletion curve 小图（与 E 同方位，每图 = 该格子全部基因的灰色拟合曲线 + 红色均值）；G 把同样的 9 个格子按 A1…C3 顺序排成 GO BP slim 的 term × cluster 点阵（颜色 = −log10 FDR，面积 = gene ratio），term 名按 60 pt 行宽折行，左/下轴与刻度保留，右侧是紧凑的 dot-size legend + 短色条。
+**当前是 A–G 七个面板**：第 1 行是 A、B、C（C 在 B 右侧）；第 2 行起是 D，横跨 A+B 的列宽，右侧是纵向跨第 2–3 行的 G；D 下方的一行拆成 E（135 pt，A 的列内）与 F（166 pt，E 的右侧）。A 为 `135 × 135` pt 方形，B 为 `150 × 135` pt，C 为 `190 × 135` pt；D 为 `301 × 135` pt（= A+B 两列 317 pt 减去字母列与右边距）；E 为 `135 × 135` pt；F 为 `166 × 130` pt（在 135 pt 行内与 E 顶对齐）；G 为 `190 × 277.2` pt（与 C 共用 190 pt 右列）。A 是连贯性方法示意图：观测的 median pairwise distance、置换零分布、以及 z-score 公式；B 把每个去冗余代表 term 放进 coherence z 与 FDR（BH-adjusted p）的平面，并在上方、右方各挂一条同轴直方图；C 在 Panel B 的 143 个 coherent L1 代表之上再施加与 Panel G 完全一致的 Layer 2 有向包含去冗余（`overlap/min ≥ 1.0`、`size_ratio ≥ 0.2`、`balanced` 选代表），将 86 个 L2 coherent 代表放回 Mean DR / Mean DL 空间，点面积按 log10 编码成员数，采用数据自适应坐标范围并叠加 Panel E 的四条 grid9 切线（DR −0.8 / −0.4，DL 0.5 / 3.0）及 `A1…C3` 格标，右侧分带用无交叉引线尽量逐点标出原始 term 名；D 用 2 × 4 个小图给出 4 个 coherent 与 4 个 incoherent 示例（每图 = 全基因灰云 + 该 term 的成员基因，共用图版级 DR/DL 范围）；E 改用 grid9 变体：把每个拟合基因放回原始 DR-DL 平面并画出 9 格网格，每格按空间方位命名（字母 = DL 行，A 底、C 顶；数字 = DR 列，1 左、3 右；左下角 A1）并标注基因数；F 把同样的 9 个格子变成 3 × 3 张 depletion curve 小图（与 E 同方位，每图 = 该格子全部基因的灰色拟合曲线 + 红色均值）；G 改用全部 source 合并后 L2 去冗余富集（GO BP/CC + KEGG pathway/BRITE），按 A1…C3 顺序精选 34 个代表性 L2 term 排成 term × cluster 点阵（颜色 = −log10 FDR，面积 = query fraction；增大散点面积、压缩色条高度），辅以极浅行引导线与 A/B/C 分组虚线，右侧是紧凑的 query-fraction 尺寸图例与短色条。
 
 **产物**：
 
@@ -432,7 +432,7 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 **为什么面板 A 用 pypdf 叠加**：与 Figure 1 的 A 面板同一机制——matplotlib 不能把 PDF 当矢量嵌入，`imshow` 一定栅格化。A 的预留框是 135 × 135 pt；示意图页面框 184.56 × 184.56 pt，`pypdf` 以 scale 0.7315 等比缩放并居中，文字仍是矢量。评审 PNG 从合成后的 PDF 栅格化，而不是从画布。
 
-**行宽与行高**：第 1 行三列：A 列 6 + 135 + 10 = 151 pt，B 列 6 + 150 + 10 = 166 pt，C 列 6 + 150 + 0 = 156 pt（`margin_right=0`，与 G 的右缘对齐），总宽 473 pt。第 2 行：D 列 6 + 301 + 10 = 317 pt（正好等于 A+B 两列），G 列 6 + 150 + 0 = 156 pt，总宽同样是 473 pt。行高：第 1 行 7.2 + 135 = 142.2 pt；下方块由 D 的 142.2 + E/F 的 142.2 = 284.4 pt 组成，G 的 7.2 + 277.2 = 284.4 pt 与之等高，所以 G 的顶边与 D 对齐、底边与 E/F 对齐（画布高 426.6 pt）。D 是第 2 行的 root panel；E/F 那一行是一个 301 pt 宽的容器，用 `below="D"` 挂在 D 下面，容器内部再用两个 inset 分成 E（左 135 pt，占满 135 pt 高）与 F（右 166 × 130 pt，与 E 顶对齐、底部留 5 pt），F 的字母由 F inset 按 multipanel 的同一字号/对齐手绘（画在容器 axes 上会被 multipanel 计入顶部装饰、把整行撑高 7.2 pt）。G 是同一行的第二个 root panel。`mp.newline()` 把第 1 行与下方块分开。
+**行宽与行高**：第 1 行三列：A 列 6 + 135 + 10 = 151 pt，B 列 6 + 150 + 10 = 166 pt，C 列 6 + 190 + 0 = 196 pt（`margin_right=0`，与 G 的右缘对齐），总宽 513 pt（贴合 515.28 pt 内容画布）。第 2 行：D 列 6 + 301 + 10 = 317 pt（正好等于 A+B 两列），G 列 6 + 190 + 0 = 196 pt，总宽同样是 513 pt。行高：第 1 行 7.2 + 135 = 142.2 pt；下方块由 D 的 142.2 + E/F 的 142.2 = 284.4 pt 组成，G 的 7.2 + 277.2 = 284.4 pt 与之等高，所以 G 的顶边与 D 对齐、底边与 E/F 对齐（画布高 426.6 pt）。D 是第 2 行的 root panel；E/F 那一行是一个 301 pt 宽的容器，用 `below="D"` 挂在 D 下面，容器内部再用两个 inset 分成 E（左 135 pt，占满 135 pt 高）与 F（右 166 × 130 pt，与 E 顶对齐、底部留 5 pt），F 的字母由 F inset 按 multipanel 的同一字号/对齐手绘（画在容器 axes 上会被 multipanel 计入顶部装饰、把整行撑高 7.2 pt）。G 是同一行的第二个 root panel。`mp.newline()` 把第 1 行与下方块分开。
 
 ---
 
@@ -470,22 +470,24 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ---
 
-### Panel C — coherent term 的 term-level 平均 DR / DL
+### Panel C — coherent L2 代表 term 的平均 DR / DL（数据自适应范围 + 360° 均匀标注）
 
-**版式**：一个 `150 × 135` pt 的容器，在第 1 行、B 的右侧。内部一个 `92 × 109` pt 的 inset axes：左装饰 28 pt（y 刻度 + 旋转 `Mean DL`）、下装饰 22 pt（x 刻度 + `Mean DR`）、上留 4 pt；右侧 26 pt 放尺寸图例（距绘图区 4 pt）。
+**版式**：一个 `190 × 135` pt 的容器，在第 1 行、B 的右侧（与 G 共用 190 pt 右列）。内部一个 `166 × 109` pt 的 inset axes（左装饰 22 pt、下装饰 22 pt、上留 4 pt、右留 2 pt）；先将 Panel B 的 143 个 coherent L1 代表按与 Panel G 完全一致的 Layer 2 规则折叠为 **86 个 L2 代表**，再按数据本身自适应设置 `xlim` / `ylim`（不叠 grid9 切线，当前 `DR −1.24…−0.34`、`DL −0.36…4.35`）；紧凑尺寸图例置于右上空白角，与左下主点云对角平衡。
 
 | 要素 | 内容 |
 |---|---|
 | 输入 | 同 B 的代表集 + `<HD_DIT_HAP release>/gene_level/fitting_results.tsv`（只读 `Name`、`DR`、`DL`） |
-| 必需列 | 代表集同上；fit 表 `Name`、`DR`、`DL`（缺列在 I/O 边界直接报错） |
-| 成员集合 | **只用该 term 参与 coherence 的成员**：`scored_member_names` 展开后与 fit 表按 `Name` join；解析出的成员数必须等于 `n_scored_members`，任何一个成员在 fit 表里缺失都直接报错（当前 143 个 term 全部覆盖，无缺失） |
-| 变换 | 每个 term 对成员求 `mean(DR)` 与 `mean(DL)`。这是**算术平均**，不是 coherence stage 发布的 `geom_median_DR/DL`：后者是 Weiszfeld 几何中位数、按空间位置加权，而本图问的是"这组基因的平均适应度在哪里" |
-| 画法 | `ax.scatter(s = 30 × log10(n_scored_members), color=蓝灰, alpha=0.80, edgecolor=white, linewidth=0.4)`；点面积按 log10 编码成员数（n=4 时约 18 pt²、n=209 时约 70 pt²），大 term 之间面积差被压缩、小 term 被放大 |
-| 尺寸图例 | 绘图区右侧、`loc="upper left", bbox_to_anchor=(1.043, 1.0)`：5 / 20 / 50 / 100 / 200 五个圆 + 数字，标题 `Scored genes (n)`（面积 = 30 × log10(参与 coherence 打分的成员数)），无边框、5 pt（标题 5.5 pt） |
-| 轴 | 与 D 相同的图版级范围（`figure_limits.py`）：x `Mean DR` = `DR_AXIS_LIMITS`（−1.5…0.3，0.5 单位刻度）；y `Mean DL` = `DL_AXIS_LIMITS`（0…10，2 单位刻度）；均隐藏上、右 spine |
+| 必需列 | 代表集另读 `n_annotated_members`、`dag_depth`、`redundancy_cluster`；fit 表 `Name`、`DR`、`DL`（缺列在 I/O 边界直接报错） |
+| Layer 2 去冗余 | 在上游 Layer 1（`Jaccard ≥ 0.65`、`complete linkage`、`pooled`）的 143 个 coherent 代表上，施加与 Panel G 完全相同的 Layer 2 有向包含树（`overlap/min ≥ 1.0` 严格子集 + `size_ratio ≥ 0.2`，同时约束 `scored_member_names` 与 `n_annotated_members`），并用 `balanced` 综合评分（显著性 0.50、适中规模 ~70 基因 0.15、效应量 `|z|` 0.20、名称简洁度 0.15）选代表，143 项折叠为 **86 个 L2 代表**（如 6 项线粒体核糖体/翻译→`mitochondrial ribosome`、7 项蛋白酶体→`endopeptidase complex`、6 项剪接体→`post-mRNA release spliceosomal complex`、4 项高尔基运输→`Golgi vesicle transport`、2 项 V-ATPase→`vacuolar proton-transporting V-type ATPase complex`） |
+| 成员集合 | **只用该 L2 代表 term 参与 coherence 的成员**：`scored_member_names` 展开后与 fit 表按 `Name` join；解析出的成员数必须等于 `n_scored_members`，缺失直接报错 |
+| 变换 | 每个 L2 代表对成员求 `mean(DR)` 与 `mean(DL)`（算术平均，而非几何中位数） |
+| 画法 | `ax.scatter(s = 22 × log10(n_scored_members), color=蓝灰, alpha=0.78, edgecolor=white, linewidth=0.35)`；所有 86 个 L2 点均绘制（引线置于 `zorder=1.5` 气泡白边之后，不压点心） |
+| 标注策略 | 剔除非酵母 KEGG 伪信号、减数分裂误标、跨源重名与超长冗余描述后，按空间极值（高 DL / 高 DR）+ 高显著性地标（`z ≤ −4.7`，完整覆盖 Panel D 四个 coherent 示例）+ `|z|`/`log10(n)`/孤立度排序并抽稀，采用 360° 径向无碰撞排布算法（`_best_callout_placement`，36 方向 × 多半径 + 自动双行折行 + 标签间排斥均匀项），在零文字重叠、零盖点、零引线交叉、零穿字约束下于点云四周均匀标出 21 个代表性 L2 term |
+| 尺寸图例 | 右上空白角（`loc="upper right", bbox_to_anchor=(0.99, 0.99)`）：5 / 20 / 50 / 200 四个圆 + 数字，标题 `Genes (n)`，无边框、4.0 pt |
+| 轴 | 纯数据自适应范围（`panel_c_adaptive_limits`，当前 x `Mean DR` `−1.24…−0.34`，0.2 单位刻度；y `Mean DL` `−0.36…4.35`，1.0 单位刻度）；隐藏上、右 spine |
 | 产物 | 并入 `figure3.pdf` |
 
-数据口径：143 个 coherent term 的 `mean DR` 范围 −1.080…−0.452（中位 −0.916），`mean DL` 范围 0…4.170（中位 0.958）；成员数范围 4…209（中位 20）。平均 DR 与几何中位 DR 的相关系数 0.954，平均 DL 与几何中位 DL 为 0.976——两种统计量给出一致的 term 排序，但平均值把长尾成员也算进去，且本面板的成员集合严格等于 coherence 打分集合。
+数据口径：经与 Panel G 对齐的 Layer 2 去冗余后，86 个 coherent L2 代表的 `mean DR` 范围 −1.068…−0.488（中位 −0.919），`mean DL` 范围 0…3.993（中位 0.830）；成员数范围 4…209（中位 20）。全部 86 点均为 Panel B 的 143 个 L1 coherent 代表的严格子集，每个点的成员集合严格等于其 coherence 打分集合。
 
 ---
 
@@ -548,28 +550,25 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ---
 
-### Panel G — GO BP slim 的 term × cluster 点阵
+### Panel G — 合并全源 L2 去冗余富集的 term × cluster 点阵
 
-**版式**：一个 `150 × 277.2` pt 的容器，在 D 右侧，纵向跨第 2–3 行（顶边与 D 对齐、底边与 E/F 对齐）。内部：左侧 62 pt term 标签列；`66 × 246.2` pt 的矩阵（9 个 cluster 列 × 18 个 term 行）；右侧 3 pt 间距 + 18 pt 图例带。顶部 9 pt 给面板标题，底部 22 pt 给 cluster 刻度与 xlabel。图例带里上方是 30 pt 高的 dot-size legend，下方是 90 pt 高的短色条（不再拉满矩阵高度）。
+**版式**：一个 `190 × 277.2` pt 的容器，在 D 右侧，纵向跨第 2–3 行（顶边与 D 对齐、底边与 E/F 对齐，左右缘与 C 对齐）。内部：左侧 96 pt term 标签列（全部 34 个 term 单行展示、无需折行）；`73 × 246.2` pt 的矩阵（9 个 cluster 列 × 34 个 term 行）；右侧 3 pt 间距 + 18 pt 图例带。顶部 9 pt 给面板标题，底部 22 pt 给 cluster 刻度与 xlabel。图例带上方是 44 pt 高的 dot-size legend，下方是 **42 pt** 高的紧凑短色条（方头 `extend="neither"`）。
 
 | 要素 | 内容 |
 |---|---|
-| 输入 | `results/3c_enrichment/HD_DIT_HAP/grid9/{pombase_version}/go_enrichment_slim.tsv` |
-| 必需列 | `Cluster`、`namespace`、`term_id`、`term`、`p_fdr`、`gene_ratio`（缺列在 I/O 边界直接报错） |
-| 筛选 | 只取 `namespace == "BP"` 的行（slim 表本身已按 FDR 阈值筛过显著性） |
-| 选词 | 每个 cluster 按 `p_fdr` 取前 3 个 term（并列时按 term 名稳定排序），再去重取并集；当前 18 个 term、33 个点 |
-| 行序 | home cell（该 term 的 `p_fdr` 最小的格子）按 A1…C3 的空间顺序分块，再按最优 `p_fdr`、`term_id` 升序；因此每个格子的 term 成块，块外的点表示该 term 在别的格子也显著 |
-| 切点 | 列 = Panel E 的格子名顺序（A1, A2, A3, B1, B2, B3, C1, C2, C3）；slim 表里出现 E 没有的 cluster 直接报错 |
-| 标签折行 | term 名在 4.5 pt 下按实测宽度贪心折行，行宽上限 60 pt（`SLIM_LABEL_LINE_PT`）；当前 18 个 term 中 6 个折成 2 行 |
-| 画法 | 每个显著的 (term, cluster) 格一个点：`s = 2 + gene_ratio × 18`（pt²，最大约 8 pt²）、颜色 = `−log10(p_fdr)`（viridis，vmin 0、vmax = ceil(最大值)）、白色 0.3 pt 描边 |
-| 轴与刻度 | 保留左、下 spine（0.5 pt）和刻度线：x 刻度在 9 个格子列上（A1…C3，5 pt 数字，tick 2 pt），y 刻度在 18 个 term 行上（4.5 pt term 名，tick 1.5 pt）；隐藏上、右 spine |
-| dot-size legend | 图例带顶部：`Gene ratio`（3.6 pt）+ 0.02 / 0.1 / 0.2 / 0.3 四个灰点（3.4 pt 数字），点面积与矩阵同一公式 |
-| 色标 | 图例带下方：90 pt 高的竖直 viridis 色条；刻度间隔 10（最大值 < 20 时改 5、< 5 时改 1）；标签 `−log10(FDR)`（旋转 270°、3.4 pt） |
-| 轴标题 | xlabel `Cluster  (dot size = gene ratio)`（5.5 pt，居中于矩阵） |
-| 标题 | 容器左上 `GO BP slim enrichment · top 3/cluster`（5.5 pt） |
+| 输入 | `results/3c_enrichment/HD_DIT_HAP/grid9/{pombase_version}/merged_enrichment_deduplicated.tsv` |
+| 必需列 | `Cluster`、`source`、`term_id`、`term`、`p_fdr`、`query_fraction`、`is_representative`（缺列在 I/O 边界直接报错） |
+| 选词与校验 | 从合并全源（GO BP/CC + KEGG pathway/BRITE）L2 去冗余代表集（`is_representative == True`）精选 34 个兼顾完整度与叙事主线的代表 term（`CURATED_L2_TERMS`）：A1（7）、A2（2）、A3（3）、B1（5）、B2（4）、B3（3）、C1（3）、C2（4）、C3（3）。脚本在构建时 fail-fast 校验每个 `(source, term_id)` 均为 L2 代表，再从同一张表取出该 `(source, term_id)` 在全部 9 个格子里的所有显著行（当前共 47 个点），完整保留跨格共富集（如核糖体生成 A1+A2、剪接体 A1+B1+B2、线粒体翻译/核糖体 C1+C2、Mis6-Sim4 C1+C2、氨酰-tRNA A1+C2） |
+| 叙事主线 | 沿 DL 轴（A → B → C）展现细胞内缓冲延迟递增（即时核心合成 → 1–2 代有丝分裂/糖基化/修复 → 4–5 代线粒体池与动粒/染色质稀释）；沿 DR 轴（1 → 2 → 3）展现必需性与代谢语境分层（如 A1 单拷贝 RiBi vs A2 旁系缓冲胞质核糖体、C1/C2 致死线粒体翻译 vs B3 可活氧化磷酸化、C1/C2 内动粒 Mis6-Sim4 vs C3 外动粒 DASH），并以 A3 经典可替代通路作 WT 锚点 |
+| 行序与列序 | 列按 Panel E 的空间顺序（A1…C3），在 A3\|B1 与 B3\|C1 间画浅灰虚线分隔三个 DL 延迟带；行按 `CURATED_L2_TERMS` 的 A1…C3 顺序排布，每行附极浅水平引导线（`#F0F0F0`） |
+| 画法 | 每个显著 `(source, term_id, cluster)` 一个圆点：增大散点面积至 `s = 6 + query_fraction × 120`（pt²，约 7…38 pt²）、颜色 = `−log10(p_fdr)`（viridis，vmin 0、vmax = ceil(最大值)）、白色 0.35 pt 描边 |
+| 轴与刻度 | 保留左、下 spine（0.5 pt）和刻度线：x 刻度在 9 个格子列上（A1…C3，5 pt），y 刻度在 34 个 term 行上（4.5 pt）；隐藏上、右 spine |
+| dot-size legend | 图例带顶部：`Query\nfraction`（3.8 pt）+ 0.02 / 0.1 / 0.2 / 0.3 四个灰点（3.6 pt 数字，行距 9 pt），点面积与矩阵同一公式 |
+| 色标 | 图例带下方：紧凑 42 × 4.5 pt 竖直 viridis 色条（`extend="neither"`）；刻度间隔 10（最大值 < 20 时改 5、< 5 时改 1）；标签 `−log10(FDR)`（旋转 270°、3.8 pt） |
+| 轴标题 / 标题 | xlabel `Cluster  (dot size = query fraction)`（5.5 pt）；容器左上 `Merged L2 enrichment`（5.5 pt） |
 | 产物 | 并入 `figure3.pdf` |
 
-数据口径：`go_enrichment_slim.tsv` 是 3c_enrichment 的 `<variant>/<pombase_version>/` 产物（`finalize_enrichment` 写出）；它与 Panel E 必须来自同一个 variant（grid9），否则 cluster 编号不对应。
+数据口径：`merged_enrichment_deduplicated.tsv` 是 `3c_enrichment.smk` 的 `deduplicate_merged_enrichment` 产物（其中 `is_representative == True` 的 319 行与 `merged_enrichment_representatives.tsv` 完全一致），与 Panel E 同属 `grid9` 变体。
 
 ---
 
@@ -587,9 +586,13 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `PANEL_B_RIGHT_MARGIN_PT` | 4 | 右侧留白 |
 | `PANEL_B_LEGEND_Z` | 1 | 图例块左缘对齐的 z 值（图例顶缘始终对齐上直方图顶边） |
 | `PANEL_B_BINS` | 40 | 两条边缘直方图的 bin 数（与主图同域） |
-| `PANEL_C_WIDTH_PT` / `PANEL_C_HEIGHT_PT` | 150 / 135 | C 容器宽、高（宽 = 绘图区 92 + 图例带 26） |
-| `PANEL_C_PLOT_WIDTH_PT` / `PANEL_C_LEFT_DECORATION_PT` / `PANEL_C_BOTTOM_DECORATION_PT` / `PANEL_C_TOP_MARGIN_PT` | 92 / 28 / 22 / 4 | C 的 inset 几何 |
-| `PANEL_C_LEGEND_GAP_PT` | 4 | C 的尺寸图例距绘图区右缘的间距 |
+| `PANEL_C_WIDTH_PT` / `PANEL_C_HEIGHT_PT` | 190 / 135 | C 容器宽、高（与 G 共用 190 pt 右列） |
+| `PANEL_C_PLOT_WIDTH_PT` / `PANEL_C_LEFT_DECORATION_PT` / `PANEL_C_BOTTOM_DECORATION_PT` / `PANEL_C_TOP_MARGIN_PT` / `PANEL_C_RIGHT_MARGIN_PT` | 166 / 22 / 22 / 4 / 2 | C 绘图区 inset 几何 |
+| `PANEL_C_DR_LEFT_PAD` / `PANEL_C_DR_RIGHT_PAD` / `PANEL_C_DL_BOTTOM_PAD` / `PANEL_C_DL_TOP_PAD` | 0.16 / 0.14 / 0.36 / 0.35 | C 数据自适应坐标边界留白（为四周 360° 标注留出均匀空间） |
+| `PANEL_C_DR_TICK_STEP` / `PANEL_C_DL_TICK_STEP` | 0.2 / 1.0 | C 的 x/y 刻度间隔 |
+| `PANEL_C_MAX_LABELS` / `PANEL_C_MIN_POINT_SEP_PT` / `PANEL_C_LABEL_PAD_X_PT` / `PANEL_C_LABEL_PAD_Y_PT` | 24 / 2.8 / 2.5 / 2.1 | C 360° 径向标注上限、最小点距与标签间最小留白（pt） |
+| `PANEL_C_L2_OVERLAP_MIN` / `PANEL_C_L2_RATIO_MIN` | 1.0 / 0.2 | C 的 Layer 2 有向包含去冗余阈值（与 Panel G 完全一致） |
+| `PANEL_C_LABEL_FONT_PT` / `PANEL_C_LEADER_WIDTH_PT` | 3.15 / 0.35 | C 的 term 标注字号与引线宽（引线置于 `zorder=1.5` 气泡之后） |
 | `PANEL_D_WIDTH_PT` / `PANEL_D_HEIGHT_PT` | 301 / 135 | D 容器宽、高（横跨 A+B 两列，第 2 行） |
 | `PANEL_D_Y_LABEL_PT` / `PANEL_D_ROW_LABEL_PT` / `PANEL_D_Y_TICK_PT` | 9 / 30 / 9 | D 左侧 DL 标签、两行行标签、第一列 y 刻度的宽度 |
 | `PANEL_D_BOTTOM_DECORATION_PT` / `PANEL_D_TOP_MARGIN_PT` / `PANEL_D_GAP_PT` / `PANEL_D_TITLE_PT` | 16 / 4 / 3 / 11 | D 的下装饰、上留白、两行小图间距、小图标题带高 |
@@ -620,35 +623,35 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 | `CLUSTER_MEAN_LINE_WIDTH_PT` / `CLUSTER_GUIDE_LINE_WIDTH_PT` | 0.9 / 0.3 | F 的 cluster 均值线宽、虚线宽 |
 | `CLUSTER_MEAN_COLOR` | Cell 槽 0 `#c84c3a` | F 的 cluster 均值颜色（house 红） |
 | `CLUSTER_TITLE_FONT_PT` / `CLUSTER_TICK_FONT_PT` / `CLUSTER_LABEL_FONT_PT` | 4.2 / 3.4 / 4.5 | F 的小图标题、刻度、共享轴标题字号 |
-| `PANEL_G_WIDTH_PT` / `PANEL_G_HEIGHT_PT` | 150 / 277.2 | G 容器宽、高（277.2 = 2 × 135 + 7.2，跨第 2–3 行） |
-| `PANEL_G_LEFT_LABEL_PT` / `PANEL_G_PLOT_WIDTH_PT` / `PANEL_G_PLOT_HEIGHT_PT` | 62 / 66 / 246.2 | G 的 term 标签列、矩阵宽、矩阵高 |
+| `PANEL_G_WIDTH_PT` / `PANEL_G_HEIGHT_PT` | 190 / 277.2 | G 容器宽、高（277.2 = 2 × 135 + 7.2，跨第 2–3 行，与 C 同宽） |
+| `PANEL_G_LEFT_LABEL_PT` / `PANEL_G_PLOT_WIDTH_PT` / `PANEL_G_PLOT_HEIGHT_PT` | 96 / 73 / 246.2 | G 的 term 标签列、矩阵宽、矩阵高 |
 | `PANEL_G_TOP_TITLE_PT` / `PANEL_G_BOTTOM_DECORATION_PT` | 9 / 22 | G 的标题带、底部装饰带 |
 | `PANEL_G_LEGEND_GAP_PT` / `PANEL_G_LEGEND_WIDTH_PT` | 3 / 18 | 图例带与矩阵的间距、图例带宽 |
-| `PANEL_G_COLORBAR_WIDTH_PT` / `PANEL_G_COLORBAR_HEIGHT_PT` / `PANEL_G_COLORBAR_TOP_PT` | 4 / 90 / 234 | G 短色条的宽、高、顶边 y（底部 = 144） |
-| `PANEL_G_SIZE_LEGEND_TOP_PT` / `PANEL_G_SIZE_LEGEND_HEIGHT_PT` | 268 / 30 | dot-size legend 图的顶边 y、高度 |
-| `SLIM_NAMESPACE` / `SLIM_TERMS_PER_CLUSTER` | `BP` / 3 | G 取的 GO namespace、每个 cluster 的 term 数 |
-| `SLIM_LABEL_LINE_PT` | 60 | G 的 term 名折行行宽上限（pt，按 4.5 pt 实测宽度） |
-| `SLIM_SIZE_BASE` / `SLIM_SIZE_SCALE` | 2 / 18 | G 的点面积 = base + gene_ratio × scale（pt²） |
-| `SLIM_SIZE_LEGEND_VALUES` / `SLIM_SIZE_LEGEND_TITLE` | 0.02 / 0.1 / 0.2 / 0.3 · `Gene ratio` | dot-size legend 的档位与标题 |
-| `SLIM_COLOR_MAP` / `SLIM_CBAR_STEP_LARGE` / `SLIM_CBAR_STEP_SMALL` | `viridis` / 10 / 5 | G 的色带与色标刻度间隔（最大值 < 20 用 5、< 5 用 1） |
-| `SLIM_TITLE_FONT_PT` / `SLIM_ROW_FONT_PT` / `SLIM_TICK_FONT_PT` / `SLIM_CBAR_FONT_PT` / `SLIM_SIZE_LEGEND_FONT_PT` | 5.5 / 4.5 / 5 / 3.4 / 3.4 | G 的标题、term 名、cluster 刻度、色标、size legend 字号 |
-| `SLIM_X_TICK_PAD_PT` | 2 | G 的 cluster 刻度 pad |
+| `PANEL_G_COLORBAR_WIDTH_PT` / `PANEL_G_COLORBAR_HEIGHT_PT` / `PANEL_G_COLORBAR_TOP_PT` | 4.5 / 42 / 212 | G 短色条的宽、高、顶边 y（底部 = 170） |
+| `PANEL_G_SIZE_LEGEND_TOP_PT` / `PANEL_G_SIZE_LEGEND_HEIGHT_PT` | 266 / 44 | dot-size legend 的顶边 y、高度 |
+| `CURATED_L2_TERMS` | 34 项 `(source, term_id)` | G 精选的合并全源 L2 代表 term 及 A1…C3 行序 |
+| `ENRICHMENT_LABEL_LINE_PT` | 94 | G 的 term 名折行行宽上限（pt，34 项均为单行） |
+| `ENRICHMENT_SIZE_BASE` / `ENRICHMENT_SIZE_SCALE` | 6 / 120 | G 的点面积 = base + query_fraction × scale（pt²） |
+| `ENRICHMENT_SIZE_LEGEND_VALUES` / `ENRICHMENT_SIZE_LEGEND_TITLE` | 0.02 / 0.1 / 0.2 / 0.3 · `Query\nfraction` | dot-size legend 的档位与标题 |
+| `ENRICHMENT_COLOR_MAP` / `ENRICHMENT_CBAR_STEP_LARGE` / `ENRICHMENT_CBAR_STEP_SMALL` | `viridis` / 10 / 5 | G 的色带与色标刻度间隔（最大值 < 20 用 5、< 5 用 1） |
+| `ENRICHMENT_TITLE_FONT_PT` / `ENRICHMENT_ROW_FONT_PT` / `ENRICHMENT_TICK_FONT_PT` / `ENRICHMENT_CBAR_FONT_PT` / `ENRICHMENT_SIZE_LEGEND_FONT_PT` | 5.5 / 4.5 / 5 / 3.6 / 3.6 | G 的标题、term 名、cluster 刻度、色标、size legend 字号 |
+| `ENRICHMENT_X_TICK_PAD_PT` | 2 | G 的 cluster 刻度 pad |
 | `COHERENT_Q_MAX` / `COHERENT_Z_CUT` | 0.05 / −2.0 | 与 `config/analysis.yaml` 的 coherence cohort 定义一致，同时决定 B 的虚线和蓝色高亮 |
 | `COHERENT_COLOR` / `INCOHERENT_COLOR` / `BACKGROUND_COLOR` | Cell 槽 3 `#4e5a8a` / Cell 槽 1 `#2f7e8f` / house 灰 `#A3A3A3` | B/C 的 coherent 蓝灰、D 的 incoherent 行色、B/E/D 的背景灰 |
 | `PANEL_B_POINT_SIZE` | 10 | B 两类点面积（pt²，直径 ≈ 3.2 pt） |
 | `PANEL_B_POINT_ALPHA` / `PANEL_B_COHERENT_ALPHA` | 0.50 / 0.80 | B 两类点的透明度 |
-| `PANEL_B_X_LABEL` / `PANEL_B_Y_LABEL` | `Coherence z-score` / `−log10(BH-adjusted p)` | B 轴标题 |
+| `PANEL_B_X_LABEL` / `PANEL_B_Y_LABEL` | `Coherence z-score` / `FDR (BH-adjusted p)` | B 轴标题 |
 | `PANEL_C_X_LABEL` / `PANEL_C_Y_LABEL` | `Mean DR` / `Mean DL` | C 轴标题 |
-| `TERM_SIZE_SCALE` | 30 | C 的标记面积（pt²）/ log10(成员数)：面积 = 30 × log10(n) |
-| `TERM_SIZE_LEGEND_VALUES` | 5, 20, 50, 100, 200 | C 的尺寸图例档位 |
-| `TERM_POINT_ALPHA` / `TERM_POINT_EDGE_PT` | 0.80 / 0.4 | C 的点的透明度与白边宽度 |
+| `TERM_SIZE_SCALE` | 22 | C 的标记面积（pt²）/ log10(成员数) |
+| `TERM_SIZE_LEGEND_VALUES` | 5, 20, 50, 200 | C 的尺寸图例档位 |
+| `TERM_POINT_ALPHA` / `TERM_POINT_EDGE_PT` | 0.78 / 0.35 | C 的点的透明度与白边宽度 |
 | `X_PADDING` / `FDR_HEADROOM` | 0.03 / 1.03 | B 的 z 两侧留白与 FDR 上留白（DR/DL 面板不再按数据留白，改用 `figure_limits.py`） |
-| `DR_AXIS_LIMITS` / `DL_AXIS_LIMITS` | −1.5…0.3 / 0…10 | C、D、E 的图版级 DR/DL 范围（`figure_limits.py`，与 Figure 2 panel C 一致） |
+| `DR_AXIS_LIMITS` / `DL_AXIS_LIMITS` | −1.5…0.3 / 0…10 | D、E 的图版级 DR/DL 范围（`figure_limits.py`，与 Figure 2 panel C 一致；Panel C 改用数据自适应范围） |
 | `COHERENCE_TICK_STEP` / `FDR_TICK_STEP` | 2 / 0.2 | B 的刻度间隔 |
 | `PLOT_TICK_FONT_PT` / `PLOT_LABEL_FONT_PT` | 6 / 6.5 | 刻度与轴标题字号 |
 | `LEGEND_FONT_PT` / `LEGEND_TITLE_FONT_PT` | 5 / 5.5 | 图例字号 |
 
-布局是三行：第 1 行 A、B、C 是三个 root panel，`mp.newline()` 之后第 2 行从 D 开始；D 是 root panel，E/F 那一行（一个 301 pt 宽容器）用 `below="D"` 挂在它下面——容器内部再分成 E（左 135）与 F（右 166），F 的字母由 F inset 按 multipanel 的字号/对齐手绘；G 是同一行的第二个 root panel 且 277.2 pt 高，因此跨第 2–3 行。第 1 行与下方块总宽都是 473 pt（画布 515.28 pt 下右侧留约 42 pt）；下方块高 284.4 pt。改 `PANEL_*_HEIGHT_PT` 会改变对应面板高度，列内字母与 axes 顶对齐；G 的高度需要保持 2 × 135 + 7.2 才能让上下边缘与 D/E/F 对齐（画布高度自动重算）。
+布局是三行：第 1 行 A、B、C 是三个 root panel，`mp.newline()` 之后第 2 行从 D 开始；D 是 root panel，E/F 那一行（一个 301 pt 宽容器）用 `below="D"` 挂在它下面——容器内部再分成 E（左 135）与 F（右 166），F 的字母由 F inset 按 multipanel 的字号/对齐手绘；G 是同一行的第二个 root panel 且 277.2 pt 高，因此跨第 2–3 行。第 1 行与下方块总宽都是 513 pt（贴合 515.28 pt 内容画布，C 与 G 左右对齐）；下方块高 284.4 pt。改 `PANEL_*_HEIGHT_PT` 会改变对应面板高度，列内字母与 axes 顶对齐；G 的高度需要保持 2 × 135 + 7.2 才能让上下边缘与 D/E/F 对齐（画布高度自动重算）。
 
 ---
 
