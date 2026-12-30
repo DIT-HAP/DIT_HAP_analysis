@@ -747,19 +747,19 @@ multipanel 会把面板字母宽度计入行宽，所以 C 定为 265 且 A 的 
 
 ---
 
-## Figure S1 — 流程示意图 + 插入方向双坐标系定义 + 文库制备重复性 + 每基因插入条数分布
+## Figure S1 — 流程示意图 + 插入方向双坐标系定义 + 文库制备重复性 + 每基因插入条数分布 + 生长曲线
 
-**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由五行面板推出（实测 758.09 pt，完整落在 A4 可用高 761.89 pt 内）；组装时 pypdf 先把外部示意图叠进 A 面板预留框，再把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt，距底约 44 pt）。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 流式排版：
+**画布**：A4 整页 595.28 × 841.89 pt（210 × 297 mm）。内容画布宽 515.28 pt（= 595.28 − 2 × 40 pt 页边距）、高由五行面板推出（实测约 718–735 pt，完整落在 A4 可用高 761.89 pt 内）；组装时 pypdf 先把外部示意图叠进 A 面板预留框，再把内容页贴到 A4 页 (40, 40) pt 处（距左、距上、距右各 40 pt）。内容画布由 `cns.multipanel(max_width=515.28, unit="pt")` 流式排版：
 
 ```
 A 行：    7.2（字母带） + 160.8（示意图面板高，实测） + 8（行距）                           = 176.0
 B 行：    7.2（字母带） + 78.0（方向定义示意图高） + 8（行距）                              = 93.2
 C–E 行：  7.2（字母带） + 120（面板高） + 24（x 刻度 + xlabel）                             = 151.2
 F–H 行：  8（行距）+ 7.2（字母带）+ 9.6（标题，实测）+ 100（面板高） + 24（x 刻度 + xlabel） = 148.8
-I 行：    8（行距）+ 7.2（字母带）+ 9.6（标题） + 100（面板高） + 24（x 刻度 + xlabel）      = 148.8
+J / I 行：8（行距）+ 7.2（字母带）+ 顶部图例或标题带 + 100（面板高） + 24（x 刻度 + xlabel） ≈ 149–166
 ```
 
-A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内容宽 `SCHEMATIC_MAX_WIDTH_PT` = 509.28 pt 后为 509.28 × 160.8 pt；小于内容宽时保持原尺寸）；B 是通栏矢量插入方向双坐标系定义图（`509.28 × 78.0` pt，无框极简左右两栏，以细竖线分隔基因间区基因组 `+`/`−` 链与编码基因内相对转录方向 `Sense`/`Antisense`）；C–E 是三个 120 pt 方形重复性面板并排；F–H 在第四行由 `mp.newline()` 从行首起横向 flow，全部用 house 的 SQUARE 尺寸 100 × 100 pt。F 是 DIT-HAP 的全基因分布；G–H 并排对比 DIT-HAP / Traditional Tn-Seq；I（Spore-to-YES6 1328）用 `mp.panel(..., below="H")` 固定在 H 正下方。
+A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内容宽 `SCHEMATIC_MAX_WIDTH_PT` = 509.28 pt 后为 509.28 × 160.8 pt；小于内容宽时保持原尺寸）；B 是通栏矢量插入方向双坐标系定义图（`509.28 × 78.0` pt，无框极简左右两栏，以细竖线分隔基因间区基因组 `+`/`−` 链与编码基因内相对转录方向 `Sense`/`Antisense`）；C–E 是三个 120 pt 方形重复性面板并排；F–H 在第四行由 `mp.newline()` 从行首起横向 flow，全部用 house 的 SQUARE 尺寸 100 × 100 pt。F 是 DIT-HAP 的全基因分布；G–H 并排对比 DIT-HAP / Traditional Tn-Seq；I（Spore-to-YES6 1328）用 `mp.panel(..., below="H")` 固定在 H 正下方；J（HD DIT-HAP 绝对培养时间 vs 累计代数生长曲线）用 `mp.panel(..., below="F")` 固定在 F 正下方。
 
 **版式机制**：`mp.panel(width, height)` 只给 axes 尺寸；每列的横向宽度和字母位置在渲染时按实测的 y 轴装饰宽度算出，所以每行行首的 A、B、E 字母落在画布左缘（x = 0，左对齐），H 的字母与 G 同列。ylabel 或标题变长只会把它自己这一列往右/往下推，不会压到前一个面板；E–H 的标题等高于测量，所以同排 axes 不会被推得高低不齐。
 
@@ -882,6 +882,17 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | 版式 | axes `w=100, h=100` pt，排在 `x=311.6, y_top=518.9`（G 列、G 正下方）；字母 H 在列首 |
 | 产物 | 并入 `figure_s1.pdf` |
 
+### Panel J — 培养时间与累计分裂代数的关系（HD DIT-HAP 生长曲线）
+
+| 要素 | 内容 |
+|---|---|
+| 输入 | `resources/curated/HD_DIT_HAP_growth_curve.tsv`（人工维护的原始表，后续修改直接改此文件） |
+| 必需列 | `sample`、`replicate_label`、`timepoint`、`time_h`、`generations`（`accumulated_od` 保留在原表中，脚本不触碰） |
+| 变换 | 仅用 `YES1–YES4` 做 OLS 线性拟合（`scipy.stats.linregress`），计算 `slope`、`intercept`、`R²`、`doubling_time_h = 1 / slope` 和 `onset_gen0_h = -intercept / slope`（当前实测 `slope=0.4221 gen/h`、`Td=2.37 h`、`Lag (G = 0) = 9.1 h`、`R²=0.995`）；绘图时去掉独立的 `YES0` 点，只画 `Spore`（T0）与 `YES1–YES4`（T1–T4）共 5 个时间点 |
+| 画法 | 极简风格（对齐 Figure 1C）：纯白背景、单条黑色实线拟合（自 `G = 0` 外推截距处开始，不延伸至负代数）、统一实心圆点（`s=18`、白边 0.3 pt、`alpha=0.85`，按 Cell 调色板 2/3/4 着色）；样品顺序与图例标签直接读表中的 `(sample, replicate_label)`（当前为 `#1/#2/#3`）；坐标区上方居中无边框横向图例（标题 `Replicate`）；左上角标 `Doubling time` 与 `Lag (G = 0)`，右下角标拟合方程与 `R²` |
+| 版式 | axes `w=100, h=100` pt（`COUNT_PANEL_SIZE_PT`），`below="F"` 放在第 5 行最左、与 F/A/B/C 左对齐（I 保持在 H 正下方）；轴范围默认 `x: -2..42`、`y: -0.8..14.2`（若后续表新增更大时间点或代数则自适应放大） |
+| 产物 | 并入 `figure_s1.pdf` |
+
 ---
 
 ### 可调旋钮（全部在 `workflow/scripts/figures/figure_s1.py` 顶部）
@@ -904,6 +915,10 @@ A 是通栏外部示意图（页面框 538.56 × 170.04 pt，等比缩小到内�
 | `MEDIAN_LINE_WIDTH_PT` / `MEDIAN_LINE_DARKEN_FACTOR` / `MEDIAN_TEXT_PAD_PT` | 0.75 / 0.6 / 1.5 | 中位虚线的线宽、相对柱色的加深系数、线端数值的偏移（pt） |
 | `DENSITY_SCATTER_S` / `DENSITY_SCATTER_ALPHA` | 1.5 / 0.6 | 点大小与透明度（密云例外） |
 | `DENSITY_CBAR_BOUNDS` | (0.82, 0.02, 0.035, 0.30) | 密度色条在 axes 分数坐标中的位置与大小 |
+| `GROWTH_PANEL_LETTER` / `GROWTH_PANEL_ANCHOR` | `J` / `F` | Panel J 字母与堆叠锚点（位于 F 正下方） |
+| `GROWTH_EXCLUDED_TIMEPOINT` / `GROWTH_EXPONENTIAL_TIMEPOINTS` | `YES0` / `YES1–YES4` | 绘图剔除的独立基线点 / 指数拟合使用的时间点 |
+| `GROWTH_MARKER_SIZE_PT2` / `GROWTH_FIT_LINE_WIDTH_PT` | 18.0 / 1.0 | 生长曲线散点面积与黑色拟合线宽 |
+| `GROWTH_ANNOTATION_FONT_PT` | 6.5 | 左上与右下角统计文本字号 |
 
 改 `PANEL_SIZE_PT` 后列宽和画布高度自动重算。B–D 三列总宽 = Σ(axes + 实测装饰 + `margin_right` 10)，当前 3 × 158.8 ≈ 476 pt；E–G 每列 ≈139 pt，三列右缘 ≈412 pt，内容宽 515.28 pt 下仍有富余；H 叠在 G 下方，不占横向位置。`PANEL_SIZE_PT` 加到 ~130 pt 仍能并排，再大就会被 `max_width` 换行。面板间距用 `mp.panel(..., margin_right=...)` 调。
 

@@ -57,7 +57,8 @@
 # (all genes); g that distribution split by deletion essentiality (non-essential
 # above, essential below); h the split for LD_haploid (Traditional Tn-Seq);
 # i the split for Spore2YES6_1328, stacked under h for a vertical comparison of
-# the two libraries.
+# the two libraries; j the HD_DIT_HAP incubation-time versus
+# cumulative-generations growth curve, stacked under f.
 
 _FIGURES = "results/7a_figures"
 
@@ -335,6 +336,8 @@ rule plot_figure_s1:
         # Panels F-H: the deletion library's essential/non-essential calls,
         # one column of the 1c annotation reference indexed by systematic gene id.
         annotation_reference=_ANNOT_REF,
+        # Panel J: curated HD_DIT_HAP growth curve (time vs cumulative generations).
+        growth_curve="resources/curated/HD_DIT_HAP_growth_curve.tsv",
     output:
         pdf=f"{_FIGURES}/figure_s1.pdf",
         review=f"{_FIGURES}/figure_s1.review.png",
@@ -357,6 +360,7 @@ rule plot_figure_s1:
             --density-traditional {input.density_traditional} \
             --density-spore {input.density_spore} \
             --annotation-reference {input.annotation_reference} \
+            --growth-curve {input.growth_curve} \
             --output-pdf {output.pdf} \
             --output-review {output.review} \
             --canvas {output.canvas} &> {log}

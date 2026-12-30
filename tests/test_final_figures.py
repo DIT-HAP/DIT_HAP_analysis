@@ -235,6 +235,41 @@ def _essentiality_reference() -> pd.Series:
     )
 
 
+def _growth_curve_table() -> pd.DataFrame:
+    """Three biological replicates across Spore, YES0 and YES1-YES4."""
+    rows = [
+        ("1328-4", "#1", "Spore", 0.0, 0.1, 0.0),
+        ("1328-4", "#1", "YES0", 8.0, 0.2, 0.0),
+        ("1328-4", "#1", "YES1", 14.0, 0.85, 2.124),
+        ("1328-4", "#1", "YES2", 22.0, 8.16, 5.387),
+        ("1328-4", "#1", "YES3", 30.0, 75.888, 8.604),
+        ("1328-4", "#1", "YES4", 38.0, 789.235, 11.983),
+        ("1328-7", "#2", "Spore", 0.0, 0.126, 0.0),
+        ("1328-7", "#2", "YES0", 5.0, 0.172, 0.0),
+        ("1328-7", "#2", "YES1", 15.5, 0.94, 2.487),
+        ("1328-7", "#2", "YES2", 23.0, 8.648, 5.688),
+        ("1328-7", "#2", "YES3", 31.0, 84.7504, 8.981),
+        ("1328-7", "#2", "YES4", 39.0, 923.77936, 12.427),
+        ("1328-8", "#3", "Spore", 0.0, 0.166, 0.0),
+        ("1328-8", "#3", "YES0", 5.0, 0.184, 0.0),
+        ("1328-8", "#3", "YES1", 14.5, 0.9, 2.327),
+        ("1328-8", "#3", "YES2", 22.0, 11.7, 6.027),
+        ("1328-8", "#3", "YES3", 31.0, 121.68, 9.406),
+        ("1328-8", "#3", "YES4", 39.0, 1642.68, 13.161),
+    ]
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "sample",
+            "replicate_label",
+            "timepoint",
+            "time_h",
+            "accumulated_od",
+            "generations",
+        ],
+    )
+
+
 @pytest.fixture
 def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     """Write fixture parquets and return a Figure S1 config pointing at them."""
@@ -246,6 +281,7 @@ def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     density_traditional = tmp_path / "density_traditional.tsv"
     density_spore = tmp_path / "density_spore.tsv"
     annotation_reference = tmp_path / "annotation_reference.parquet"
+    growth_curve = tmp_path / "growth_curve.tsv"
     _write_schematic(schematic)
     _replicate_table("PBL", "PBR").to_parquet(pbl_pbr)
     _replicate_table("Reads_1", "Reads_2").to_parquet(tech)
@@ -254,6 +290,7 @@ def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
     _density_report_table().to_csv(density_traditional, sep="\t", index=False)
     _density_report_table().to_csv(density_spore, sep="\t", index=False)
     _essentiality_reference().to_frame("deletion_essentiality").to_parquet(annotation_reference)
+    _growth_curve_table().to_csv(growth_curve, sep="\t", index=False)
     return figure_s1.FigureS1Config(
         schematic=schematic,
         pbl_pbr=pbl_pbr,
@@ -263,6 +300,7 @@ def figure_s1_inputs(tmp_path: Path) -> figure_s1.FigureS1Config:
         density_traditional=density_traditional,
         density_spore=density_spore,
         annotation_reference=annotation_reference,
+        growth_curve=growth_curve,
         output_pdf=tmp_path / "out" / "figure_s1.pdf",
         output_review=tmp_path / "out" / "figure_s1.review.png",
         canvas_pdf=tmp_path / "out" / "_work" / "figure_s1_canvas.pdf",
@@ -661,11 +699,16 @@ def _figure_s1_count_panels() -> tuple[figure_s1.CountPanel, ...]:
 
 
 def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
-    """A above B orientation; C-E replicate row; F-H count row and I sits under H."""
+    """A above B orientation; C-E replicate row; F-H count row; I under H and J under F."""
+    growth_frame, growth_fit = figure_s1.build_growth_panel_data(_growth_curve_table())
     mp, schematic_ax = figure_s1.draw_figure(
-        _figure_s1_frames(), _figure_s1_count_panels(), schematic_size_pt=(509.28, 160.8)
+        _figure_s1_frames(),
+        _figure_s1_count_panels(),
+        growth_frame,
+        growth_fit,
+        schematic_size_pt=(509.28, 160.8),
     )
-    boxes = _panel_boxes(mp, ("B", "C", "D", "E", "F", "G", "H", "I"))
+    boxes = _panel_boxes(mp, ("B", "C", "D", "E", "F", "G", "H", "I", "J"))
     assert mp.fig is not None
     a_x, a_y, a_width, a_height = axes_box_pt(schematic_ax, mp.fig)
 
@@ -684,6 +727,7 @@ def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
     assert boxes["F"][0] < boxes["G"][0] < boxes["H"][0]
     assert boxes["I"][0] == pytest.approx(boxes["H"][0], abs=4.0)  # I shares H's column
     assert boxes["I"][1] + boxes["I"][3] < boxes["H"][1]  # I sits directly below H
+    assert boxes["J"][1] + boxes["J"][3] < boxes["F"][1]  # J sits directly below F
     assert mp.fig.get_size_inches()[0] * 72 == pytest.approx(figure_s1.CANVAS_WIDTH_PT)
     max_content_height = figure_s1.A4_HEIGHT_PT - 2 * figure_s1.PAGE_MARGIN_PT
     assert mp.fig.get_size_inches()[1] * 72 <= max_content_height
@@ -691,6 +735,7 @@ def test_draw_s1_figure_left_aligns_panel_labels_across_rows():
     assert _panel_label_left_pt(mp, "A") == pytest.approx(_panel_label_left_pt(mp, "B"), abs=0.5)
     assert _panel_label_left_pt(mp, "B") == pytest.approx(_panel_label_left_pt(mp, "C"), abs=0.5)
     assert _panel_label_left_pt(mp, "C") == pytest.approx(_panel_label_left_pt(mp, "F"), abs=0.5)
+    assert _panel_label_left_pt(mp, "J") == pytest.approx(_panel_label_left_pt(mp, "F"), abs=0.5)
     assert _panel_label_left_pt(mp, "I") == pytest.approx(_panel_label_left_pt(mp, "H"), abs=4.0)
 
 
@@ -753,6 +798,28 @@ def test_read_essentiality_s1_rejects_missing_column(tmp_path: Path):
 
     with pytest.raises(ValueError, match="missing required columns"):
         figure_s1.read_essentiality(reference)
+
+
+def test_build_growth_panel_data_s1_excludes_yes0_and_fits_exponential_phase():
+    """Panel J drops standalone YES0 rows while fitting OLS across YES1-YES4."""
+    plotted, fit = figure_s1.build_growth_panel_data(_growth_curve_table())
+
+    assert "YES0" not in set(plotted["timepoint"])
+    assert len(plotted) == 15
+    assert fit.slope == pytest.approx(0.4221, abs=1e-3)
+    assert fit.intercept == pytest.approx(-3.8370, abs=1e-2)
+    assert fit.r_squared == pytest.approx(0.9946, abs=1e-3)
+    assert fit.doubling_time_h == pytest.approx(2.37, abs=0.01)
+    assert fit.onset_gen0_h == pytest.approx(9.09, abs=0.02)
+
+
+def test_read_growth_curve_s1_rejects_missing_column(tmp_path: Path):
+    """A growth-curve TSV without generations fails at the I/O boundary."""
+    path = tmp_path / "growth_curve.tsv"
+    _growth_curve_table().drop(columns=["generations"]).to_csv(path, sep="\t", index=False)
+
+    with pytest.raises(ValueError, match="missing required columns"):
+        figure_s1.read_tsv_columns(path, figure_s1.GROWTH_COLUMNS)
 
 
 def test_build_scatter_frame_s1_drops_non_positive_pairs():
@@ -838,6 +905,8 @@ def test_figure_s1_run_assembles_one_page(figure_s1_inputs: figure_s1.FigureS1Co
     assert "Spore-to-YES6 1328" in text
     assert "Non-essential" in text
     assert "1.5" in text  # the all-gene median of the fixture, E's guide label
+    assert "Time (h)" in text
+    assert "Generations" in text
     assert figure_s1_inputs.canvas_pdf.exists()
     assert figure_s1_inputs.output_review.exists()
 

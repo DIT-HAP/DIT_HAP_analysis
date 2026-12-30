@@ -21,7 +21,10 @@ from the 1a_pcr_qc stage, and four histograms of insertions per gene:
      non-essential genes above the zero line, essential genes below;
   H  the same split for the LD_haploid library (Traditional Tn-Seq);
   I  the same split for the Spore2YES6_1328 library, stacked under H so the
-     two libraries' distributions read as one vertical comparison.
+     two libraries' distributions read as one vertical comparison;
+  J  HD_DIT_HAP incubation time versus cumulative generations across the three
+     biological replicates (T0 and T1-T4; linear fit across YES1-YES4), stacked
+     under F on the bottom row.
 
 The 1a_pcr_qc stage first drew the replicate panels (now C-E) inside its 2x2 QC
 figure. This script re-renders them on a publication canvas: it imports no stage
@@ -46,7 +49,7 @@ of the page blank. Within the content, A is the full-width schematic row; B is
 the full-width orientation-definition row; C-E fill the replicate row; F-H the
 count row (all genes, then the DIT-HAP and Traditional Tn-Seq essentiality
 splits), and I sits directly below H so those two libraries can be compared
-up-down.
+up-down, and J sits directly below F.
 Each panel's box is its axes size plus the y-axis and title decoration
 multipanel measures at render time, so a longer ylabel pushes its own panel
 right instead of overlapping the previous one, and the titled count panels
@@ -67,6 +70,8 @@ Input
   Columns: Systematic ID, total_insertions (panel H)
 - results/1c_annotation/<pombase>/<sgd>/gene_annotation_reference.<type>.parquet
   Column: deletion_essentiality (panels F-H), indexed by systematic gene id
+- resources/curated/HD_DIT_HAP_growth_curve.tsv
+  Columns: sample, replicate_label, timepoint, time_h, generations (panel J)
 
 Output
 ------
@@ -85,6 +90,7 @@ Usage
         --density-traditional <LD_haploid density report.tsv> \\
         --density-spore <Spore2YES6_1328 density report.tsv> \\
         --annotation-reference <annotation reference parquet> \\
+        --growth-curve resources/curated/HD_DIT_HAP_growth_curve.tsv \\
         --output-pdf results/7a_figures/figure_s1.pdf \\
         --output-review results/7a_figures/figure_s1.review.png \\
         --canvas results/7a_figures/_work/figure_s1_canvas.pdf
@@ -109,6 +115,7 @@ from matplotlib.axes import Axes
 from matplotlib.collections import PathCollection
 from matplotlib.colors import Normalize, to_rgb
 from matplotlib.figure import Figure
+from matplotlib.lines import Line2D
 from matplotlib.patches import Polygon, Rectangle
 import matplotlib.pyplot as plt
 from matplotlib.ticker import FuncFormatter, NullLocator
@@ -116,7 +123,7 @@ import numpy as np
 import pandas as pd
 from pypdf import PdfReader, PdfWriter, Transformation
 from scipy.interpolate import RegularGridInterpolator
-from scipy.stats import gaussian_kde, pearsonr
+from scipy.stats import gaussian_kde, linregress, pearsonr
 
 # Local imports: the shared house style lives in workflow/src
 SCRIPT_DIR = Path(__file__).parent.resolve()
@@ -256,6 +263,30 @@ DIT_HAP_LABEL = "DIT-HAP"
 TRADITIONAL_TNSEQ_LABEL = "Traditional Tn-Seq"
 SPORE_LABEL = "Spore-to-YES6 1328"
 
+# --- Growth-curve vocabulary (panel J) --------------------------------------
+GROWTH_PANEL_LETTER = "J"
+GROWTH_PANEL_ANCHOR = "F"
+GROWTH_COLUMNS = ("sample", "replicate_label", "timepoint", "time_h", "generations")
+GROWTH_EXCLUDED_TIMEPOINT = "YES0"
+GROWTH_EXPONENTIAL_TIMEPOINTS = ("YES1", "YES2", "YES3", "YES4")
+GROWTH_X_MIN = -2.0
+GROWTH_X_MAX_MIN = 42.0
+GROWTH_Y_MIN = -0.8
+GROWTH_Y_MAX_MIN = 14.2
+GROWTH_X_TICKS = (0, 10, 20, 30, 40)
+GROWTH_Y_TICKS = (0, 3, 6, 9, 12)
+GROWTH_FIT_EXTENSION_H = 1.5
+GROWTH_AXIS_HEADROOM = 1.08
+GROWTH_MARKER_SIZE_PT2 = 18.0
+GROWTH_MARKER_EDGE_WIDTH_PT = 0.3
+GROWTH_MARKER_ALPHA = 0.85
+GROWTH_FIT_LINE_WIDTH_PT = 1.0
+GROWTH_ANNOTATION_FONT_PT = 6.5
+GROWTH_ANNOTATION_LINE_SPACING = 1.35
+GROWTH_X_LABEL = "Time (h)"
+GROWTH_Y_LABEL = "Generations"
+GROWTH_LEGEND_TITLE = "Replicate"
+
 
 # --- Panel vocabulary -------------------------------------------------------
 @dataclass(kw_only=True, frozen=True)
@@ -327,6 +358,17 @@ class CountPanel:
     below: str | None = None
 
 
+@dataclass(kw_only=True, frozen=True)
+class GrowthFit:
+    """Linear regression summary across the exponential growth phase (YES1-YES4)."""
+
+    slope: float
+    intercept: float
+    r_squared: float
+    doubling_time_h: float
+    onset_gen0_h: float
+
+
 # =============================================================================
 # 3. CONFIGURATION
 # =============================================================================
@@ -342,6 +384,7 @@ class FigureS1Config:
     density_traditional: Path
     density_spore: Path
     annotation_reference: Path
+    growth_curve: Path
     output_pdf: Path
     output_review: Path
     canvas_pdf: Path
@@ -357,6 +400,7 @@ class FigureS1Config:
             self.density_traditional,
             self.density_spore,
             self.annotation_reference,
+            self.growth_curve,
         ]
         for path in inputs:
             if not path.exists():
@@ -406,23 +450,50 @@ def build_group_medians(counts: pd.Series, essentiality: pd.Series) -> dict[str,
     }
 
 
+def build_growth_panel_data(table: pd.DataFrame) -> tuple[pd.DataFrame, GrowthFit]:
+    """Fit exponential growth across YES1-YES4 and drop standalone YES0 rows for plotting."""
+    is_exponential = table["timepoint"].isin(GROWTH_EXPONENTIAL_TIMEPOINTS)
+    exp_df = table.loc[is_exponential]
+    if len(exp_df) < 2:
+        raise ValueError(
+            f"Expected at least 2 rows in {GROWTH_EXPONENTIAL_TIMEPOINTS}, got {len(exp_df)}"
+        )
+    result = linregress(
+        exp_df["time_h"].to_numpy(dtype=float),
+        exp_df["generations"].to_numpy(dtype=float),
+    )
+    slope = float(result.slope)
+    intercept = float(result.intercept)
+    fit = GrowthFit(
+        slope=slope,
+        intercept=intercept,
+        r_squared=float(result.rvalue) ** 2,
+        doubling_time_h=1.0 / slope,
+        onset_gen0_h=-intercept / slope,
+    )
+    plotted = table.loc[table["timepoint"] != GROWTH_EXCLUDED_TIMEPOINT].copy()
+    return plotted, fit
+
+
 # =============================================================================
 # 5. RENDERING
 # =============================================================================
 def draw_figure(
     frames: tuple[pd.DataFrame, ...],
     count_panels: tuple[CountPanel, ...],
+    growth_frame: pd.DataFrame,
+    growth_fit: GrowthFit,
     schematic_size_pt: tuple[float, float],
 ) -> tuple[cns.multipanel, Axes]:
-    """Draw the schematic box, orientation diagram, replicate and count panels, and letters.
+    """Draw the schematic box, orientation diagram, replicate, count and growth panels, and letters.
 
     Panel A is a blank container the assembly overlays the schematic onto.
     Panel B is the full-width vector orientation-definition schematic.
     Replicate panels C-E fill the third row, count panels F-H the fourth, with I
-    stacked under H. Returns the multipanel itself, not just its figure:
-    cnsplots keeps the measured-layout draw callback as a weak reference, so the
-    caller must hold the object until the file is written or the panels stay
-    unmeasured.
+    stacked under H and growth curve J stacked under F. Returns the multipanel
+    itself, not just its figure: cnsplots keeps the measured-layout draw
+    callback as a weak reference, so the caller must hold the object until the
+    file is written or the panels stay unmeasured.
     """
     mp = cns.multipanel(max_width=CANVAS_WIDTH_PT, unit="pt")
 
@@ -455,6 +526,7 @@ def draw_figure(
     mp.newline()  # starts the count-panel row at the page's left edge, under C
     for panel in count_panels:  # F-H flow left to right; I hangs below H on its own
         draw_count_panel(mp, panel)
+    draw_growth_panel(mp, growth_frame, growth_fit)
     return mp, schematic_ax
 
 
@@ -779,6 +851,127 @@ def draw_count_panel(mp: cns.multipanel, panel: CountPanel) -> None:
         below=panel.below,
     )
     render_count_panel(ax, panel)
+
+
+def draw_growth_panel(
+    mp: cns.multipanel, growth_frame: pd.DataFrame, growth_fit: GrowthFit
+) -> None:
+    """Add Panel J directly below Panel F and draw the growth curve."""
+    ax = mp.panel(
+        GROWTH_PANEL_LETTER,
+        width=COUNT_PANEL_SIZE_PT,
+        height=COUNT_PANEL_SIZE_PT,
+        margin_top=ROW_GAP_PT,
+        margin_bottom=BELOW_DECORATION_PT,
+        below=GROWTH_PANEL_ANCHOR,
+    )
+    render_growth_panel(ax, growth_frame, growth_fit)
+
+
+def _draw_growth_replicates(ax: Axes, frame: pd.DataFrame) -> list[Line2D]:
+    """Plot each biological replicate as solid circles and return legend handles."""
+    replicates = frame[["sample", "replicate_label"]].drop_duplicates()
+    colors = figures.series_colors(len(replicates))
+    handles: list[Line2D] = []
+    for row, color in zip(replicates.itertuples(index=False), colors, strict=True):
+        sample_df = frame.loc[frame["sample"] == row.sample]
+        ax.scatter(
+            sample_df["time_h"].to_numpy(dtype=float),
+            sample_df["generations"].to_numpy(dtype=float),
+            s=GROWTH_MARKER_SIZE_PT2,
+            color=color,
+            marker="o",
+            edgecolors="white",
+            linewidths=GROWTH_MARKER_EDGE_WIDTH_PT,
+            alpha=GROWTH_MARKER_ALPHA,
+            zorder=3,
+        )
+        handles.append(
+            Line2D(
+                [],
+                [],
+                marker="o",
+                color="none",
+                markerfacecolor=color,
+                markeredgecolor="none",
+                markersize=float(np.sqrt(GROWTH_MARKER_SIZE_PT2)),
+                label=str(row.replicate_label),
+            )
+        )
+    return handles
+
+
+def _annotate_growth_fit(ax: Axes, fit: GrowthFit) -> None:
+    """Place the doubling time/lag summary and regression equation in opposite corners."""
+    sign = "-" if fit.intercept < 0 else "+"
+    top_left_text = (
+        f"Doubling time = {fit.doubling_time_h:.2f} h\nLag ($G$ = 0) = {fit.onset_gen0_h:.1f} h"
+    )
+    bottom_right_text = (
+        rf"$y = {fit.slope:.3f}x {sign} {abs(fit.intercept):.2f}$"
+        f"\n$R^2 = {fit.r_squared:.3f}$"
+    )
+    ax.text(
+        0.04,
+        0.96,
+        top_left_text,
+        transform=ax.transAxes,
+        fontsize=GROWTH_ANNOTATION_FONT_PT,
+        color="black",
+        ha="left",
+        va="top",
+        linespacing=GROWTH_ANNOTATION_LINE_SPACING,
+    )
+    ax.text(
+        0.97,
+        0.05,
+        bottom_right_text,
+        transform=ax.transAxes,
+        fontsize=GROWTH_ANNOTATION_FONT_PT,
+        color="black",
+        ha="right",
+        va="bottom",
+        linespacing=GROWTH_ANNOTATION_LINE_SPACING,
+    )
+
+
+def render_growth_panel(ax: Axes, frame: pd.DataFrame, fit: GrowthFit) -> None:
+    """Draw absolute incubation time versus cumulative generations in minimalist house style."""
+    max_time_h = float(frame["time_h"].max())
+    max_gen = float(frame["generations"].max())
+
+    x_fit = np.array([fit.onset_gen0_h, max_time_h + GROWTH_FIT_EXTENSION_H], dtype=float)
+    y_fit = fit.slope * x_fit + fit.intercept
+    ax.plot(x_fit, y_fit, color="black", linewidth=GROWTH_FIT_LINE_WIDTH_PT, zorder=2)
+
+    handles = _draw_growth_replicates(ax, frame)
+    ax.legend(
+        handles=handles,
+        title=GROWTH_LEGEND_TITLE,
+        loc="lower center",
+        bbox_to_anchor=(0.5, 1.02),
+        ncol=len(handles),
+        columnspacing=0.6,
+        handletextpad=0.2,
+        borderpad=0.0,
+        borderaxespad=0.0,
+        markerscale=1.0,
+        frameon=False,
+    )
+    _annotate_growth_fit(ax, fit)
+
+    x_max = max(GROWTH_X_MAX_MIN, max_time_h * GROWTH_AXIS_HEADROOM)
+    y_max = max(GROWTH_Y_MAX_MIN, max_gen * GROWTH_AXIS_HEADROOM)
+    ax.set_xlim(GROWTH_X_MIN, x_max)
+    ax.set_ylim(GROWTH_Y_MIN, y_max)
+    if max_time_h <= GROWTH_X_MAX_MIN:
+        ax.set_xticks(GROWTH_X_TICKS)
+    if max_gen <= GROWTH_Y_MAX_MIN:
+        ax.set_yticks(GROWTH_Y_TICKS)
+    ax.set_xlabel(GROWTH_X_LABEL)
+    ax.set_ylabel(GROWTH_Y_LABEL)
+    ax.spines["top"].set_visible(False)
+    ax.spines["right"].set_visible(False)
 
 
 def render_replicate_panel(ax: Axes, frame: pd.DataFrame, spec: ScatterSpec) -> None:
@@ -1120,6 +1313,8 @@ def run(config: FigureS1Config) -> tuple[float, float]:
     traditional_counts = build_insertion_counts(traditional_density)
     spore_counts = build_insertion_counts(spore_density)
     essentiality = read_essentiality(config.annotation_reference)
+    growth_table = read_tsv_columns(config.growth_curve, GROWTH_COLUMNS)
+    growth_frame, growth_fit = build_growth_panel_data(growth_table)
 
     count_panels = (
         CountPanel(
@@ -1153,7 +1348,7 @@ def run(config: FigureS1Config) -> tuple[float, float]:
         ),
     )
 
-    mp, schematic_ax = draw_figure(frames, count_panels, schematic_size)
+    mp, schematic_ax = draw_figure(frames, count_panels, growth_frame, growth_fit, schematic_size)
     assert mp.fig is not None
     # cnsplots sets savefig.bbox to "tight"; pass bbox_inches=None so the page
     # keeps the multipanel canvas instead of cropping to the drawn artists. The
@@ -1205,6 +1400,12 @@ def parse_args() -> argparse.Namespace:
         required=True,
         help="1c annotation reference parquet with deletion_essentiality",
     )
+    parser.add_argument(
+        "--growth-curve",
+        type=Path,
+        required=True,
+        help="Curated HD_DIT_HAP growth-curve TSV (panel J)",
+    )
     parser.add_argument("--output-pdf", type=Path, required=True, help="Final figure PDF")
     parser.add_argument("--output-review", type=Path, required=True, help="Review PNG")
     parser.add_argument("--canvas", type=Path, required=True, help="Canvas PDF before the A4 mount")
@@ -1233,6 +1434,7 @@ def main() -> int:
         density_traditional=args.density_traditional,
         density_spore=args.density_spore,
         annotation_reference=args.annotation_reference,
+        growth_curve=args.growth_curve,
         output_pdf=args.output_pdf,
         output_review=args.output_review,
         canvas_pdf=args.canvas,
